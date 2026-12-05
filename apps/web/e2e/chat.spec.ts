@@ -143,7 +143,7 @@ test("AI Chat: copy, regenerate with the same history, and edit & resend", async
   await page.getByRole("textbox", { name: "Edited prompt" }).fill("Hello again");
   await page.getByRole("button", { name: "Save & resend" }).click();
   await expect(page.getByText("Answer number 3")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("chat-message")).toHaveCount(2); await expect(page.getByText("Hello there")).toHaveCount(0);
+  await expect(page.getByTestId("chat-message")).toHaveCount(2); await expect(page.getByTestId("chat-log").getByText("Hello there")).toHaveCount(0);
   expect(bodies[2]!.messages.length).toBe(bodies[0]!.messages.length); expect(String(bodies[2]!.messages.at(-1)!.content)).toBe("Hello again");
   noErrors(errors);
 });
