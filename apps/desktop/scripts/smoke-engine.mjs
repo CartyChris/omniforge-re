@@ -81,7 +81,7 @@ fs.rmSync(proj, { recursive: true, force: true });
     const by = Object.fromEntries(lines.map((l) => JSON.parse(l)).map((r) => [r.id, r]));
     const names = (by[2]?.result?.tools ?? []).map((t) => t.name).join(",");
     if (by[1]?.result?.serverInfo?.name !== "omniforge-re") problems.push("mcp: no initialize result");
-    if (names !== "analyze_url,list_investigations,get_investigation,rebuild_plan") problems.push(`mcp: tools are ${names}`);
+    if (names !== "analyze_url,list_investigations,get_investigation,rebuild_plan,search_investigations,export_investigation,list_features") problems.push(`mcp: tools are ${names}`);
     if (!/Investigation \S+ \(\d+ pages/.test(by[3]?.result?.content?.[0]?.text ?? "")) problems.push(`mcp: analyze_url returned ${JSON.stringify(by[3]).slice(0, 300)}`);
   } catch (e) { problems.push(`mcp: stdout was not clean JSON-RPC (${e.message}); got ${lines.slice(0, 3).join(" | ").slice(0, 300)}`); }
 }
