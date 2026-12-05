@@ -54,6 +54,8 @@ interface State {
   // investigations
   saveInvestigation(inv: Investigation): void;
   removeInvestigation(id: string): void;
+  /** star/tag an investigation (user metadata only) */
+  patchInvestigation(id: string, p: Partial<Pick<Investigation, "pinned" | "tags">>): void;
   // jobs
   startJob(j: Omit<LiveJob, "startedAt" | "log" | "pages" | "counts" | "progress" | "status">): LiveJob;
   patchJob(id: string, p: Partial<LiveJob>): void;
@@ -151,6 +153,7 @@ export const useApp = create<State>((set, get) => ({
   exportActive() { const p = get().project; if (p) void audit("project exported", p.name); return p ? coreExport(p) : null; },
 
   saveInvestigation(inv) { get().mutate((p) => upsertInvestigation(p, inv)); },
+  patchInvestigation(id, patch) { get().mutate((p) => ({ ...p, investigations: p.investigations.map((i) => ((i as Investigation).id === id ? ({ ...(i as Investigation), ...patch } as unknown as typeof i) : i)) })); },
   removeInvestigation(id) { get().mutate((p) => ({ ...p, investigations: p.investigations.filter((i) => (i as Investigation).id !== id) })); },
 
   startJob(j) {

@@ -8,6 +8,10 @@ import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Progr
 import { Omnibox } from "@/components/domain/Omnibox";
 import { CoverageRing, StatusBadge, TechChips } from "@/components/domain/bits";
 import { HeroCanvas } from "@/components/fx/HeroCanvas";
+import { QuickStart } from "@/components/dashboard/QuickStart";
+import { ActivityTimeline } from "@/components/dashboard/ActivityTimeline";
+import { sortPinnedFirst } from "@omniforge/core";
+import { Star } from "lucide-react";
 
 export default function Dashboard() {
   const { project, jobs, models, providers, bridgeState, bridgeInfo, settings } = useApp();
@@ -40,20 +44,23 @@ export default function Dashboard() {
         <Card className="p-4"><Stat label="Evidence records" value={fmtNum(totals.evidence)} sub="each with source & hash" /></Card>
       </section>
 
+      <QuickStart />
+
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader><CardTitle>Recent investigations</CardTitle><Button size="xs" variant="ghost" onClick={() => nav("/investigations")}>View all</Button></CardHeader>
           {invs.length === 0 ? <EmptyState icon={<Microscope className="size-5" />} title="No investigations yet" body="Paste a URL above to run your first one. It takes about 10–40 seconds for a typical site." />
-            : <ul className="divide-y divide-line">{invs.slice(0, 6).map((i) => (
+            : <ul className="divide-y divide-line">{sortPinnedFirst(invs).slice(0, 6).map((i) => (
               <li key={i.id}><Link to={`/investigations/${i.id}`} className="group flex items-center gap-3 px-4 py-3 transition hover:bg-elevated">
                 <CoverageRing value={i.coverage.score} />
-                <div className="min-w-0 flex-1 space-y-1.5"><div className="flex items-center gap-2"><span className="truncate text-sm font-medium">{i.name}</span><StatusBadge s={i.status} /></div><TechChips inv={i} max={4} /></div>
+                <div className="min-w-0 flex-1 space-y-1.5"><div className="flex items-center gap-2">{i.pinned && <span role="img" aria-label="Pinned" className="shrink-0 text-warn"><Star className="size-3.5 fill-current" aria-hidden /></span>}<span className="truncate text-sm font-medium">{i.name}</span><StatusBadge s={i.status} /></div><TechChips inv={i} max={4} /></div>
                 <div className="hidden text-right text-xs text-muted sm:block"><div>{i.pages.length ? `${i.pages.length} pages` : `${i.files.length} files`} · {i.features.length} features</div><div className="text-faint">{ago(i.startedAt)}</div></div>
                 <ArrowUpRight className="size-4 text-faint transition group-hover:text-fg" />
               </Link></li>))}</ul>}
         </Card>
 
         <div className="space-y-6">
+          <ActivityTimeline />
           {recent.length > 0 && <Card><CardHeader><CardTitle>Recent builds & deployments</CardTitle></CardHeader><ul className="divide-y divide-line" data-testid="recent-activity">{recent.map((h, i) => <li key={i}><Link to={h.to} className="flex items-center gap-2 px-4 py-2 text-[13px] transition hover:bg-elevated"><Badge tone={h.ok ? "ok" : "bad"}>{h.ok ? "ok" : "failed"}</Badge><span className="font-medium">{h.t}</span><span className="min-w-0 flex-1 truncate text-muted">{h.d}</span><span className="text-xs text-faint">{ago(h.at)}</span></Link></li>)}</ul></Card>}
           <Card>
             <CardHeader><CardTitle>Status</CardTitle></CardHeader>

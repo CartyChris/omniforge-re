@@ -279,6 +279,10 @@ export interface Investigation {
   limitations: string[];
   questions: string[];
   log: LogEntry[];
+  /** Starred by the user: listed first on the Investigations page and the Dashboard. */
+  pinned?: boolean;
+  /** Free-text labels the user added (normalised, see util/workflow.ts). */
+  tags?: string[];
   /** UI components seen in JS (AST) or recovered source. */
   components?: { name: string; source: string; provenance: EvidenceKind }[];
   /** Route strings with where they were seen. */

@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useMemo, useState, type ComponentProps } from "r
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Command } from "cmdk";
 import { toast } from "sonner";
-import { Activity, Check, ChevronDown, Cpu, FolderPlus, Keyboard, Loader2, MoreHorizontal, Moon, PanelLeft, Plug, Plus, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
+import { Activity, Check, ChevronDown, Cpu, FolderPlus, Keyboard, ListChecks, Loader2, MoreHorizontal, Moon, PanelLeft, Plug, Plus, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
 import { NAV } from "@/nav";
 import { ShortcutsDialog, SHORTCUTS_EVENT } from "@/components/layout/ShortcutsDialog";
 import { Celebrate } from "@/components/fx/Celebrate";
@@ -10,6 +10,7 @@ import { CHUNK_TAB, searchInvestigations, type Investigation } from "@omniforge/
 import { cn, ago } from "@/lib/utils";
 import { useApp } from "@/lib/store";
 import { useApprovals } from "@/lib/approvals";
+import { setQuickStartHidden } from "@/lib/workflow";
 import { detectInput, analyzeWebsites } from "@/lib/analyze";
 import { Button, Kbd, Progress, StatusDot } from "@/components/ui/primitives";
 import { Dialog, DialogContent, Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSep, DropdownTrigger, Popover, PopoverContent, PopoverTrigger, Tip, TooltipProvider } from "@/components/ui/overlay";
@@ -123,6 +124,7 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: 
           <Command.Group heading="Actions" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">
             <Item value="toggle theme dark light" onSelect={() => { patchSettings({ theme: settings.theme === "dark" ? "light" : "dark" }); setOpen(false); }} icon={settings.theme === "dark" ? <Sun className="size-4 text-muted" /> : <Moon className="size-4 text-muted" />}>Switch to {settings.theme === "dark" ? "light" : "dark"} theme</Item>
             <Item value="toggle local only privacy" onSelect={() => { patchSettings({ localOnly: !settings.localOnly }); setOpen(false); toast(settings.localOnly ? "Cloud models allowed" : "Local-only mode on"); }} icon={<ShieldCheck className="size-4 text-muted" />}>{settings.localOnly ? "Allow cloud models" : "Go local-only (privacy mode)"}</Item>
+            <Item value="show quick start checklist onboarding" onSelect={() => { setQuickStartHidden(false); go("/"); }} icon={<ListChecks className="size-4 text-muted" />}>Show quick start</Item>
             <Item value="pair desktop companion bridge connect" onSelect={() => go("/integrations")} icon={<Plug className="size-4 text-muted" />}>Pair the desktop companion</Item>
             <Item value="keyboard shortcuts help hotkeys ?" onSelect={() => { setOpen(false); window.dispatchEvent(new CustomEvent(SHORTCUTS_EVENT)); }} icon={<Keyboard className="size-4 text-muted" />} hint={<Kbd>?</Kbd>}>Keyboard shortcuts</Item>
             <Item value="new project" onSelect={async () => { const name = window.prompt("Project name", "New project"); if (name) { await useApp.getState().newProject(name); setOpen(false); } }} icon={<Plus className="size-4 text-muted" />}>New project…</Item>
