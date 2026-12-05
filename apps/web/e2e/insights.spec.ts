@@ -11,7 +11,8 @@ test("insights: an analysed site shows accessible charts and a readiness badge o
   await page.getByRole("button", { name: "Open results" }).click();
 
   // the Insights tab sits right after Overview
-  const tabs = await page.getByRole("tab").allInnerTexts();
+  await expect(page.getByRole("tab", { name: /^Insights/ })).toBeVisible();
+  const tabs = (await page.getByRole("tab").allInnerTexts()).map((t) => t.trim());
   expect(tabs.findIndex((t) => /^Insights/.test(t))).toBe(tabs.findIndex((t) => /^Overview/.test(t)) + 1);
   await page.getByRole("tab", { name: /^Insights/ }).click();
   await expect(page.getByTestId("insights")).toBeVisible();
