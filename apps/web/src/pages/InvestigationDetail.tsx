@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Download, Hammer, MoreHorizontal, RefreshCw, Trash2 } from "lucide-react";
 import type { Investigation } from "@omniforge/core";
 import { useApp } from "@/lib/store";
+import { markFeaturesOpened } from "@/lib/workflow";
 import { analyzeWebsites } from "@/lib/analyze";
 import { EXPORTS, exportInvestigation } from "@/lib/exporter";
 import { ago } from "@/lib/utils";
@@ -25,6 +26,7 @@ export default function InvestigationDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const tab = params.get("tab") ?? "overview";
   const setTab = (t: string) => setParams({ tab: t }, { replace: true });
+  useEffect(() => { if (tab === "features" && inv) markFeaturesOpened(); }, [tab, inv]);
   if (!inv) return <div className="mx-auto max-w-3xl p-6"><EmptyState title="Investigation not found" body="It may belong to another project, or it was deleted." action={<Link to="/investigations"><Button variant="primary">All investigations</Button></Link>} /></div>;
   const web = inv.pages.length > 0;
   const tabs: { id: string; label: string; count?: number; show?: boolean }[] = [

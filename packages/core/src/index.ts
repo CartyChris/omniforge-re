@@ -2,6 +2,7 @@ export * from "./schema.js";
 export * from "./util/index.js";
 export * from "./util/markdown-lite.js";
 export * from "./util/secretscan.js";
+export * from "./util/workflow.js";
 export * from "./net/ssrf.js";
 export * from "./net/fetch.js";
 export * from "./crawl/robots.js";

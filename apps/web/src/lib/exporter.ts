@@ -1,5 +1,6 @@
 import { exportBundle, graphExport, renderHtml, renderMarkdown, mermaidSitemap, mermaidStack, toCycloneDX, toSarif, type Investigation } from "@omniforge/core";
 import { download } from "./utils";
+import { audit } from "./audit";
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "report";
 
@@ -18,6 +19,7 @@ export const EXPORTS: { id: ExportFormat; label: string; hint: string }[] = [
 
 export function exportInvestigation(inv: Investigation, fmt: ExportFormat) {
   const base = slug(inv.name);
+  void audit("investigation exported", `${inv.name} (${fmt})`);
   switch (fmt) {
     case "zip": return download(`${base}-analysis.zip`, exportBundle(inv), "application/zip");
     case "html": return download(`${base}-report.html`, renderHtml(inv), "text/html");
