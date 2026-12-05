@@ -15,6 +15,7 @@ import { GraphTab } from "@/components/investigation/GraphTab";
 import { ApisTab, DepsTab, EvidenceTab, FeaturesTab, FilesTab, FindingsTab, PagesTab, StackTab } from "@/components/investigation/DataTabs";
 import { AskTab } from "@/components/investigation/AskTab";
 import { ReportTab } from "@/components/investigation/ReportTab";
+import { InsightsTab } from "@/components/investigation/InsightsTab";
 
 export default function InvestigationDetail() {
   const { id } = useParams();
@@ -29,6 +30,7 @@ export default function InvestigationDetail() {
   const web = inv.pages.length > 0;
   const tabs: { id: string; label: string; count?: number; show?: boolean }[] = [
     { id: "overview", label: "Overview" },
+    { id: "insights", label: "Insights" },
     { id: "pages", label: "Pages", count: inv.pages.length, show: web },
     { id: "stack", label: "Stack", count: inv.technologies.length },
     { id: "features", label: "Features", count: inv.features.length },
@@ -62,6 +64,7 @@ export default function InvestigationDetail() {
           <TabsList className="-mx-4 px-4 sm:mx-0 sm:px-0">{tabs.filter((t) => t.show !== false).map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}{t.count !== undefined && <Badge className="ml-1.5">{t.count}</Badge>}</TabsTrigger>)}</TabsList>
           <div className="pt-4">
             <TabsContent value="overview"><OverviewTab inv={inv} go={setTab} /></TabsContent>
+            <TabsContent value="insights"><InsightsTab inv={inv} /></TabsContent>
             <TabsContent value="pages"><PagesTab inv={inv} /></TabsContent>
             <TabsContent value="stack"><StackTab inv={inv} /></TabsContent>
             <TabsContent value="features"><FeaturesTab inv={inv} /></TabsContent>
