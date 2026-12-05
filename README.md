@@ -4,6 +4,8 @@
 
 ### ▶ Use it in your browser — **[omniforge-re.vercel.app](https://omniforge-re.vercel.app)**
 
+### ✦ Use it inside Claude — **[OmniForge RE Claude](https://claude.ai/artifact/941GrpnzFewmWMY3kcxkuV)** (any Claude model and effort, on your own Claude plan)
+
 ### ⬇ Download the Mac app — [**Apple Silicon (.dmg)**](https://github.com/CartyChris/omniforge-re/releases/latest/download/OmniForge-RE_apple-silicon.dmg) · [**Intel (.dmg)**](https://github.com/CartyChris/omniforge-re/releases/latest/download/OmniForge-RE_intel.dmg) · [all releases & checksums](https://github.com/CartyChris/omniforge-re/releases)
 
 The Mac app adds everything a browser can't do: local folders and installed apps, real-browser rendering, your installed AI coding CLIs (Claude Code, Codex, Gemini CLI, OpenCode, Aider) and local models. It is unsigned — the first time, **right-click → Open** ([details](#install-the-macos-app)).

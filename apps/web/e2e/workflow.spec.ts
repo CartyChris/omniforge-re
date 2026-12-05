@@ -10,6 +10,8 @@ async function analyse(page: Page, url: string) {
 }
 
 async function axe(page: Page) {
+  // entrance animations fade cards in; measure contrast on the settled page, not mid-fade
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze(); // includes color-contrast
   const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   expect(bad.map((v) => `${v.id}: ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`), "a11y").toEqual([]);

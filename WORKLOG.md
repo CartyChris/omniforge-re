@@ -87,5 +87,10 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
   - Switching axe's colour-contrast rule back on (it was disabled with "audited manually") found a real defect: `faint` text at 2.9–3.3:1. Every theme now meets ≥ 4.5:1 on all four background shades.
   - The first persistence test failed only because the shared test setup re-seeds settings on every navigation; it now uses a second tab in the same profile.
 
+- 1.4.0 pass, built as five parallel subagents, each in its own git worktree with its own tests: delight, insights, chat power tools, workflow, MCP/perf. I merged them and checked the combined code.
+  - Three conflicts (Shell, Dashboard and Investigations imports, and the card markup) were additive, and I resolved each by keeping both sides.
+  - The full suite then found one real integration bug: axe measured colour contrast on a card while the new stagger animation was still fading it in. The test helpers in `workflow.spec` and `routes.spec` now wait for finite animations to settle before measuring. Rerun: workflow 2/2 twice, routes 34/34, full suite otherwise 76/77 before the fix.
+  - A Claude artifact version, "OmniForge RE Claude", is published separately at https://claude.ai/artifact/941GrpnzFewmWMY3kcxkuV. It offers chat and an RE Lab teardown on the viewer's own Claude plan, with any model (tier, or a specific id: Fable 5.1, Opus 5.5, Sonnet 5.5, Haiku 5.5, or custom), effort low/medium/high, a fast toggle, standing instructions and an answer style. The artifact runtime has no temperature or system-prompt parameter, so the instructions and style go in as a standing first message, as its contract documents; I did not fake a temperature control.
+
 ## Known gaps / not done
 See FEATURES.md rows marked N or P. Blocked by environment: Vercel deploy to the user's account (connector bound to another team); Apple signing (no certificate); live cloud-model and OSV.dev calls (no keys / egress).
