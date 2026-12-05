@@ -32,7 +32,7 @@ export function Badge({ tone = "neutral", dot, className, children, title }: { t
 
 /* ---------------- Card ---------------- */
 export const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & { interactive?: boolean }>(({ className, interactive, ...p }, ref) => (
-  <div ref={ref} className={cn("rounded-[var(--radius-card)] border border-line bg-surface", interactive && "cursor-pointer transition hover:border-line-strong hover:bg-elevated hover:shadow-[0_8px_30px_-12px_rgb(0_0_0/0.5)]", className)} {...p} />
+  <div ref={ref} className={cn("rounded-[var(--radius-card)] border border-line bg-surface", interactive && "lift cursor-pointer transition hover:border-line-strong hover:bg-elevated hover:shadow-[0_8px_30px_-12px_rgb(0_0_0/0.5)]", className)} {...p} />
 ));
 Card.displayName = "Card";
 export const CardHeader = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("flex items-center justify-between gap-3 border-b border-line px-4 py-3", className)} {...p} />;
@@ -57,7 +57,7 @@ export function Progress({ value, className, tone = "accent" }: { value: number;
   const c = { accent: "bg-accent", ok: "bg-ok", warn: "bg-warn", bad: "bg-bad" }[tone];
   return <div role="progressbar" aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100} className={cn("h-1.5 w-full overflow-hidden rounded-full bg-overlay", className)}><div className={cn("h-full rounded-full transition-[width] duration-300", c)} style={{ width: `${Math.max(2, Math.min(100, value * 100))}%` }} /></div>;
 }
-export const Skeleton = ({ className }: { className?: string }) => <div className={cn("relative overflow-hidden rounded-md bg-overlay before:absolute before:inset-0 before:-translate-x-full before:animate-[shimmer_1.4s_infinite] before:bg-gradient-to-r before:from-transparent before:via-line before:to-transparent", className)} />;
+export const Skeleton = ({ className }: { className?: string }) => <div aria-hidden className={cn("skeleton", className)} />;
 export function EmptyState({ icon, title, body, action, className }: { icon?: React.ReactNode; title: string; body?: React.ReactNode; action?: React.ReactNode; className?: string }) {
   return <div className={cn("flex flex-col items-center justify-center gap-3 px-6 py-14 text-center", className)}>{icon && <div className="grid size-12 place-items-center rounded-2xl border border-line bg-elevated text-muted">{icon}</div>}<div className="space-y-1"><p className="text-sm font-medium text-fg">{title}</p>{body && <p className="mx-auto max-w-sm text-[13px] leading-relaxed text-muted">{body}</p>}</div>{action}</div>;
 }

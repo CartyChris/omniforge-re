@@ -19,8 +19,8 @@ export default function Investigations() {
       {all.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3"><div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" /><Input className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search investigations…" aria-label="Search investigations" /></div><Segmented size="sm" value={f} onChange={setF} options={[{ value: "all", label: `All ${all.length}` }, { value: "web", label: "Websites" }, { value: "source", label: "Source" }, { value: "attention", label: "Needs attention" }]} /></div>}
       {all.length === 0 ? <Card><EmptyState icon={<Microscope className="size-5" />} title="No investigations yet" body="Paste a website or GitHub repo, or drop a folder or ZIP, to start one." action={<Button variant="primary" onClick={() => nav("/analyze")}>Analyze something</Button>} /></Card>
         : rows.length === 0 ? <Card><EmptyState title="Nothing matches" body="Try a different search or filter." /></Card>
-        : <div className="grid gap-3 md:grid-cols-2">{rows.map((i) => (
-          <Card key={i.id} className="group relative transition hover:border-line-strong hover:bg-elevated">
+        : <div className="stagger grid gap-3 md:grid-cols-2">{rows.map((i) => (
+          <Card key={i.id} className="lift group relative transition hover:border-line-strong hover:bg-elevated">
             <Link to={`/investigations/${i.id}`} className="flex gap-3 p-4">
               <CoverageRing value={i.coverage.score} size={52} />
               <div className="min-w-0 flex-1 space-y-2"><div className="flex items-center gap-2"><span className="truncate text-sm font-semibold">{i.name}</span><StatusBadge s={i.status} /></div><p className="truncate text-xs text-muted">{i.targets.map((t) => t.value).join(" · ")}</p><TechChips inv={i} max={4} />

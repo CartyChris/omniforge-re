@@ -28,9 +28,9 @@ export default function Applications() {
       <SectionTitle title="Applications" sub="Projects hold your investigations, generated code, checkpoints and deployments. Export one and import it into the web or macOS app — same format."
         right={<><input ref={fileRef} type="file" accept=".zip,.json,application/zip,application/json" hidden onChange={(e) => { void onImport(e.target.files?.[0]); e.target.value = ""; }} /><Button variant="secondary" icon={<Upload className="size-4" />} onClick={() => fileRef.current?.click()}>Import</Button><Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>New project</Button></>} />
 
-      <section className="grid gap-3 md:grid-cols-2 lg:grid-cols-3" aria-label="Projects">
+      <section className="stagger grid gap-3 md:grid-cols-2 lg:grid-cols-3" aria-label="Projects">
         {projects.map((p) => (
-          <Card key={p.id} className={p.id === project?.id ? "border-accent/50" : ""}>
+          <Card key={p.id} className={p.id === project?.id ? "lift border-accent/50" : "lift"}>
             <CardBody className="space-y-3">
               <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h3 className="truncate text-sm font-semibold">{p.name}</h3><p className="text-xs text-faint">updated {ago(p.updatedAt)}</p></div>{p.id === project?.id ? <Badge tone="accent" dot>Active</Badge> : null}</div>
               <div className="grid grid-cols-4 gap-2 text-center text-xs"><Mini n={p.stats.investigations} l="cases" /><Mini n={p.stats.files} l="files" /><Mini n={p.stats.features} l="features" /><Mini n={p.stats.deployments} l="deploys" /></div>

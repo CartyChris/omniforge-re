@@ -36,8 +36,8 @@ export default function FeatureLibrary() {
           <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" /><Input className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search features…" aria-label="Search features" /></div>
           <div className="flex flex-wrap items-center gap-2"><Segmented size="sm" value={only} onChange={setOnly} options={[{ value: "all", label: `All ${rows.length}` }, { value: "saved", label: `Saved ${pinned.size}` }]} /><Segmented size="sm" value={cat} onChange={setCat} options={[{ value: "all", label: "Any type" }, ...cats.slice(0, 5).map((c) => ({ value: c, label: c }))]} className="max-w-full overflow-x-auto" /></div>
         </div>
-        {shown.length === 0 ? <Card><EmptyState title="Nothing matches" body="Try another filter." /></Card> : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{shown.map((r) => (
-          <Card key={r.key} className="flex flex-col gap-3 p-4">
+        {shown.length === 0 ? <Card><EmptyState title="Nothing matches" body="Try another filter." /></Card> : <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{shown.map((r) => (
+          <Card key={r.key} className="lift flex flex-col gap-3 p-4">
             <button className="space-y-2 text-left" onClick={() => setSel(r)}>
               <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-semibold">{r.f.name}</h3><KindBadge kind={r.f.provenance} /></div>
               <p className="line-clamp-3 text-[13px] text-muted">{r.f.description}</p>
