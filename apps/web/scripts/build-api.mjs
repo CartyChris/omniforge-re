@@ -3,7 +3,7 @@
  * Produces a Vercel "Build Output API v3" directory:
  *   .vercel/output/static            the built web app
  *   .vercel/output/functions/api/*   the portable handlers, each bundled with esbuild into ONE self-contained file
- *   .vercel/output/config.json       routes + security headers
+ *   .vercel/output/config.json       routes + security and cache headers (vercel-config.mjs)
  * Run from the repository root by Vercel (`vercel.json` → buildCommand) or locally: `node apps/web/scripts/build-api.mjs`.
  */
 import { execFileSync } from "node:child_process";
@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { CSP as csp } from "./csp.mjs";
+import { vercelConfig } from "./vercel-config.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
@@ -37,15 +38,6 @@ for (const [route, [entry, maxDuration]] of Object.entries(FUNCTIONS)) {
   fs.writeFileSync(path.join(dir, ".vc-config.json"), JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", supportsResponseStreaming: true, maxDuration, shouldAddHelpers: false, shouldAddSourcemapSupport: false }, null, 2));
 }
 
-fs.writeFileSync(path.join(out, "config.json"), JSON.stringify({
-  version: 3,
-  routes: [
-    { src: "/(.*)", headers: { "content-security-policy": csp, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "permissions-policy": "camera=(), microphone=(), geolocation=()", "strict-transport-security": "max-age=63072000; includeSubDomains" }, continue: true },
-    { src: "/assets/(.*)", headers: { "cache-control": "public, max-age=31536000, immutable" }, continue: true },
-    { src: "/api/(.*)", headers: { "cache-control": "no-store" }, continue: true },
-    { handle: "filesystem" },
-    { src: "/api/(.*)", status: 404 },
-  ],
-}, null, 2));
+fs.writeFileSync(path.join(out, "config.json"), JSON.stringify(vercelConfig(csp), null, 2));
 const size = (d) => execFileSync("du", ["-sh", d]).toString().split("\t")[0];
 console.log(`✓ .vercel/output ready — static ${size(path.join(out, "static"))}, functions ${size(path.join(out, "functions"))}`);

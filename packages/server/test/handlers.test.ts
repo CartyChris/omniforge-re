@@ -1,10 +1,10 @@
 import http from "node:http";
-import { PRESETS } from "@omniforge/core";
+import { PRESETS, secretScanEngineName } from "@omniforge/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gzipSync, strToU8 } from "fflate";
 // @ts-expect-error plain ESM fixture shared with core tests and e2e
 import { createFixture } from "../../../fixtures/server.mjs";
-import { analyzeHandler, clampConfig, forwardHandler, probeHandler, repoFilesHandler, repoInspectHandler, FORWARD_ALLOW } from "../src/handlers";
+import { analyzeHandler, buildSha, clampConfig, forwardHandler, healthHandler, probeHandler, repoFilesHandler, repoInspectHandler, FORWARD_ALLOW } from "../src/handlers";
 import { createGuardedAgent, nodeNet } from "../src/net";
 
 const post = (path: string, body: unknown, signal?: AbortSignal) => new Request(`http://localhost${path}`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" }, signal });
@@ -208,5 +208,21 @@ describe("probe handler (deployment verification)", () => {
   it("hosted mode refuses private targets (SSRF) and non-POST", async () => {
     for (const u of ["http://127.0.0.1/", "http://169.254.169.254/", "http://localhost/"]) expect((await probeHandler(post("/api/probe", { url: u }), { mode: "hosted" })).status, u).toBe(400);
     expect((await probeHandler(new Request("http://x/api/probe"), { mode: "hosted" })).status).toBe(405);
+  });
+});
+
+describe("health handler", () => {
+  const get = () => new Request("http://localhost/api/health");
+  it("reports the active secret-scan engine and the short commit sha of the build, uncached", async () => {
+    const res = await healthHandler(get(), { mode: "hosted", env: { VERCEL_GIT_COMMIT_SHA: "A1B2C3D4E5F60718293a4b5c6d7e8f9012345678" } });
+    expect(res.status).toBe(200); expect(res.headers.get("cache-control")).toBe("no-store");
+    const body = await res.json();
+    expect(body).toEqual({ ok: true, mode: "hosted", service: "omniforge-re", secretScan: secretScanEngineName(), build: "a1b2c3d" });
+    expect(body.secretScan).not.toBe("js"); // handlers install the WebAssembly engine at import
+  });
+  it("reports build: null when the sha is missing or is not a hex commit id", async () => {
+    expect((await (await healthHandler(get(), { mode: "local", env: {} })).json())).toMatchObject({ mode: "local", build: null });
+    for (const v of [undefined, "", "abc", "not-a-sha-at-all", "<script>alert(1)</script>"]) expect(buildSha({ VERCEL_GIT_COMMIT_SHA: v }), String(v)).toBeNull();
+    expect(buildSha({ VERCEL_GIT_COMMIT_SHA: "  deadbeefcafe  " })).toBe("deadbee");
   });
 });
