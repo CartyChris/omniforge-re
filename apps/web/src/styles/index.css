@@ -103,3 +103,12 @@ button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
 .react-flow__controls { box-shadow: none; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .react-flow__controls-button { background: var(--elevated); border-bottom: 1px solid var(--line); color: var(--fg); fill: var(--fg); }
 .react-flow__minimap { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+/* AI Chat starter cards: pop in, emoji wiggles on hover (motion-safe only) */
+@keyframes starter-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes starter-wiggle { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-12deg) scale(1.15); } 60% { transform: rotate(8deg) scale(1.1); } }
+.starter-emoji { display: inline-block; }
+@media (prefers-reduced-motion: no-preference) {
+  .starter-card { animation: starter-pop .35s cubic-bezier(.2, .9, .3, 1.2) both; }
+  .starter-card:hover .starter-emoji, .starter-card:focus-visible .starter-emoji { animation: starter-wiggle .5s ease-in-out; }
+}
+@media (prefers-reduced-motion: reduce) { .starter-card { transform: none !important; } }

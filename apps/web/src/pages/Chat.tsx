@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { Bot, CheckCircle2, CircleAlert, Loader2, MessageSquarePlus, Network, Paperclip, Send, StopCircle, Trash2, User, Workflow, X } from "lucide-react";
+import { BookmarkPlus, Bot, Check, CheckCircle2, CircleAlert, Copy, Download, Loader2, MessageSquarePlus, Network, Paperclip, Pencil, Pin, PinOff, RefreshCw, Send, StopCircle, Trash2, User, Workflow, X } from "lucide-react";
 import { modelKey, runOrchestrator, singleChatRequest, uid, type ChatMessage, type ImageAttachment, type Conversation, type ModelInfo, type OrchestratorEvent } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { loadProviders } from "@/lib/ai";
 import { collectFiles, type PickedFile } from "@/lib/analyze";
 import { chatHost } from "@/lib/chatHost";
 import { cn } from "@/lib/utils";
+import { addPrompt, chatFileName, chatToMarkdown, expandSlash, loadPrompts, matchSlash, orderChats, savePrompts, type SlashItem } from "@/lib/slash";
 import { useAuthorization } from "@/components/domain/Omnibox";
-import { Badge, Button, Card, EmptyState, SectionTitle, Segmented, Textarea } from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, Input, SectionTitle, Segmented, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
 import { Markdown } from "@/components/ui/Markdown";
 
 type Mode = "single" | "orchestrator";
 type Step = { kind: "tool" | "subagent"; id: string; label: string; agent?: string; status: "running" | "ok" | "failed"; detail?: string };
 type Msg = ChatMessage & { trace?: Step[]; mode?: Mode };
-type Chat = Omit<Conversation, "messages"> & { messages: Msg[]; mode?: Mode };
+type Chat = Omit<Conversation, "messages"> & { messages: Msg[]; mode?: Mode; pinned?: boolean };
 
 const PREFIX = "aichat:";
 const TEXT_EXT = /\.(?:[cm]?[jt]sx?|json|md|txt|html?|css|scss|py|go|rs|java|kt|swift|rb|php|cs|c|h|cpp|hpp|sh|ya?ml|toml|xml|sql|graphql|gql|proto|env\.example|ini|cfg|csv|vue|svelte|astro)$/i;
@@ -26,10 +27,30 @@ const MAX_IMAGE = 5 * 1024 * 1024;
 const isImage = (f: PickedFile) => IMAGE_MIME.test(f.file.type) || IMAGE_EXT.test(f.path);
 const imageType = (f: PickedFile) => (IMAGE_MIME.test(f.file.type) ? f.file.type : ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" } as Record<string, string>)[f.path.split(".").pop()!.toLowerCase()] ?? "image/png");
 const readImage = (f: PickedFile) => new Promise<ImageAttachment>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve({ name: f.path, mediaType: imageType(f), data: String(r.result) }); r.onerror = () => reject(r.error ?? new Error(`Couldn't read ${f.path}`)); r.readAsDataURL(f.file); });
-const SUGGEST: Record<Mode, string[]> = {
-  orchestrator: ["Analyse https://example.com and list its features with evidence", "Analyse github.com/vercel/next.js-examples… and explain the architecture", "Compare my two latest investigations using subagents", "Rebuild the checkout flow of my latest investigation in Next.js"],
-  single: ["Explain how OAuth PKCE works", "Review the attached file for bugs", "Draft a data model for a booking app"],
+const SUGGEST: Record<Mode, { emoji: string; text: string; desc: string }[]> = {
+  orchestrator: [
+    { emoji: "🔎", text: "Analyse https://example.com and list its features with evidence", desc: "Crawl a site and map what it really does" },
+    { emoji: "🧭", text: "Analyse github.com/vercel/next.js-examples… and explain the architecture", desc: "Read a repo and explain how it fits together" },
+    { emoji: "⚖️", text: "Compare my two latest investigations using subagents", desc: "Pit two investigations against each other" },
+    { emoji: "🛠️", text: "Rebuild the checkout flow of my latest investigation in Next.js", desc: "Turn findings into a working app" },
+  ],
+  single: [
+    { emoji: "🔐", text: "Explain how OAuth PKCE works", desc: "A crisp explainer on a tricky topic" },
+    { emoji: "🐛", text: "Review the attached file for bugs", desc: "Hunt bugs in whatever you attach" },
+    { emoji: "🗂️", text: "Draft a data model for a booking app", desc: "Sketch entities, fields and relations" },
+  ],
 };
+/** The user's text without the "📎 files" note added when it was sent. */
+const stripNote = (s: string) => s.replace(/\n\n📎 [^\n]*$/u, "");
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+function CopyMsg({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return <Button size="icon-sm" variant="ghost" aria-label="Copy text" title="Copy" onClick={() => navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1_400); }, () => toast.error("Couldn't copy: clipboard access is blocked"))}>{done ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}</Button>;
+}
 
 function Trace({ steps, open }: { steps: Step[]; open?: boolean }) {
   if (!steps.length) return null;
@@ -62,7 +83,16 @@ export default function ChatPage() {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [live, setLive] = useState<{ text: string; steps: Step[] } | null>(null);
-  const abort = useRef<AbortController | null>(null); const end = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null);
+  const abort = useRef<AbortController | null>(null); const end = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const input = useRef<HTMLTextAreaElement>(null);
+  // power-user bits: slash menu + saved prompts, inline edit, sidebar search/rename
+  const [prompts, setPrompts] = useState(loadPrompts);
+  const [menuIdx, setMenuIdx] = useState(0); const [dismissed, setDismissed] = useState<string | null>(null);
+  const [query, setQuery] = useState(""); const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const listed = useMemo(() => orderChats(chats, query), [chats, query]);
+  const items = useMemo(() => matchSlash(text, prompts), [text, prompts]);
+  const menuOpen = items.length > 0 && dismissed !== text;
+  const idx = Math.max(0, Math.min(menuIdx, items.length - 1));
 
   const usable = useMemo(() => models.filter((m) => m.capabilities.includes("chat") && (!settings.localOnly || m.local) && (mode === "single" || (m.capabilities.includes("tools") && !m.provider.startsWith("cli:")))), [models, settings.localOnly, mode]);
   useEffect(() => { if (!usable.some((m) => modelKey(m) === modelId)) setModelId(usable[0] ? modelKey(usable[0]) : ""); }, [usable, modelId]);
@@ -88,15 +118,17 @@ export default function ChatPage() {
   const vision = !!selected?.capabilities.includes("vision");
   const blockedImages = images.length > 0 && !vision;
 
-  const send = async (raw: string) => {
+  /** Send `raw`. With `base`, the conversation is first cut back to `base` (edit & resend, regenerate) and attachments are left alone. */
+  const send = async (raw: string, base?: Msg[]) => {
     const q = raw.trim(); const model = usable.find((m) => modelKey(m) === modelId) as ModelInfo | undefined;
     if (!q || live || !model) return;
+    const fl = base ? [] : files; const images = fl.filter(isImage); const others = fl.filter((f) => !isImage(f));
     if (images.length && !model.capabilities.includes("vision")) { toast.error(`${model.name ?? model.id} can't read images. Pick a vision-capable model or remove the images.`); return; }
     const id = isNew ? activeId! : active?.id ?? `${PREFIX}${uid("c")}`; setActiveId(id);
-    const history = (chats.find((c) => c.id === id)?.messages ?? []).filter((m) => m.role === "user" || m.role === "assistant").map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
-    const attachedNote = files.length ? `\n\n📎 ${files.length === 1 ? files[0]!.path : `${files.length} files`}` : "";
-    save(id, (c) => ({ ...c, mode, messages: [...c.messages, { id: uid("m"), role: "user", content: q + attachedNote, at: new Date().toISOString() }] }), q.slice(0, 60));
-    setText(""); setLive({ text: "", steps: [] });
+    const history = (base ?? chats.find((c) => c.id === id)?.messages ?? []).filter((m) => m.role === "user" || m.role === "assistant").map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+    const attachedNote = fl.length ? `\n\n📎 ${fl.length === 1 ? fl[0]!.path : `${fl.length} files`}` : "";
+    save(id, (c) => ({ ...c, mode, messages: [...(base ?? c.messages), { id: uid("m"), role: "user", content: q + attachedNote, at: new Date().toISOString() }] }), q.slice(0, 60));
+    if (!base) setText(""); setLive({ text: "", steps: [] });
     const ctrl = new AbortController(); abort.current = ctrl; let steps: Step[] = []; let acc = "";
     const upd = (f: (s: Step[]) => Step[]) => { steps = f(steps); setLive({ text: acc, steps }); };
     try {
@@ -111,7 +143,7 @@ export default function ChatPage() {
           else if (e.type === "tool_result") upd((s) => s.map((x) => (x.id === e.id && x.agent === e.agent && x.kind === "tool" ? { ...x, status: e.ok ? "ok" : "failed", detail: e.summary || x.detail } : x)));
           else if (e.type === "subagent") upd((s) => s.some((x) => x.kind === "subagent" && x.id === e.id) ? s.map((x) => (x.kind === "subagent" && x.id === e.id ? { ...x, status: e.status === "running" ? "running" : e.status === "done" ? "ok" : "failed" } : x)) : [...s, { kind: "subagent", id: e.id, label: `${e.id} · ${e.role}`, status: "running", detail: e.objective.slice(0, 140) }]);
         };
-        const r = await runOrchestrator({ provider, model, history, message: q, images: imgs, host: chatHost(files), onEvent, signal: ctrl.signal });
+        const r = await runOrchestrator({ provider, model, history, message: q, images: imgs, host: chatHost(fl), onEvent, signal: ctrl.signal });
         answer = r.text;
         if (r.investigations.length) answer += `\n\nInvestigations used: ${r.investigations.join(", ")}`;
       } else {
@@ -122,14 +154,22 @@ export default function ChatPage() {
         answer = acc + (others.length > texts.length ? `\n\n_(${others.length - texts.length} attached file(s) were not text or too large to include; switch to Orchestrator to analyse them)_` : "");
       }
       save(id, (c) => ({ ...c, messages: [...c.messages, { id: uid("m"), role: "assistant", content: answer || "(no answer)", model: `${model.provider}/${model.id}`, at: new Date().toISOString(), trace: steps, mode }] }));
-      setFiles([]);
+      if (!base) setFiles([]);
     } catch (e) {
       const stopped = (e as Error).name === "AbortError";
       if (!stopped) toast.error((e as Error).message);
       save(id, (c) => ({ ...c, messages: [...c.messages, { id: uid("m"), role: "assistant", content: `${acc}${acc ? "\n\n" : ""}_(${stopped ? "stopped" : `error: ${(e as Error).message}`})_`, model: `${model.provider}/${model.id}`, at: new Date().toISOString(), trace: steps.map((s) => (s.status === "running" ? { ...s, status: "failed" as const } : s)), mode }] }));
     } finally { setLive(null); abort.current = null; }
   };
-  const submit = (q: string) => (mode === "orchestrator" ? guard(() => void send(q)) : void send(q));
+  const submit = (q: string, base?: Msg[]) => (mode === "orchestrator" ? guard(() => void send(q, base)) : void send(q, base));
+  const resend = (i: number, q: string) => { if (!q.trim()) return; setEditing(null); submit(q, shown.slice(0, i)); };
+  const regenerate = () => { const j = shown.findLastIndex((m) => m.role === "user"); if (j >= 0) submit(stripNote(shown[j]!.content), shown.slice(0, j)); };
+  const pick = (item: SlashItem) => { setText(expandSlash(text, item)); setMenuIdx(0); input.current?.focus(); };
+  const savePrompt = () => { const { prompts: ps, name } = addPrompt(text); setPrompts(ps); toast.success(`Saved: type /${name} to use it`); };
+  const dropPrompt = (name: string) => { const ps = prompts.filter((p) => p.name !== name); savePrompts(ps); setPrompts(ps); };
+  const rename = () => { if (renaming?.title.trim()) save(renaming.id, (c) => ({ ...c, title: renaming.title.trim() })); setRenaming(null); };
+  const exportChat = (c: Chat) => download(chatFileName(c.title), chatToMarkdown(c));
+  const lastAssistant = shown.at(-1)?.role === "assistant" ? shown.at(-1)!.id : undefined;
 
   const noModels = !models.length;
   return (
@@ -137,40 +177,76 @@ export default function ChatPage() {
       {dialog}
       <SectionTitle title="AI Chat" sub="Talk to one model, or to an orchestrator that analyses sites, repos and files, hands work to parallel subagents and can rebuild what it finds — with every rebuild approved by you." />
       {noModels ? <Card><EmptyState icon={<Bot className="size-5" />} title="Connect a model to start chatting" body={settings.localOnly ? "Local-only mode is on: start Ollama/LM Studio (desktop app) or switch privacy mode in Settings." : "Add any provider — OpenRouter, Anthropic, OpenAI, Gemini, a local model — in AI Studio."} action={<Button variant="primary" onClick={() => nav("/studio?tab=providers")}>Add a provider</Button>} /></Card> : (
-        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[14rem_1fr]">
+        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[16rem_1fr]">
           <Card className="hidden min-h-0 flex-col lg:flex" aria-label="Conversations">
-            <div className="border-b border-line p-2"><Button className="w-full" size="sm" icon={<MessageSquarePlus className="size-4" />} onClick={newChat}>New chat</Button></div>
-            <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5">
-              {chats.map((c) => <li key={c.id} className="group flex items-center gap-1"><button onClick={() => setActiveId(c.id)} className={cn("min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left text-[13px]", c.id === active?.id ? "bg-overlay text-fg" : "text-muted hover:text-fg")}>{c.mode === "orchestrator" ? <Network className="mr-1.5 inline size-3.5 align-[-2px]" /> : <Bot className="mr-1.5 inline size-3.5 align-[-2px]" />}{c.title}</button><Button size="icon-sm" variant="ghost" aria-label={`Delete chat ${c.title}`} className="opacity-60 group-hover:opacity-100" onClick={() => del(c.id)}><Trash2 className="size-3.5" /></Button></li>)}
+            <div className="space-y-2 border-b border-line p-2"><Button className="w-full" size="sm" icon={<MessageSquarePlus className="size-4" />} onClick={newChat}>New chat</Button>{chats.length > 1 && <Input type="search" aria-label="Search chats" placeholder="Search chats…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 text-[13px]" />}</div>
+            <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5" data-testid="chat-list">
+              {listed.map((c) => <li key={c.id} className="group flex items-center gap-0.5" data-testid="chat-item">
+                {renaming?.id === c.id
+                  ? <Input autoFocus aria-label="Chat name" value={renaming.title} onChange={(e) => setRenaming({ id: c.id, title: e.target.value })} onBlur={rename} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); rename(); } else if (e.key === "Escape") setRenaming(null); }} className="h-8 min-w-0 flex-1 text-[13px]" />
+                  : <button onClick={() => setActiveId(c.id)} onDoubleClick={() => setRenaming({ id: c.id, title: c.title })} title={c.title} className={cn("min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left text-[13px]", c.id === active?.id ? "bg-overlay text-fg" : "text-muted hover:text-fg")}>{c.mode === "orchestrator" ? <Network className="mr-1.5 inline size-3.5 align-[-2px]" /> : <Bot className="mr-1.5 inline size-3.5 align-[-2px]" />}{c.title}</button>}
+                <Button size="icon-sm" variant="ghost" aria-label={`${c.pinned ? "Unpin" : "Pin"} chat ${c.title}`} aria-pressed={!!c.pinned} title={c.pinned ? "Unpin" : "Pin to top"} className={cn("w-6", c.pinned ? "text-accent" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")} onClick={() => save(c.id, (x) => ({ ...x, pinned: !x.pinned }))}>{c.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}</Button>
+                <span className="flex opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+                  <Button size="icon-sm" variant="ghost" className="w-6" aria-label={`Rename chat ${c.title}`} title="Rename" onClick={() => setRenaming({ id: c.id, title: c.title })}><Pencil className="size-3.5" /></Button>
+                  <Button size="icon-sm" variant="ghost" className="w-6" aria-label={`Export chat ${c.title}`} title="Export as Markdown" onClick={() => exportChat(c)}><Download className="size-3.5" /></Button>
+                  <Button size="icon-sm" variant="ghost" className="w-6" aria-label={`Delete chat ${c.title}`} title="Delete" onClick={() => del(c.id)}><Trash2 className="size-3.5" /></Button>
+                </span>
+              </li>)}
               {!chats.length && <li className="px-2 py-3 text-xs text-faint">Conversations are saved in this project.</li>}
+              {chats.length > 0 && !listed.length && <li className="px-2 py-3 text-xs text-faint">No chats match “{query}”.</li>}
             </ul>
           </Card>
           <Card className="flex h-[72dvh] min-h-[30rem] flex-col lg:h-auto" onDragOver={(e) => e.preventDefault()} onDrop={async (e) => { e.preventDefault(); attach(await collectFiles(e.dataTransfer.items.length ? e.dataTransfer.items : e.dataTransfer.files)); }}>
             <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
               <div role="group" aria-label="Chat mode"><Segmented size="sm" value={mode} onChange={(v) => setMode(v)} options={[{ value: "single", label: "Single model", title: "Plain conversation with one model" }, { value: "orchestrator", label: "Orchestrator", title: "Tools + subagents: analyse, compare, rebuild" }]} /></div>
               <div className="w-full min-w-48 flex-1 sm:w-auto"><Select label="Model" value={modelId} onValueChange={setModelId} options={usable.map((m) => ({ value: modelKey(m), label: m.name ?? m.id, hint: m.local ? "local" : m.provider.replace(/^cli:/, "") }))} placeholder={mode === "orchestrator" ? "No tool-calling model connected" : "No chat model"} /></div>
+              {active && active.messages.length > 0 && <Button size="sm" variant="ghost" className="lg:hidden" icon={<Download className="size-4" />} onClick={() => exportChat(active)}>Export</Button>}
               <Button size="sm" variant="ghost" className="lg:hidden" icon={<MessageSquarePlus className="size-4" />} onClick={newChat}>New</Button>
             </div>
             {mode === "orchestrator" && !usable.length && <p role="status" className="border-b border-line bg-warn/10 px-3 py-2 text-[13px] text-warn">The orchestrator needs a model that supports tool calling (most current Anthropic, OpenAI, Gemini, OpenRouter and many local models). Use Single model, or connect one in AI Studio.</p>}
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite" data-testid="chat-log">
-              {!shown.length && !live && <div className="grid h-full place-items-center text-center"><div className="max-w-md space-y-3">{mode === "orchestrator" ? <Network className="mx-auto size-6 text-accent" /> : <Bot className="mx-auto size-6 text-accent" />}<p className="text-sm text-muted">{mode === "orchestrator" ? "Paste a website or GitHub link, or attach files — the orchestrator analyses them, delegates to subagents and answers from the evidence." : "Chat with any connected model. Attached text files are included as context; screenshots and images go to vision-capable models."}</p><div className="flex flex-col gap-2">{SUGGEST[mode].map((s) => <button key={s} onClick={() => setText(s)} className="rounded-lg border border-line px-3 py-2 text-left text-[13px] text-muted transition hover:border-accent/50 hover:text-fg">{s}</button>)}</div></div></div>}
-              {shown.map((m) => <div key={m.id} className={cn("flex gap-3", m.role === "user" && "flex-row-reverse")}>
+              {!shown.length && !live && <div className="grid h-full place-items-center text-center"><div className="max-w-xl space-y-3">{mode === "orchestrator" ? <Network className="mx-auto size-6 text-accent" /> : <Bot className="mx-auto size-6 text-accent" />}<p className="text-sm text-muted">{mode === "orchestrator" ? "Paste a website or GitHub link, or attach files — the orchestrator analyses them, delegates to subagents and answers from the evidence." : "Chat with any connected model. Attached text files are included as context; screenshots and images go to vision-capable models."}</p><div className="grid gap-2 sm:grid-cols-2" data-testid="chat-starters">{SUGGEST[mode].map((s, i) => <button key={s.text} onClick={() => { setText(s.text); input.current?.focus(); }} style={{ animationDelay: `${i * 70}ms` }} className="starter-card group flex items-start gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 text-left transition hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md focus-visible:-translate-y-0.5"><span aria-hidden="true" className="starter-emoji text-xl leading-none">{s.emoji}</span><span className="min-w-0"><span className="block text-[13px] font-medium text-fg">{s.text}</span><span className="block text-xs text-faint">{s.desc}</span></span></button>)}</div><p className="text-xs text-faint">Tip: type <kbd className="rounded border border-line px-1 font-mono">/</kbd> for commands and saved prompts.</p></div></div>}
+              {shown.map((m, i) => <div key={m.id} className={cn("group flex gap-3", m.role === "user" && "flex-row-reverse")} data-testid="chat-message" data-role={m.role}>
                 <div className={cn("grid size-7 shrink-0 place-items-center rounded-full", m.role === "user" ? "bg-overlay" : "bg-accent-soft text-accent")}>{m.role === "user" ? <User className="size-4" /> : m.mode === "orchestrator" ? <Network className="size-4" /> : <Bot className="size-4" />}</div>
+                {editing?.id === m.id ? <div className="min-w-0 flex-1 space-y-2">
+                  <Textarea autoFocus aria-label="Edited prompt" value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); resend(i, editing.text); } else if (e.key === "Escape") setEditing(null); }} className="min-h-20 text-base sm:text-sm" />
+                  <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button size="sm" variant="primary" icon={<Send className="size-3.5" />} disabled={!editing.text.trim() || !!live} onClick={() => resend(i, editing.text)}>Save & resend</Button></div>
+                </div> : <>
                 <div className={cn("min-w-0 max-w-[85%] space-y-2 rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed", m.role === "user" ? "bg-accent text-accent-fg" : "border border-line bg-bg")}>
                   {m.trace && <Trace steps={m.trace} />}
                   <div><Markdown text={m.content} /></div>
                   {m.model && <div className="border-t border-line pt-1 text-[11px] text-faint">AI-generated · {m.model}</div>}
                 </div>
+                <div role="toolbar" aria-label="Actions" className="flex shrink-0 flex-col gap-0.5 self-end opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 sm:flex-row">
+                  <CopyMsg text={m.role === "user" ? stripNote(m.content) : m.content} />
+                  {m.role === "user" && <Button size="icon-sm" variant="ghost" aria-label="Edit and resend" title="Edit & resend" disabled={!!live} onClick={() => setEditing({ id: m.id, text: stripNote(m.content) })}><Pencil className="size-3.5" /></Button>}
+                  {m.id === lastAssistant && <Button size="icon-sm" variant="ghost" aria-label="Regenerate answer" title="Regenerate" disabled={!!live || !modelId} onClick={regenerate}><RefreshCw className="size-3.5" /></Button>}
+                </div></>}
               </div>)}
               {live && <div className="flex gap-3"><div className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">{mode === "orchestrator" ? <Network className="size-4" /> : <Bot className="size-4" />}</div><div className="min-w-0 max-w-[85%] space-y-2 rounded-2xl border border-line bg-bg px-3.5 py-2.5 text-sm leading-relaxed"><Trace steps={live.steps} open />{live.text ? <Markdown text={live.text} /> : <span className="text-faint">{live.steps.length ? "Working…" : "Thinking…"}</span>}</div></div>}
               <div ref={end} />
             </div>
             {blockedImages && <p role="status" data-testid="chat-vision-notice" className="border-t border-line bg-warn/10 px-3 py-2 text-[13px] text-warn">{selected ? `${selected.name ?? selected.id} can't read images.` : "No model selected."} Pick a model with vision, or <button type="button" className="underline" onClick={() => setFiles((f) => f.filter((x) => !isImage(x)))}>remove the images</button>.</p>}
             {files.length > 0 && <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 pt-2" aria-label="Attached files">{thumbs.map(({ f, url }, i) => <span key={`${f.path}${i}`} className="relative"><img src={url} alt={f.path} title={f.path} data-testid="chat-image-thumb" className={cn("size-12 rounded-md border border-line object-cover", blockedImages && "opacity-50")} /><button type="button" aria-label={`Remove ${f.path}`} className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-overlay text-fg opacity-80 hover:opacity-100" onClick={() => setFiles((all) => all.filter((x) => x !== f))}><X className="size-3" /></button></span>)}{images.length > thumbs.length && <Badge>+{images.length - thumbs.length} images</Badge>}{others.slice(0, 6).map((f, i) => <Badge key={`${f.path}${i}`}>{f.path}</Badge>)}{others.length > 6 && <Badge>+{others.length - 6} more</Badge>}<Button size="xs" variant="ghost" icon={<X className="size-3" />} onClick={() => setFiles([])}>Remove</Button></div>}
-            <form className="flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
+            <form className="relative flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
               <input ref={fileRef} type="file" multiple hidden aria-label="Attach files" onChange={async (e) => { if (e.target.files) attach(await collectFiles(e.target.files)); e.target.value = ""; }} />
               <Button type="button" size="icon" variant="ghost" aria-label="Attach files" title="Attach files (or drop them here)" onClick={() => fileRef.current?.click()}><Paperclip className="size-4" /></Button>
-              <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} className="min-h-11 flex-1 resize-none text-base sm:text-sm" placeholder={mode === "orchestrator" ? "Ask, or paste a URL / GitHub repo to analyse…" : "Message…"} aria-label="Message" onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(text); } }} />
+              {menuOpen && <ul id="chat-slash-menu" role="listbox" aria-label="Commands and saved prompts" className="absolute inset-x-3 bottom-full z-20 mb-1 max-h-64 overflow-y-auto rounded-xl border border-line bg-bg p-1 shadow-lg">
+                {items.map((it, i) => <li key={`${it.kind}:${it.name}`} id={`chat-slash-${i}`} role="option" aria-selected={i === idx} onMouseDown={(e) => { e.preventDefault(); pick(it); }} onMouseEnter={() => setMenuIdx(i)} className={cn("flex cursor-pointer items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-[13px]", i === idx ? "bg-overlay text-fg" : "text-muted")}>
+                  <span className="shrink-0 font-mono font-medium text-fg">/{it.name}</span>{it.kind === "command" && it.args && <span className="shrink-0 font-mono text-xs text-faint">{it.args}</span>}<span className="min-w-0 flex-1 truncate">{it.description}</span>
+                  {it.kind === "prompt" && <><Badge>saved</Badge><button type="button" tabIndex={-1} aria-label={`Delete saved prompt ${it.name}`} className="self-center text-faint hover:text-danger" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); dropPrompt(it.name); }}><X className="size-3.5" /></button></>}
+                </li>)}
+              </ul>}
+              <Textarea ref={input} value={text} onChange={(e) => { setText(e.target.value); setMenuIdx(0); }} rows={1} className="min-h-11 flex-1 resize-none text-base sm:text-sm" placeholder={mode === "orchestrator" ? "Ask, paste a URL / GitHub repo, or type / for commands…" : "Message, or type / for commands…"} aria-label="Message" aria-controls={menuOpen ? "chat-slash-menu" : undefined} aria-activedescendant={menuOpen ? `chat-slash-${idx}` : undefined} aria-autocomplete="list" onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (menuOpen) {
+                  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setMenuIdx((idx + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length); return; }
+                  if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") { e.preventDefault(); pick(items[idx]!); return; }
+                  if (e.key === "Escape") { e.preventDefault(); setDismissed(text); return; }
+                }
+                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(text); }
+              }} />
+              {text.trim() && !text.startsWith("/") && <Button type="button" size="icon" variant="ghost" aria-label="Save as prompt" title="Save as prompt (reuse it with /name)" onClick={savePrompt}><BookmarkPlus className="size-4" /></Button>}
               {live ? <Button type="button" variant="danger" size="icon" aria-label="Stop" onClick={() => abort.current?.abort()}><StopCircle className="size-4" /></Button> : <Button type="submit" variant="primary" size="icon" aria-label="Send" disabled={!text.trim() || !modelId || blockedImages} title={blockedImages ? "The selected model can't read images" : undefined}><Send className="size-4" /></Button>}
             </form>
           </Card>
