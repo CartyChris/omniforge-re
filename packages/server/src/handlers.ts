@@ -3,7 +3,7 @@
  * functions back the Vercel functions (hosted, strict) and the desktop
  * sidecar (local, privileged).
  */
-import { analyzeSnapshot, assessRip, detectLicense, fetchRepoSnapshot, investigate, parseRepoRef, RepoRefError, effective, validateUrl, BlockedUrlError, type CrawlConfig, type FetchRepoOptions, type Investigation, type Renderer, type Deobfuscator } from "@omniforge/core";
+import { analyzeSnapshot, assessRip, secretScanEngineName, detectLicense, fetchRepoSnapshot, investigate, parseRepoRef, RepoRefError, effective, validateUrl, BlockedUrlError, type CrawlConfig, type FetchRepoOptions, type Investigation, type Renderer, type Deobfuscator } from "@omniforge/core";
 import { HttpError, bytesToB64, err, json, readJson, sse } from "./http.js";
 import { nodeNet } from "./net.js";
 import { loadRetireRepository } from "./retire.js";
@@ -12,6 +12,17 @@ import { installNativeSecretScan } from "@omniforge/core/secretscan-wasm";
 installNativeSecretScan();
 
 export type Mode = "hosted" | "local";
+
+/** Short commit sha of the deployed build (Vercel sets VERCEL_GIT_COMMIT_SHA), or null when unknown or not a hex sha. */
+export function buildSha(env: Record<string, string | undefined> = process.env): string | null {
+  const sha = String(env.VERCEL_GIT_COMMIT_SHA ?? "").trim();
+  return /^[0-9a-f]{7,40}$/i.test(sha) ? sha.slice(0, 7).toLowerCase() : null;
+}
+
+/** GET /api/health: liveness plus diagnostics (which secret-scan engine is active, which commit is deployed). Never cached. */
+export async function healthHandler(_req: Request, o: { mode: Mode; env?: Record<string, string | undefined> }): Promise<Response> {
+  return json({ ok: true, mode: o.mode, service: "omniforge-re", secretScan: secretScanEngineName(), build: buildSha(o.env) }, 200, { "cache-control": "no-store" });
+}
 export interface HandlerOptions {
   mode: Mode;
   /** Max wall-clock for one analysis (hosted functions have a hard ceiling). */

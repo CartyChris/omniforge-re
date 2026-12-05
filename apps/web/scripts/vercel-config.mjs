@@ -1,0 +1,28 @@
+/**
+ * The Build Output API v3 `config.json` for the hosted app, as a pure function so it can be tested without a build.
+ * Routes with `continue: true` only add headers; a later match overrides an earlier one for the same header name.
+ *   - every response: CSP and the other security headers
+ *   - /assets/*: content-hashed by Vite, so cached for a year and marked immutable
+ *   - index.html and theme-init.js: not hashed, so `no-cache` (revalidate on every load) to pick up new deploys at once
+ *   - /api/*: never cached
+ */
+export const SECURITY_HEADERS = Object.freeze({ "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "permissions-policy": "camera=(), microphone=(), geolocation=()", "strict-transport-security": "max-age=63072000; includeSubDomains" });
+export const IMMUTABLE = "public, max-age=31536000, immutable";
+export const NO_CACHE = "no-cache";
+
+/** @param {string} csp */
+export function vercelRoutes(csp) {
+  if (typeof csp !== "string" || !csp.trim()) throw new Error("vercelRoutes needs a non-empty CSP");
+  return [
+    { src: "/(.*)", headers: { "content-security-policy": csp, ...SECURITY_HEADERS }, continue: true },
+    { src: "/assets/(.*)", headers: { "cache-control": IMMUTABLE }, continue: true },
+    { src: "/(index\\.html)?", headers: { "cache-control": NO_CACHE }, continue: true },
+    { src: "/theme-init\\.js", headers: { "cache-control": NO_CACHE }, continue: true },
+    { src: "/api/(.*)", headers: { "cache-control": "no-store" }, continue: true },
+    { handle: "filesystem" },
+    { src: "/api/(.*)", status: 404 },
+  ];
+}
+
+/** @param {string} csp */
+export function vercelConfig(csp) { return { version: 3, routes: vercelRoutes(csp) }; }

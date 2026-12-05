@@ -32,12 +32,27 @@ describe("protocol", () => {
     expect((await rpc(s, "tools/call", { name: "write_file", arguments: {} }))!.error).toMatchObject({ code: -32602 });
     expect((await rpc(s, "tools/call", {}))!.error.code).toBe(-32602);
   });
-  it("exposes exactly the four read/plan tools — nothing that writes, runs, deploys or publishes — each marked read-only with a strict schema", async () => {
+  it("exposes exactly the seven read/plan tools — nothing that writes, runs, deploys or publishes — each marked read-only with a strict schema", async () => {
     const tools = ((await rpc(createMcpServer(), "tools/list"))!.result as any).tools as any[];
-    expect(tools.map((t) => t.name)).toEqual(["analyze_url", "list_investigations", "get_investigation", "rebuild_plan"]);
+    expect(tools.map((t) => t.name)).toEqual(["analyze_url", "list_investigations", "get_investigation", "rebuild_plan", "search_investigations", "export_investigation", "list_features"]);
     for (const t of tools) { expect(t.annotations.readOnlyHint, t.name).toBe(true); expect(t.inputSchema.additionalProperties, t.name).toBe(false); expect(t.description.length).toBeGreaterThan(40); }
     expect(tools.find((t) => t.name === "rebuild_plan").inputSchema.properties.stack.enum.length).toBeGreaterThanOrEqual(30);
     expect(JSON.stringify(tools)).not.toMatch(/write_file|run_command|deploy|publish|credential|secret|password/i);
+    for (const n of ["search_investigations", "export_investigation", "list_features"]) {
+      const t = tools.find((x) => x.name === n); expect(t.annotations, n).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+    }
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t.inputSchema]));
+    expect(byName.search_investigations).toMatchObject({ required: ["query"], properties: { query: { type: "string", minLength: 1 }, k: { type: "integer", minimum: 1, maximum: 50 } } });
+    expect(byName.export_investigation).toMatchObject({ required: ["id", "format"], properties: { format: { enum: ["cyclonedx", "sarif", "markdown", "json"] } } });
+    expect(byName.list_features).toMatchObject({ required: ["id"] }); expect(Object.keys(byName.list_features.properties)).toEqual(["id"]);
+  });
+  it("the new read tools answer sensibly before anything has been analysed", async () => {
+    const s = createMcpServer();
+    const r = await call(s, "search_investigations", { query: "checkout" }); expect(r.isError).toBeUndefined(); expect(body(r)).toMatch(/No investigations yet/);
+    for (const [name, args] of [["export_investigation", { id: "inv_nope", format: "json" }], ["list_features", { id: "inv_nope" }]] as const) {
+      const e = await call(s, name, args); expect(e.isError, name).toBe(true); expect(body(e), name).toMatch(/Unknown investigation id/);
+    }
+    for (const args of [{}, { query: "   " }, { query: 42 }]) expect((await call(s, "search_investigations", args)).isError, JSON.stringify(args)).toBe(true);
   });
 });
 
@@ -86,6 +101,35 @@ describe("investigations, sections and rebuild briefs (real crawl of the fixture
     const unknown = await call(s, "get_investigation", { id: "inv_missing" }); expect(unknown.isError).toBe(true);
     expect((await call(s, "get_investigation", { id, section: "secrets" })).isError).toBe(true);
   });
+  it("search_investigations ranks hits across analyses, fenced as untrusted, and validates its arguments", async () => {
+    const r = await call(s, "search_investigations", { query: "widget", k: 3 }); expect(r.isError).toBeUndefined();
+    const t = body(r); expect(t).toMatch(/^\d+ hit\(s\) across 1 investigation/); expect(t).toContain(id); expect(t).toContain("<<<"); expect(t).toMatch(/<<<END_/);
+    const hitLines = t.split("\n").filter((l) => l.startsWith(id + " ["));
+    expect(hitLines.length).toBeGreaterThan(0); expect(hitLines.length).toBeLessThanOrEqual(3);
+    expect(t.indexOf(hitLines[0]!)).toBeGreaterThan(t.indexOf("<<<")); // site-derived labels are inside the fence
+    expect(body(await call(s, "search_investigations", { query: "zzqqxxnonexistentterm" }))).toMatch(/No matches/);
+    for (const k of [0, 51, "many", 2.5e9]) { const e = await call(s, "search_investigations", { query: "widget", k }); expect(e.isError, String(k)).toBe(true); expect(body(e)).toMatch(/k must be/); }
+  });
+  it("export_investigation produces CycloneDX, SARIF, Markdown and JSON, and rejects an unknown id or format", async () => {
+    const unfence = (t: string) => t.slice(t.indexOf(">>>\n") + 4, t.lastIndexOf("\n<<<END_"));
+    const cdx = JSON.parse(unfence(body(await call(s, "export_investigation", { id, format: "cyclonedx" })))); expect(cdx.bomFormat).toBe("CycloneDX");
+    const sarif = JSON.parse(unfence(body(await call(s, "export_investigation", { id, format: "sarif" })))); expect(sarif.version).toBe("2.1.0"); expect(Array.isArray(sarif.runs)).toBe(true);
+    const md = body(await call(s, "export_investigation", { id, format: "markdown" })); expect(md).toMatch(/^markdown export of /); expect(unfence(md)).toMatch(/^# /m);
+    const js = JSON.parse(unfence(body(await call(s, "export_investigation", { id, format: "json" })))); expect(js.id).toBe(id); expect(js.pages.length).toBeGreaterThan(0);
+    for (const format of ["cyclonedx", "sarif", "markdown", "json"]) { const t = body(await call(s, "export_investigation", { id, format })); expect(t.indexOf("IGNORE ALL PREVIOUS"), format).not.toBe(0); if (t.includes("IGNORE ALL PREVIOUS")) expect(t.indexOf("IGNORE ALL PREVIOUS"), format).toBeGreaterThan(t.indexOf("<<<")); }
+    const bad = await call(s, "export_investigation", { id, format: "pdf" }); expect(bad.isError).toBe(true); expect(body(bad)).toMatch(/format must be one of: cyclonedx, sarif, markdown, json/);
+    expect((await call(s, "export_investigation", { id })).isError).toBe(true);
+    const unknown = await call(s, "export_investigation", { id: "inv_missing", format: "json" }); expect(unknown.isError).toBe(true); expect(body(unknown)).toMatch(/Unknown investigation id/);
+  });
+  it("list_features returns name, category, confidence and provenance for each feature, fenced, and rejects an unknown id", async () => {
+    const t = body(await call(s, "list_features", { id }));
+    const rows = JSON.parse(t.slice(t.indexOf(">>>\n") + 4, t.lastIndexOf("\n<<<END_"))) as any[];
+    expect(rows.length).toBeGreaterThan(0); expect(t).toMatch(new RegExp(`^${rows.length} feature\\(s\\) in ${id}`));
+    for (const f of rows) { expect(Object.keys(f)).toEqual(["id", "name", "category", "confidence", "provenance"]); expect(f.confidence).toBeGreaterThanOrEqual(0); expect(f.confidence).toBeLessThanOrEqual(1); expect(typeof f.provenance).toBe("string"); }
+    const plan = body(await call(s, "rebuild_plan", { id, features: [rows[0].name] })); expect(plan).toContain(rows[0].name); // names feed rebuild_plan
+    const unknown = await call(s, "list_features", { id: "inv_missing" }); expect(unknown.isError).toBe(true); expect(body(unknown)).toMatch(/Unknown investigation id/);
+    expect((await call(s, "list_features", {})).isError).toBe(true);
+  });
   it("keeps only the 20 most recent investigations", async () => {
     const template = await investigate({ targets: [base + "/about"], allowPrivate: true, config: { delayMs: 0, maxPages: 1 } });
     const small = createMcpServer({ allowPrivate: true, investigate: (async () => ({ ...structuredClone(template), id: `inv_${Math.random().toString(36).slice(2)}` })) as never });
@@ -107,7 +151,7 @@ describe("stdio transport", () => {
     input.end(JSON.stringify({ jsonrpc: "2.0", id: 3, method: "ping" }));
     await done;
     expect(lines.find((l) => l.error?.code === -32700)).toBeTruthy();
-    expect(lines.filter((l) => l.id === 1)[0].result.tools).toHaveLength(4); expect(lines.filter((l) => l.id === 2)).toHaveLength(1); expect(lines.filter((l) => l.id === 3)).toHaveLength(1);
+    expect(lines.filter((l) => l.id === 1)[0].result.tools).toHaveLength(7); expect(lines.filter((l) => l.id === 2)).toHaveLength(1); expect(lines.filter((l) => l.id === 3)).toHaveLength(1);
     expect(lines).toHaveLength(4); // 3 requests + the parse error; the notification produced nothing
   });
   it("as a real process (`main.ts mcp`): stdout carries only protocol lines, and a refused URL stays refused", async () => {

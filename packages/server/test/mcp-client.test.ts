@@ -22,7 +22,7 @@ describe("stdio MCP servers (real processes)", () => {
   it("drives OmniForge's own MCP server (dogfood): read/plan tools, and its URL guard still applies", async () => {
     const spec = { name: "omniforge", command: TSX, args: [MAIN, "mcp"] };
     const c = await hub.connect(spec);
-    expect(c.tools.map((t) => t.name)).toEqual(["analyze_url", "list_investigations", "get_investigation", "rebuild_plan"]);
+    expect(c.tools.map((t) => t.name)).toEqual(["analyze_url", "list_investigations", "get_investigation", "rebuild_plan", "search_investigations", "export_investigation", "list_features"]);
     const r = await hub.call(spec, "analyze_url", { url: "http://169.254.169.254/latest/meta-data/" });
     expect(r.isError).toBe(true); expect(r.text).toMatch(/Refused/);
   }, 60_000);
