@@ -18,12 +18,12 @@ export interface Settings {
   /** dark/light mode (derived from themeId; the editor, previews and graph follow it) */
   theme: "dark" | "light"; /** palette id from lib/themes (or "system") */ themeId?: string; /** accent id from lib/themes; null = the theme's own */ accent?: string | null;
   localOnly: boolean; optimise: "quality" | "cost" | "latency"; assignments: Partial<Record<TaskKind, string>>;
-  defaultStack: string; crawl: Partial<CrawlConfig>; onboarded: boolean; bridgeUrl: string; preferBridge: boolean; autoOpenResults: boolean; sidebarExpanded: boolean;
+  defaultStack: string; crawl: Partial<CrawlConfig>; onboarded: boolean; bridgeUrl: string; preferBridge: boolean; autoOpenResults: boolean; sidebarExpanded: boolean; /** confetti burst when an analysis finishes */ celebrations: boolean;
   github: { login?: string }; vercel: { teamId?: string }; maxCostUsd?: number;
 }
 export const DEFAULT_SETTINGS: Settings = {
   theme: "dark", localOnly: false, optimise: "quality", assignments: {}, defaultStack: "react-vite", crawl: { mode: "domain", maxDepth: 3, maxPages: 40, concurrency: 4, delayMs: 150, fetchAssets: true, respectRobots: true, followSitemaps: true, includeSubdomains: false, inspectExternal: false, render: false },
-  onboarded: false, bridgeUrl: "http://127.0.0.1:4455", preferBridge: true, autoOpenResults: true, sidebarExpanded: false, github: {}, vercel: {},
+  onboarded: false, bridgeUrl: "http://127.0.0.1:4455", preferBridge: true, autoOpenResults: true, sidebarExpanded: false, celebrations: true, github: {}, vercel: {},
 };
 
 export interface BridgeInfo { version: string; system: { platform: string; arch: string; nativeArch: string; appleSilicon: boolean; rosetta: boolean; cpus: number; memTotalGB: number; memFreeGB: number; hostname: string }; tools: { id: string; name: string; category: string; status: string; path?: string; version?: string; detail?: string; install?: string }[]; clis: any[]; runtimes: { services: any[]; mlx: { available: boolean; detail: string } }; rea: any; chrome: string | null; roots: { id: string; label: string; writable: boolean; path?: string }[] }
@@ -159,7 +159,12 @@ export const useApp = create<State>((set, get) => ({
     set((s) => ({ jobs: { ...s.jobs, [job.id]: job } }));
     return job;
   },
-  patchJob(id, p) { set((s) => (s.jobs[id] ? { jobs: { ...s.jobs, [id]: { ...s.jobs[id]!, ...p } } } : s)); },
+  patchJob(id, p) {
+    const was = get().jobs[id]?.status;
+    set((s) => (s.jobs[id] ? { jobs: { ...s.jobs, [id]: { ...s.jobs[id]!, ...p } } } : s));
+    // a job that just finished successfully → the Celebrate overlay (if enabled) plays a short burst
+    if (p.status === "done" && was && was !== "done" && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CELEBRATE_EVENT));
+  },
   logJob(id, msg, level = "info") { if (level !== "info") appLog.push(level, `job:${get().jobs[id]?.kind ?? "?"}`, msg); set((s) => (s.jobs[id] ? { jobs: { ...s.jobs, [id]: { ...s.jobs[id]!, log: [...s.jobs[id]!.log.slice(-300), { t: new Date().toISOString(), level, msg }] } } } : s)); },
   cancelJob(id) { const j = get().jobs[id]; j?.abort?.abort(); get().patchJob(id, { status: "cancelled", endedAt: Date.now() }); },
   dismissJob(id) { set((s) => { const { [id]: _, ...rest } = s.jobs; return { jobs: rest }; }); },
@@ -192,6 +197,7 @@ export const useApp = create<State>((set, get) => ({
 
 if (typeof window !== "undefined") { const flush = () => persistProject.flush(); window.addEventListener("pagehide", flush); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); }); }
 
+export const CELEBRATE_EVENT = "omniforge:celebrate";
 export const useBridge = () => useApp((s) => s.bridge);
 export const isDesktop = isTauri;
 export { DEFAULT_CRAWL };

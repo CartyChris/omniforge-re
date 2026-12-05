@@ -43,6 +43,7 @@ function General() {
         <div className="pb-4"><ThemePicker /></div>
         <ToggleRow title="Expanded sidebar" desc="Show section names next to the icons (desktop)." checked={settings.sidebarExpanded} onChange={(v) => patchSettings({ sidebarExpanded: v })} />
         <ToggleRow title="Open results automatically" desc="Jump to the investigation when an analysis finishes." checked={settings.autoOpenResults} onChange={(v) => patchSettings({ autoOpenResults: v })} />
+        <ToggleRow title="Celebrations" desc="A short confetti burst when an analysis finishes. Always off when your system asks for reduced motion." checked={settings.celebrations} onChange={(v) => patchSettings({ celebrations: v })} />
       </CardBody></Card>
       <Card><CardHeader><CardTitle>AI routing</CardTitle></CardHeader><CardBody className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-sm font-medium">Optimise for</p><p className="text-xs text-muted">How OmniForge picks a model when you haven't assigned one to a task.</p></div><Segmented value={settings.optimise} onChange={(optimise) => patchSettings({ optimise })} options={[{ value: "quality", label: "Quality" }, { value: "cost", label: "Cost" }, { value: "latency", label: "Speed" }]} /></div>

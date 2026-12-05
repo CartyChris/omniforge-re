@@ -2,8 +2,10 @@ import { forwardRef, useEffect, useMemo, useState, type ComponentProps } from "r
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Command } from "cmdk";
 import { toast } from "sonner";
-import { Activity, Check, ChevronDown, Cpu, FolderPlus, Loader2, MoreHorizontal, Moon, PanelLeft, Plug, Plus, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
+import { Activity, Check, ChevronDown, Cpu, FolderPlus, Keyboard, Loader2, MoreHorizontal, Moon, PanelLeft, Plug, Plus, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
 import { NAV } from "@/nav";
+import { ShortcutsDialog, SHORTCUTS_EVENT } from "@/components/layout/ShortcutsDialog";
+import { Celebrate } from "@/components/fx/Celebrate";
 import { CHUNK_TAB, searchInvestigations, type Investigation } from "@omniforge/core";
 import { cn, ago } from "@/lib/utils";
 import { useApp } from "@/lib/store";
@@ -122,6 +124,7 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: 
             <Item value="toggle theme dark light" onSelect={() => { patchSettings({ theme: settings.theme === "dark" ? "light" : "dark" }); setOpen(false); }} icon={settings.theme === "dark" ? <Sun className="size-4 text-muted" /> : <Moon className="size-4 text-muted" />}>Switch to {settings.theme === "dark" ? "light" : "dark"} theme</Item>
             <Item value="toggle local only privacy" onSelect={() => { patchSettings({ localOnly: !settings.localOnly }); setOpen(false); toast(settings.localOnly ? "Cloud models allowed" : "Local-only mode on"); }} icon={<ShieldCheck className="size-4 text-muted" />}>{settings.localOnly ? "Allow cloud models" : "Go local-only (privacy mode)"}</Item>
             <Item value="pair desktop companion bridge connect" onSelect={() => go("/integrations")} icon={<Plug className="size-4 text-muted" />}>Pair the desktop companion</Item>
+            <Item value="keyboard shortcuts help hotkeys ?" onSelect={() => { setOpen(false); window.dispatchEvent(new CustomEvent(SHORTCUTS_EVENT)); }} icon={<Keyboard className="size-4 text-muted" />} hint={<Kbd>?</Kbd>}>Keyboard shortcuts</Item>
             <Item value="new project" onSelect={async () => { const name = window.prompt("Project name", "New project"); if (name) { await useApp.getState().newProject(name); setOpen(false); } }} icon={<Plus className="size-4 text-muted" />}>New project…</Item>
           </Command.Group>
           {invs.length > 0 && <Command.Group heading="Investigations" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">{invs.slice(0, 8).map((i) => <Item key={i.id} value={`investigation ${i.name} ${i.targets?.[0]?.value}`} onSelect={() => go(`/investigations/${i.id}`)} icon={<Search className="size-4 text-muted" />} hint={<span className="text-xs text-faint">{ago(i.startedAt)}</span>}>{i.name}</Item>)}</Command.Group>}
@@ -165,8 +168,10 @@ export function Shell() {
   const { settings, patchSettings, ready } = useApp();
   const [palette, setPalette] = useState(false);
   const [more, setMore] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   const nav = useNavigate();
   const loc = useLocation();
+  useEffect(() => { const open = () => setShortcuts(true); window.addEventListener(SHORTCUTS_EVENT, open); return () => window.removeEventListener(SHORTCUTS_EVENT, open); }, []);
 
   // ⌘K and g-chords
   useEffect(() => {
@@ -178,6 +183,7 @@ export function Shell() {
       if (g) { g = false; clearTimeout(timer); const hit = NAV.find((n) => n.chord === e.key.toLowerCase()); if (hit) { e.preventDefault(); nav(hit.to); } return; }
       if (e.key === "g") { g = true; timer = setTimeout(() => (g = false), 900); }
       if (e.key === "/") { e.preventDefault(); setPalette(true); }
+      if (e.key === "?") { e.preventDefault(); setShortcuts(true); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -222,7 +228,7 @@ export function Shell() {
             </div>
           </header>
 
-          <main id="main" className="min-h-0 flex-1 overflow-y-auto pb-20 lg:pb-0" key={loc.pathname.split("/")[1]}><Outlet /></main>
+          <main id="main" className="page-enter min-h-0 flex-1 overflow-y-auto pb-20 lg:pb-0" key={loc.pathname.split("/")[1]}><Outlet /></main>
 
           {/* bottom nav (mobile) */}
           <nav className="safe-b fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface/95 backdrop-blur lg:hidden" aria-label="Primary">
@@ -241,6 +247,8 @@ export function Shell() {
       </Dialog>
 
       <CommandPalette open={palette} setOpen={setPalette} />
+      <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
+      <Celebrate />
       <ApprovalDialog />
       <Onboarding />
     </TooltipProvider>

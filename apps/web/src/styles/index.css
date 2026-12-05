@@ -97,6 +97,28 @@ button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .ins-grow-x, .ins-grow-y, .ins-fade, .ins-spin { animation: none !important; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }
 
+/* ---------------- Motion system (transform + opacity only; all of it is off under reduced motion) ---------------- */
+@keyframes page-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+/* routed pages: the Shell's <main> is keyed per section, so it remounts (and re-animates) on navigation */
+.page-enter { animation: page-enter .26s cubic-bezier(.2, .7, .2, 1) backwards; }
+/* staggered entrance for card grids and lists (delays capped so long lists don't drag) */
+.stagger > * { animation: rise-in .32s cubic-bezier(.2, .7, .2, 1) backwards; }
+.stagger > :nth-child(2) { animation-delay: 35ms; } .stagger > :nth-child(3) { animation-delay: 70ms; }
+.stagger > :nth-child(4) { animation-delay: 105ms; } .stagger > :nth-child(5) { animation-delay: 140ms; }
+.stagger > :nth-child(6) { animation-delay: 175ms; } .stagger > :nth-child(7) { animation-delay: 210ms; }
+.stagger > :nth-child(n+8) { animation-delay: 240ms; }
+/* press scale + hover lift */
+.press { transition: transform .12s ease-out; } .press:active:not(:disabled) { transform: scale(.97); }
+.lift { transition: transform .18s ease-out, opacity .18s ease-out, background-color .15s, border-color .15s, box-shadow .15s; } .lift:hover { transform: translateY(-2px); }
+/* shimmer skeleton: a translating highlight over a flat block */
+.skeleton { position: relative; overflow: hidden; background: var(--overlay); border-radius: 6px; }
+.skeleton::before { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--line-strong) 70%, transparent), transparent); animation: shimmer 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .page-enter, .stagger > *, .skeleton::before, .animate-in { animation: none !important; }
+  .press:active:not(:disabled), .lift:hover { transform: none; }
+}
+
 /* React Flow theming */
 .react-flow { --xy-background-color: transparent; --xy-edge-stroke: var(--line-strong); --xy-node-border-radius: 10px; }
 .react-flow__attribution { display: none; }

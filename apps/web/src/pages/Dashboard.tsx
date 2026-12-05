@@ -7,6 +7,7 @@ import { ago, fmtNum } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Progress, Stat, StatusDot } from "@/components/ui/primitives";
 import { Omnibox } from "@/components/domain/Omnibox";
 import { CoverageRing, StatusBadge, TechChips } from "@/components/domain/bits";
+import { HeroCanvas } from "@/components/fx/HeroCanvas";
 
 export default function Dashboard() {
   const { project, jobs, models, providers, bridgeState, bridgeInfo, settings } = useApp();
@@ -21,6 +22,7 @@ export default function Dashboard() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <section className="relative overflow-hidden rounded-3xl border border-line bg-surface p-5 sm:p-8">
+        <HeroCanvas />
         <div className="bg-grid pointer-events-none absolute inset-0 opacity-60 [mask-image:radial-gradient(60%_80%_at_50%_0%,black,transparent)]" />
         <div className="relative mx-auto max-w-3xl space-y-5 text-center">
           <div className="space-y-2"><h1 className="text-balance text-2xl font-semibold tracking-tight sm:text-4xl">Understand any app. <span className="text-gradient">Rebuild it better.</span></h1><p className="mx-auto max-w-xl text-pretty text-sm text-muted sm:text-[15px]">Paste a website or GitHub repo, or drop files. You get an evidence-linked analysis — then extract features, re-create it in any stack, or ship it.</p></div>
