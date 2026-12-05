@@ -85,6 +85,16 @@ button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
 @keyframes shimmer { 100% { transform: translateX(100%); } }
 @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .animate-in { animation: fade-in .22s ease-out both; }
+/* Insights charts: transform/opacity only, off under reduced motion */
+@keyframes ins-grow-x { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes ins-grow-y { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes ins-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ins-pop { from { opacity: 0; scale: .92; } to { opacity: 1; scale: 1; } }
+.ins-grow-x { transform-box: fill-box; transform-origin: left center; animation: ins-grow-x .6s cubic-bezier(.2,.7,.2,1) both; }
+.ins-grow-y { transform-box: fill-box; transform-origin: center bottom; animation: ins-grow-y .6s cubic-bezier(.2,.7,.2,1) both; }
+.ins-fade { animation: ins-fade .7s ease-out both; }
+.ins-spin { animation: ins-pop .5s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .ins-grow-x, .ins-grow-y, .ins-fade, .ins-spin { animation: none !important; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }
 
 /* React Flow theming */

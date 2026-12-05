@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ArrowUpRight, GitCompare, Microscope, Plus, Search, Trash2 } from "lucide-react";
-import type { Investigation } from "@omniforge/core";
+import { rebuildReadiness, type Investigation } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { ago } from "@/lib/utils";
 import { Badge, Button, Card, EmptyState, Input, Segmented, SectionTitle } from "@/components/ui/primitives";
@@ -24,7 +24,7 @@ export default function Investigations() {
             <Link to={`/investigations/${i.id}`} className="flex gap-3 p-4">
               <CoverageRing value={i.coverage.score} size={52} />
               <div className="min-w-0 flex-1 space-y-2"><div className="flex items-center gap-2"><span className="truncate text-sm font-semibold">{i.name}</span><StatusBadge s={i.status} /></div><p className="truncate text-xs text-muted">{i.targets.map((t) => t.value).join(" · ")}</p><TechChips inv={i} max={4} />
-                <div className="flex flex-wrap gap-1.5 text-xs text-muted"><Badge>{i.pages.length ? `${i.pages.length} pages` : `${i.files.length} files`}</Badge><Badge>{i.features.length} features</Badge><Badge>{i.findings.length} findings</Badge><span className="ml-auto self-center text-faint">{ago(i.startedAt)}</span></div></div>
+                <div className="flex flex-wrap gap-1.5 text-xs text-muted"><Badge>{i.pages.length ? `${i.pages.length} pages` : `${i.files.length} files`}</Badge><Badge>{i.features.length} features</Badge><Badge>{i.findings.length} findings</Badge><ReadinessBadge inv={i} /><span className="ml-auto self-center text-faint">{ago(i.startedAt)}</span></div></div>
               <ArrowUpRight className="size-4 shrink-0 text-faint transition group-hover:text-fg" />
             </Link>
             <label className="absolute bottom-3 right-3 flex items-center gap-1 text-[11px] text-faint"><input type="checkbox" aria-label={`Select ${i.name} to compare`} checked={pick.includes(i.id)} disabled={!pick.includes(i.id) && pick.length >= 2} onChange={(e) => setPick((p) => (e.target.checked ? [...p, i.id] : p.filter((x) => x !== i.id)))} />compare</label>
@@ -32,4 +32,10 @@ export default function Investigations() {
           </Card>))}</div>}
     </div>
   );
+}
+
+/** Compact rebuild-readiness badge — the same formula as the Insights tab (rebuildReadiness in @omniforge/core). */
+function ReadinessBadge({ inv }: { inv: Investigation }) {
+  const { score, reasons } = useMemo(() => rebuildReadiness(inv), [inv]);
+  return <span data-testid="readiness-badge"><Badge tone={score >= 75 ? "ok" : score >= 50 ? "warn" : "bad"} title={`Rebuild readiness ${score}/100 — ${reasons.map((r) => `${r.label} ${r.points}/${r.max}`).join("; ")}`}><span className="sr-only">Rebuild </span>Readiness {score}<span className="sr-only"> out of 100</span></Badge></span>;
 }
