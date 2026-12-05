@@ -41,6 +41,8 @@ test("quick start: 0 of N on a fresh profile, analysing ticks a step, activity l
   await page.goto("/#/investigations");
   await page.locator('a[href^="#/investigations/inv"]').first().click();
   await page.getByRole("tab", { name: /^Features/ }).click();
+  await expect(page.getByRole("tab", { name: /^Features/ })).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("omniforge.workflow.featuresOpened"))).toBe("true"); // recorded before we navigate away
   await page.goto("/#/");
   await expect(page.getByTestId("qs-features")).toHaveAttribute("data-done", "true");
 
