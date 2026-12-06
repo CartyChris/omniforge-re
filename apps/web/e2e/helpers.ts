@@ -18,9 +18,15 @@ export const mockProvider = [{ id: "mock", label: "Scripted mock model", kind: "
 
 /** Serve every response with the production CSP so a test proves a feature works under the policy Vercel enforces (vite preview sends none). */
 export async function underProductionCsp(page: Page) {
-  const { CSP } = await import("../scripts/csp.mjs");
+  const { CSP, PREVIEW_CSP, PREVIEW_PATH } = await import("../scripts/csp.mjs");
   await page.route("**/*", async (route) => {
     const res = await route.fetch();
-    await route.fulfill({ response: res, headers: { ...res.headers(), "content-security-policy": CSP } });
+    const csp = new URL(route.request().url()).pathname === PREVIEW_PATH ? PREVIEW_CSP : CSP; // the sandboxed preview runner has its own policy
+    await route.fulfill({ response: res, headers: { ...res.headers(), "content-security-policy": csp } });
   });
+}
+
+/** Wait for finite CSS/Web animations to finish (panes slide and fade in; a click mid-transform can miss inside a frame). */
+export async function animationsDone(page: Page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
 }

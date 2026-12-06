@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Archive, CircleAlert, GitBranch, Play, RefreshCw, RotateCcw, SquareTerminal, StopCircle, TestTube2, TriangleAlert, Info, ExternalLink } from "lucide-react";
 import { createSnapshot, diffSnapshots, restoreSnapshot } from "@omniforge/core";
@@ -9,7 +9,7 @@ import { Badge, Button, EmptyState, Input, Spinner } from "@/components/ui/primi
 import type { WorkspaceApi } from "@/lib/workspace";
 
 export interface Marker { path: string; line: number; col: number; severity: "error" | "warning" | "info"; message: string }
-const SandpackPreview = lazy(() => import("./SandpackPreview"));
+import { LivePreview } from "@/components/preview/LivePreview";
 
 /* ------------------------------ Preview ------------------------------ */
 /** Inline local CSS/JS into index.html so the page runs in a sandboxed iframe with no network access to our app. */
@@ -21,14 +21,13 @@ export function buildStaticDoc(get: (p: string) => string | undefined): string |
     .replace(/<script([^>]*)\ssrc=["']([^"']+)["']([^>]*)><\/script>/gi, (m, a, s, b) => { const js = !/^https?:|^\/\//.test(s) ? get(rel(s)) : undefined; return js !== undefined ? `<script${a}${b}>${js.replace(/<\/script/gi, "<\\/script")}</script>` : m; });
 }
 
-export function PreviewPanel({ ws, devUrl }: { ws: WorkspaceApi; devUrl?: string }) {
-  const pkg = ws.get("package.json"); const isReact = !!pkg && /"react"\s*:/.test(pkg);
-  const doc = useMemo(() => (isReact ? null : buildStaticDoc(ws.get)), [ws.paths, ws.get, isReact]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [nonce, setNonce] = useState(0);
-  if (devUrl) return <div className="flex h-full flex-col"><div className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-xs text-muted"><Badge tone="ok" dot>dev server</Badge><span className="truncate font-mono">{devUrl}</span><a className="ml-auto" href={devUrl} target="_blank" rel="noopener noreferrer" aria-label="Open in a tab"><ExternalLink className="size-3.5" /></a></div><iframe title="Dev server preview" src={devUrl} className="min-h-0 flex-1 bg-white" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" /></div>;
-  if (isReact) return <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><SandpackPreview paths={ws.paths} get={ws.get} /></Suspense>;
-  if (doc !== null) return <div className="flex h-full flex-col"><div className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-xs text-muted"><span>Static preview — runs in a sandbox with no access to this app</span><Button size="icon-sm" variant="ghost" className="ml-auto" aria-label="Reload preview" onClick={() => setNonce((n) => n + 1)}><RefreshCw className="size-3.5" /></Button></div><iframe key={nonce} title="Preview" srcDoc={doc} className="min-h-0 flex-1 bg-white" sandbox="allow-scripts allow-forms allow-modals" /></div>;
-  return <EmptyState icon={<Play className="size-5" />} title="Nothing to preview yet" body="Add an index.html for an instant sandboxed preview, or a React project (package.json) for a live Sandpack preview. On the desktop app you can also run your own dev server." />;
+/** The workspace preview: the shared LivePreview pane (static page in a device frame, React via Sandpack, …) or your own dev server. */
+export function PreviewPanel({ ws, devUrl, active }: { ws: WorkspaceApi; devUrl?: string; active?: string }) {
+  // preview the folder of the open file when it has its own index.html (e.g. chat/<slug>/), else the workspace root
+  const root = useMemo(() => { const dir = active?.includes("/") ? active.slice(0, active.lastIndexOf("/") + 1) : ""; return dir && ws.get(`${dir}index.html`) !== undefined ? dir : ""; }, [active, ws.paths, ws.get]); // eslint-disable-line react-hooks/exhaustive-deps
+  const files = useMemo(() => Object.fromEntries(ws.paths.filter((p) => p.startsWith(root) && !p.startsWith("node_modules/")).slice(0, 600).flatMap((p) => { const c = ws.get(p); return c === undefined ? [] : [[p.slice(root.length), c] as const]; })), [ws.paths, ws.get, root]);
+  if (!Object.keys(files).length && !devUrl) return <EmptyState icon={<Play className="size-5" />} title="Nothing to preview yet" body="Add an index.html for an instant sandboxed preview, or a React project (package.json) for a live Sandpack preview. On the desktop app you can also run your own dev server." />;
+  return <div className="flex h-full flex-col">{devUrl ? <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-xs text-muted"><Badge tone="ok" dot>dev server</Badge><span className="truncate font-mono">{devUrl}</span><a className="ml-auto" href={devUrl} target="_blank" rel="noopener noreferrer" aria-label="Open in a tab"><ExternalLink className="size-3.5" /></a></div> : <p className="border-b border-line px-3 py-1 text-[11px] text-muted">{root ? <>Previewing <span className="font-mono">{root}</span> — </> : null}runs in a sandbox with no access to this app</p>}<LivePreview className="min-h-0 flex-1" files={files} devUrl={devUrl} name={root.replace(/\/$/, "").split("/").pop() || "workspace"} /></div>;
 }
 
 /* ------------------------------ Terminal ------------------------------ */

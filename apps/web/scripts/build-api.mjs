@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { CSP as csp } from "./csp.mjs";
+import { CSP as csp, PREVIEW_CSP } from "./csp.mjs";
 import { vercelConfig } from "./vercel-config.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +38,6 @@ for (const [route, [entry, maxDuration]] of Object.entries(FUNCTIONS)) {
   fs.writeFileSync(path.join(dir, ".vc-config.json"), JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", supportsResponseStreaming: true, maxDuration, shouldAddHelpers: false, shouldAddSourcemapSupport: false }, null, 2));
 }
 
-fs.writeFileSync(path.join(out, "config.json"), JSON.stringify(vercelConfig(csp), null, 2));
+fs.writeFileSync(path.join(out, "config.json"), JSON.stringify(vercelConfig(csp, PREVIEW_CSP), null, 2));
 const size = (d) => execFileSync("du", ["-sh", d]).toString().split("\t")[0];
 console.log(`✓ .vercel/output ready — static ${size(path.join(out, "static"))}, functions ${size(path.join(out, "functions"))}`);

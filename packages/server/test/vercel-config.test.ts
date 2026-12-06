@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CSP } from "../../../apps/web/scripts/csp.mjs";
+import { CSP, PREVIEW_CSP } from "../../../apps/web/scripts/csp.mjs";
 import { vercelConfig, type VercelRoute } from "../../../apps/web/scripts/vercel-config.mjs";
 
 /** Effective headers for a path under Build Output API v3 semantics: anchored `src`, `continue` routes merge headers (later wins), stop at `handle`. */
@@ -47,5 +47,13 @@ describe("Vercel config.json (Build Output API v3)", () => {
 
   it("refuses to build a config without a CSP", () => {
     expect(() => vercelConfig("")).toThrow(/CSP/);
+  });
+
+  it("gives only the sandboxed preview runner its own policy; the app keeps its strict CSP", () => {
+    const withPreview = vercelConfig(CSP, PREVIEW_CSP);
+    expect(headersFor(withPreview.routes, "/preview-frame.html")["content-security-policy"]).toBe(PREVIEW_CSP);
+    expect(PREVIEW_CSP).toMatch(/^sandbox allow-scripts /); expect(PREVIEW_CSP).not.toContain("allow-same-origin"); expect(PREVIEW_CSP).toContain("frame-ancestors 'self'");
+    for (const path of ["/", "/index.html", "/preview-frame.htmlx", "/assets/a.js"]) expect(headersFor(withPreview.routes, path)["content-security-policy"], path).toBe(CSP);
+    expect(CSP).not.toContain("unsafe-inline' 'unsafe-eval"); expect(CSP).toMatch(/script-src 'self' 'wasm-unsafe-eval';/);
   });
 });

@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Button, Card, CardBody, CardHeader, CardTitle, Field, Input, Segmented, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
 import { TaskRunner } from "./TaskRunner";
+import { LivePreview } from "@/components/preview/LivePreview";
 
 type Kind = "dev" | "rebuild" | "extract";
 const stackOptions = STACKS.map((s) => ({ value: s.id, label: s.label, hint: s.kind }));
@@ -104,6 +105,7 @@ export function BuildPanel() {
 
       {tasks.length > 0 && <>
         <TaskRunner tasks={tasks} setTasks={setTasks} skip={skip} setSkip={setSkip} running={running} onRun={run} onStop={() => abort.current?.abort()} title="Plan — review, edit or skip tasks, then run" disabledReason={loading ?? disabledReason} />
+        {where === "browser" && (running || finished) && Object.keys(project?.workspace.files ?? {}).length > 0 && <Card className="h-[34rem] overflow-hidden" data-testid="build-preview"><LivePreview files={project!.workspace.files} streaming={running} name={project!.name.replace(/[^\w-]+/g, "-").toLowerCase() || "app"} onOpenWorkspace={() => nav("/workspace")} /></Card>}
         {finished && <Card><CardBody className="flex flex-wrap items-center gap-3"><span className="text-sm font-medium">{where === "local" ? "Written to your folder." : "Result is in your workspace."}</span><div className="ml-auto flex gap-2"><Button variant="primary" icon={<ArrowRight className="size-4" />} onClick={() => nav("/workspace")}>Open workspace</Button><Button variant="secondary" icon={<Hammer className="size-4" />} onClick={() => nav("/deployments")}>Deploy</Button></div></CardBody></Card>}
       </>}
       {loading && <p className="flex items-center gap-2 text-xs text-muted"><Loader2 className="size-3.5 animate-spin" />{loading}</p>}

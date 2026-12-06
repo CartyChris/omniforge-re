@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OmniForge preview</title></head>
+<body style="margin:0;font:13px system-ui,sans-serif;color:#555;display:grid;place-items:center;min-height:100vh">
+<p>Loading preview…</p>
+<script>
+/* The preview runner. Served with its own CSP (scripts/csp.mjs PREVIEW_CSP): an opaque-origin sandbox, so generated code
+   can't reach the app. It asks its parent (or its opener, in a tab) for the document and writes it. */
+(function () {
+  var P = window.parent !== window ? window.parent : window.opener;
+  if (!P) return;
+  addEventListener("message", function (e) {
+    if (e.source !== P || !e.data || e.data.type !== "omniforge-render" || typeof e.data.html !== "string") return;
+    document.open(); document.write(e.data.html); document.close();
+  });
+  P.postMessage({ source: "omniforge-preview", type: "ready" }, "*");
+})();
+</script>
+</body></html>

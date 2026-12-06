@@ -110,7 +110,7 @@ export default function Workspace() {
         <aside className={cn("min-h-0 flex-col border-l border-line", mobile === "panel" ? "flex" : "hidden lg:flex")}>
           <div className="flex items-center overflow-x-auto border-b border-line [scrollbar-width:none]" role="tablist" aria-label="Panels">{panels.map((p) => <button key={p.id} role="tab" aria-selected={panel === p.id} onClick={() => setPanel(p.id)} className={cn("flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-3 text-[13px] font-medium transition", panel === p.id ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg")}>{p.icon}{p.label}{p.badge ? <Badge tone={p.id === "problems" ? "bad" : "info"}>{p.badge}</Badge> : null}</button>)}</div>
           <div className="min-h-0 flex-1 overflow-auto">
-            {panel === "preview" && <PreviewPanel ws={ws} devUrl={devUrl} />}
+            {panel === "preview" && <PreviewPanel ws={ws} devUrl={devUrl} active={active} />}
             {panel === "ai" && <AIPanel path={active} content={current} markers={markers} onPropose={(p) => { setProposal(p); setCompare(null); setMobile("editor"); }} pending={!!proposal} focusSignal={aiFocus} />}
             {panel === "terminal" && <div className="flex h-full flex-col">{ws.rootId && <TestsBar ws={ws} runner={runner} />}<div className="min-h-0 flex-1"><TerminalPanel runner={runner} disabled={ws.rootId ? undefined : "Switch the workspace to a folder on your Mac to run installs, builds and tests. Commands only run in folders you approved."} /></div></div>}
             {panel === "verify" && <VerifyPanel rootId={ws.rootId} devUrl={devUrl} />}

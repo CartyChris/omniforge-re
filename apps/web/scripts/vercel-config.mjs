@@ -10,19 +10,20 @@ export const SECURITY_HEADERS = Object.freeze({ "x-content-type-options": "nosni
 export const IMMUTABLE = "public, max-age=31536000, immutable";
 export const NO_CACHE = "no-cache";
 
-/** @param {string} csp */
-export function vercelRoutes(csp) {
+/** @param {string} csp @param {string} [previewCsp] the policy for the sandboxed preview runner page (/preview-frame.html) only */
+export function vercelRoutes(csp, previewCsp) {
   if (typeof csp !== "string" || !csp.trim()) throw new Error("vercelRoutes needs a non-empty CSP");
   return [
     { src: "/(.*)", headers: { "content-security-policy": csp, ...SECURITY_HEADERS }, continue: true },
     { src: "/assets/(.*)", headers: { "cache-control": IMMUTABLE }, continue: true },
     { src: "/(index\\.html)?", headers: { "cache-control": NO_CACHE }, continue: true },
     { src: "/theme-init\\.js", headers: { "cache-control": NO_CACHE }, continue: true },
+    ...(previewCsp ? [{ src: "/preview-frame\\.html", headers: { "content-security-policy": previewCsp, "cache-control": NO_CACHE }, continue: true }] : []),
     { src: "/api/(.*)", headers: { "cache-control": "no-store" }, continue: true },
     { handle: "filesystem" },
     { src: "/api/(.*)", status: 404 },
   ];
 }
 
-/** @param {string} csp */
-export function vercelConfig(csp) { return { version: 3, routes: vercelRoutes(csp) }; }
+/** @param {string} csp @param {string} [previewCsp] */
+export function vercelConfig(csp, previewCsp) { return { version: 3, routes: vercelRoutes(csp, previewCsp) }; }
