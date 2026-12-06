@@ -37,6 +37,7 @@ export * from "./ai/providers/ollama.js";
 export * from "./ai/untrusted.js";
 export * from "./ai/codeedit.js";
 export * from "./ai/agents.js";
+export * from "./ai/steering.js";
 export * from "./ai/plans.js";
 export * from "./ai/skills.js";
 export * from "./ai/skills-builtin.js";

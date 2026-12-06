@@ -4,10 +4,12 @@ import { Bot, Eraser, Send, StopCircle, User } from "lucide-react";
 import { ROLES, SECURITY_PREAMBLE, modelKey, uid, type AgentRole, type ChatMessage } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { loadProviders, pickModel } from "@/lib/ai";
+import { steerRequest } from "@/lib/steering";
 import { cn } from "@/lib/utils";
 import { Button, Card, EmptyState, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
 import { Markdown } from "@/components/ui/Markdown";
+import { SteeringPanel } from "./SteeringPanel";
 
 const CONV = "chat:main";
 
@@ -31,7 +33,7 @@ export function ChatPanel() {
       const files = withFiles ? `\n\nProject files:\n${Object.keys(project?.workspace.files ?? {}).slice(0, 200).join("\n")}` : "";
       const system = `${SECURITY_PREAMBLE}\n\n${role === "general" ? "You are a helpful engineering assistant inside OmniForge RE." : ROLES[role].system}${files}`;
       const history = msgs.slice(-12).map((m) => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: m.content }));
-      for await (const e of prov.chat({ model: model.id, system, messages: [...history, { role: "user", content: q }], signal: ctrl.signal, maxTokens: 4096 })) { if (e.type === "text") { acc += e.text; setStream(acc); } }
+      for await (const e of prov.chat(steerRequest({ model: model.id, system, messages: [...history, { role: "user", content: q }], signal: ctrl.signal, maxTokens: 4096 }, CONV, model, prov))) { if (e.type === "text") { acc += e.text; setStream(acc); } }
       push({ id: uid("m"), role: "assistant", content: acc, model: `${model.provider}/${model.id}`, at: new Date().toISOString() });
     } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); else if (acc) push({ id: uid("m"), role: "assistant", content: acc + "\n\n_(stopped)_", model: model.id, at: new Date().toISOString() }); }
     finally { setStream(null); setBusy(false); abort.current = null; }
@@ -43,6 +45,7 @@ export function ChatPanel() {
       <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
         <div className="w-full min-w-48 flex-1 sm:w-auto"><Select label="Model" value={modelId} onValueChange={setModelId} options={usable.map((m) => ({ value: modelKey(m), label: m.name ?? m.id, hint: m.local ? "local" : m.provider.replace(/^cli:/, "") }))} /></div>
         <div className="w-44"><Select label="Agent role" value={role} onValueChange={(v) => setRole(v as AgentRole | "general")} options={[{ value: "general", label: "General assistant" }, ...Object.entries(ROLES).map(([k, r]) => ({ value: k, label: r.label }))]} /></div>
+        <SteeringPanel scopeId={CONV} />
         <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={withFiles} onChange={(e) => setWithFiles(e.target.checked)} />project file list</label>
         <Button size="icon-sm" variant="ghost" aria-label="Clear conversation" title="Clear conversation" disabled={!msgs.length} onClick={() => mutate((p) => ({ ...p, conversations: p.conversations.filter((c) => c.id !== CONV) }))}><Eraser className="size-4" /></Button>
       </div>

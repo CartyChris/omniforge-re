@@ -7,6 +7,7 @@ import { finalize, guessCapabilities } from "../models.js";
 import { sseLines } from "../stream.js";
 import { ProviderError, type ChatEvent, type ChatRequest, type Message, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus, type ToolCall } from "../types.js";
 import { http } from "./shared.js";
+import { temperatureAllowed } from "../steering.js";
 
 const authHeaders = (cfg: ProviderConfig): Record<string, string> => (cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {});
 
@@ -62,7 +63,8 @@ export class OpenAICompatProvider implements Provider {
 
   async *chat(req: ChatRequest): AsyncGenerator<ChatEvent> {
     const body: any = { model: req.model, messages: toOpenAIMessages(req), stream: true, stream_options: { include_usage: true } };
-    if (req.temperature !== undefined) body.temperature = req.temperature;
+    // OpenAI reasoning models (o-series, gpt-5) reject a non-default temperature; see steering.ts.
+    if (req.temperature !== undefined && temperatureAllowed({ id: req.model }, req.reasoning, this.kind)) body.temperature = req.temperature;
     if (req.maxTokens) body[this.cfg.maxTokensParam ?? "max_tokens"] = req.maxTokens;
     if (req.tools?.length) body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
     if (req.json) body.response_format = typeof req.json === "object" ? { type: "json_schema", json_schema: { name: "output", schema: req.json, strict: false } } : { type: "json_object" };

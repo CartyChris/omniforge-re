@@ -5,6 +5,7 @@ import { ArrowRight, Hammer, Loader2, Sparkles, SquareTerminal, TriangleAlert } 
 import { DEV_MODES, REBUILD_MODES, STACKS, buildDevPlan, buildFeatureExtractionPlan, buildRebuildPlan, type AgentTask, type DevMode, type Investigation, type RebuildMode } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { runPlan } from "@/lib/ai";
+import { BUILD_SCOPE, steeringFor } from "@/lib/steering";
 import { openLocalWorkspace, type LocalWorkspace } from "@/lib/localfs";
 import { listRoots, type RootInfo } from "@/lib/local";
 import { cn } from "@/lib/utils";
@@ -12,6 +13,7 @@ import { Button, Card, CardBody, CardHeader, CardTitle, Field, Input, Segmented,
 import { Select } from "@/components/ui/overlay";
 import { TaskRunner } from "./TaskRunner";
 import { LivePreview } from "@/components/preview/LivePreview";
+import { SteeringPanel } from "./SteeringPanel";
 
 type Kind = "dev" | "rebuild" | "extract";
 const stackOptions = STACKS.map((s) => ({ value: s.id, label: s.label, hint: s.kind }));
@@ -62,7 +64,7 @@ export function BuildPanel() {
       if (where === "browser" && fresh && !created.current) { await newProject(inv ? `${inv.name} → ${stackId}` : prompt.trim().slice(0, 40) || "New app"); created.current = true; }
       if (where === "local" && !local.current) { setLoading("Reading folder…"); local.current = await openLocalWorkspace(rootId); setLoading(null); }
       const brief = kind === "dev" ? prompt : `${kind === "rebuild" ? REBUILD_MODES.find((m) => m.id === rebuildMode)?.label : "Feature extraction"} of ${inv?.name ?? "the analysed app"}`;
-      const done = await runPlan(tasks, { onUpdate: setTasks, signal: ctrl.signal, skip, local: local.current ?? undefined, brief });
+      const done = await runPlan(tasks, { onUpdate: setTasks, signal: ctrl.signal, skip, local: local.current ?? undefined, brief, steering: steeringFor(BUILD_SCOPE) });
       setTasks(done);
       const bad = done.filter((t) => t.status === "failed" || t.status === "blocked").length;
       if (bad) toast.warning(`${bad} task(s) need attention — expand them to see the failing check.`); else toast.success(where === "local" ? "Done — files were written to your folder." : "Done — the code is in your workspace.");
@@ -99,7 +101,7 @@ export function BuildPanel() {
               : <p className="self-end pb-2 text-xs text-warn">Writing to a local folder and running tests needs the desktop app.</p>}
           </div>
           {where === "browser" && <p className="flex items-start gap-2 text-xs text-muted"><TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warn" />In the browser, agents write code but can't execute it, so build/test commands aren't run (those checks are dropped from the plan, not faked). The desktop app runs them in your folder after you approve each command.</p>}
-          <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-bad">{invalid}</span><div className="flex flex-wrap gap-2">{kind === "rebuild" && inv && !invalid && <Button variant="secondary" size="lg" icon={<SquareTerminal className="size-4" />} title="Open the Agent CLI tab with this rebuild pre-filled (needs the macOS app and Claude Code)" onClick={() => nav(`/studio?${new URLSearchParams({ tab: "cli", inv: inv.id, mode: rebuildMode, stack: stackId, ...(["feature-only", "synthesis"].includes(rebuildMode) && featureIds.length ? { features: featureIds.join(",") } : {}), ...(rebuildMode === "enhanced" && improvements.trim() ? { improve: improvements.trim() } : {}) })}`)}>…with Claude Code</Button>}<Button variant="primary" size="lg" icon={<Sparkles className="size-4" />} disabled={!!invalid || (where === "local" && !rootId)} onClick={generate}>Generate plan</Button></div></div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-bad">{invalid}</span><div className="flex flex-wrap items-center gap-2"><SteeringPanel scopeId={BUILD_SCOPE} scopeLabel="Build plans" />{kind === "rebuild" && inv && !invalid && <Button variant="secondary" size="lg" icon={<SquareTerminal className="size-4" />} title="Open the Agent CLI tab with this rebuild pre-filled (needs the macOS app and Claude Code)" onClick={() => nav(`/studio?${new URLSearchParams({ tab: "cli", inv: inv.id, mode: rebuildMode, stack: stackId, ...(["feature-only", "synthesis"].includes(rebuildMode) && featureIds.length ? { features: featureIds.join(",") } : {}), ...(rebuildMode === "enhanced" && improvements.trim() ? { improve: improvements.trim() } : {}) })}`)}>…with Claude Code</Button>}<Button variant="primary" size="lg" icon={<Sparkles className="size-4" />} disabled={!!invalid || (where === "local" && !rootId)} onClick={generate}>Generate plan</Button></div></div>
         </CardBody>
       </Card>
 

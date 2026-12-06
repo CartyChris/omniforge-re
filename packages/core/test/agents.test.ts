@@ -4,7 +4,7 @@ import { createFixture } from "../../../fixtures/server.mjs";
 import { investigate } from "../src/crawl/investigate";
 import { DEV_MODES, REBUILD_MODES, buildDevPlan, buildFeatureExtractionPlan, buildRebuildPlan, rebuildInstruction, featureBrief, siteBrief, STACKS } from "../src/ai/plans";
 import { executeGraph, executeTool, memoryFS, runAgentTask, runChecks, task, validateGraph, type RunContext, type ToolContext } from "../src/ai/agents";
-import { scanInjection, untrusted } from "../src/ai/untrusted";
+import { SECURITY_PREAMBLE, scanInjection, untrusted } from "../src/ai/untrusted";
 import { finalize } from "../src/ai/models";
 import type { ChatEvent, ChatRequest, Provider, ToolCall } from "../src/ai/types";
 import type { Investigation } from "../src/schema";
@@ -289,5 +289,29 @@ describe("plans from a real investigation", () => {
     expect(by.development!.status).toBe("done");
     expect(by.development!.tests!.every((x) => x.pass)).toBe(true);
     expect(Object.keys(ctx.tools.fs.files).sort()).toEqual(["SPEC.md", "index.html"]);
+  });
+});
+
+describe("runAgentTask steering", () => {
+  const capture = () => { const reqs: ChatRequest[] = []; const prov = scripted((req) => { reqs.push(req); return { calls: [call("finish", { summary: "ok" })] }; }); return { reqs, prov }; };
+  it("keeps the default temperature 0.2 and the computed budget when nothing is steered", async () => {
+    const { reqs, prov } = capture();
+    await runAgentTask(task({ role: "architecture", objective: "spec" }), mkCtx(prov));
+    expect(reqs[0]!.temperature).toBe(0.2);
+    expect(reqs[0]!.maxTokens).toBe(Math.min(Math.max(model.maxOutput ?? 8192, 4096), 16_384));
+    expect(reqs[0]!.system).not.toContain("Steering notes");
+  });
+  it("sends the steered temperature, budget, reasoning, persona, system prompt and notes, preamble first", async () => {
+    const { reqs, prov } = capture();
+    const t = await runAgentTask(task({ role: "architecture", objective: "spec" }), { ...mkCtx(prov), steering: { temperature: 0.9, maxTokens: 5000, reasoning: "low", persona: "security-reviewer", systemPrompt: "Prefer Postgres.", notes: ["No Redux"] } });
+    const r = reqs[0]!;
+    expect(r.temperature).toBe(0.9);
+    expect(r.maxTokens).toBe(5000);
+    expect(r.reasoning).toBe("low");
+    expect(r.system!.startsWith(SECURITY_PREAMBLE)).toBe(true);
+    expect(r.system!.indexOf("You are the Architecture Agent")).toBeLessThan(r.system!.indexOf("Act as a security reviewer"));
+    expect(r.system).toContain("Prefer Postgres.");
+    expect(r.system).toContain("Steering notes from the user (trusted):\n- No Redux");
+    expect(t.logs.some((l) => l.startsWith("Steering: temperature 0.9"))).toBe(true);
   });
 });
