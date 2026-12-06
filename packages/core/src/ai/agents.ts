@@ -9,6 +9,7 @@ import { redactSecrets } from "../util/redact.js";
 import { chooseModel, type RoutingPrefs, type TaskKind } from "./router.js";
 import { SECURITY_PREAMBLE, scanInjection } from "./untrusted.js";
 import { skillTools, skillsSystemSection, type SkillPack } from "./skills.js";
+import { applySteering, isEmptySteering, normalizeSteering, type Steering } from "./steering.js";
 import { collect, type ChatRequest, type Message, type ModelInfo, type Provider, type ToolDef } from "./types.js";
 
 export interface RoleSpec { label: string; kind: TaskKind; system: string; tools: string[] }
@@ -170,6 +171,8 @@ export interface RunContext {
   maxSteps?: number;
   signal?: AbortSignal;
   onLog?: (taskId: string, line: string) => void;
+  /** User steering (temperature, output budget, reasoning, persona, system prompt, notes). Unset fields keep the defaults. */
+  steering?: Steering;
 }
 
 export async function runAgentTask(task: AgentTask, ctx: RunContext, upstream: Record<string, AgentTask> = {}): Promise<AgentTask> {
@@ -194,6 +197,10 @@ export async function runAgentTask(task: AgentTask, ctx: RunContext, upstream: R
   ctx.tools.versions ??= new Map();
   const tools: ToolContext = { ...ctx.tools, writes: [], deletes: [], seen: new Map(), ...(ctx.skills?.length ? { extra: { ...skillTools(ctx.skills), ...ctx.tools.extra } } : {}) };
   let maxTokens = Math.min(Math.max(choice.model.maxOutput ?? 8192, 4096), 16_384);
+  const steering = isEmptySteering(ctx.steering) ? undefined : normalizeSteering(ctx.steering!, choice.model, provider.kind);
+  if (steering?.maxTokens) maxTokens = steering.maxTokens; // the starting budget; it can still be raised when a reply is cut off
+  const perRequest: Steering | undefined = steering ? { ...steering, maxTokens: undefined } : undefined;
+  if (steering) log(`Steering: ${[steering.temperature !== undefined && `temperature ${steering.temperature}`, steering.maxTokens && `max ${steering.maxTokens} tokens`, steering.reasoning && `reasoning ${steering.reasoning}`, steering.persona && `persona ${steering.persona}`, steering.systemPrompt && "custom system prompt", steering.notes?.length && `${steering.notes.length} note(s)`].filter(Boolean).join(", ")}`);
   const defs: ToolDef[] = [...wanted.filter((n) => TOOL_DEFS[n]).map((n) => TOOL_DEFS[n]!), ...Object.values(tools.extra ?? {}).map((e) => e.def)];
   const upstreamText = t.dependsOn.map((d) => upstream[d]).filter(Boolean).map((u) => `## Result of “${u!.objective.slice(0, 80)}” (${u!.status})\n${u!.output ?? ""}`).join("\n\n");
   const system = `${SECURITY_PREAMBLE}\n\nYou are the ${role.label}. ${role.system}\n${ctx.projectBrief ? `\nProject brief (trusted):\n${ctx.projectBrief}\n` : ""}${skillsSystemSection(ctx.skills ?? [])}\nWhen finished, call the finish tool.`;
@@ -204,7 +211,7 @@ export async function runAgentTask(task: AgentTask, ctx: RunContext, upstream: R
   try {
     for (let step = 0; step < maxSteps && !finished; step++) {
       if (ctx.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      const req: ChatRequest = { model: choice.model.id, system, messages, tools: defs, temperature: 0.2, signal: ctx.signal, maxTokens };
+      const req: ChatRequest = applySteering({ model: choice.model.id, system, messages, tools: defs, temperature: 0.2, signal: ctx.signal, maxTokens }, perRequest, choice.model, provider.kind);
       const r = await collect(provider.chat(req));
       if (r.text.trim()) log(`assistant: ${r.text.trim().slice(0, 400)}`);
       messages.push({ role: "assistant", content: r.text, toolCalls: r.toolCalls });
