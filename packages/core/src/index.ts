@@ -39,6 +39,7 @@ export * from "./ai/codeedit.js";
 export * from "./ai/agents.js";
 export * from "./ai/plans.js";
 export * from "./ai/skills.js";
+export * from "./ai/plugins.js";
 export * from "./ai/skills-builtin.js";
 export * from "./ai/mcp.js";
 export * from "./ai/oauth.js";

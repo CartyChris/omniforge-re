@@ -8,7 +8,7 @@ import { loadProviders } from "@/lib/ai";
 import { collectFiles, type PickedFile } from "@/lib/analyze";
 import { chatHost } from "@/lib/chatHost";
 import { cn } from "@/lib/utils";
-import { addPrompt, chatFileName, chatToMarkdown, expandSlash, loadPrompts, matchSlash, orderChats, savePrompts, type SlashItem } from "@/lib/slash";
+import { addPrompt, chatFileName, chatToMarkdown, expandSlash, loadPrompts, matchSlash, orderChats, pluginPrompts, savePrompts, type SlashItem } from "@/lib/slash";
 import { useAuthorization } from "@/components/domain/Omnibox";
 import { Badge, Button, Card, EmptyState, Input, SectionTitle, Segmented, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
@@ -90,7 +90,7 @@ export default function ChatPage() {
   const [query, setQuery] = useState(""); const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const listed = useMemo(() => orderChats(chats, query), [chats, query]);
-  const items = useMemo(() => matchSlash(text, prompts), [text, prompts]);
+  const items = useMemo(() => matchSlash(text, [...prompts, ...pluginPrompts()]), [text, prompts]); // plugin commands are `/plugin:command`
   const menuOpen = items.length > 0 && dismissed !== text;
   const idx = Math.max(0, Math.min(menuIdx, items.length - 1));
 

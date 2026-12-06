@@ -3,6 +3,7 @@ import { BUILTIN_SKILLS, parseSkillBundle, readZip, type SkillPack, type SkillPr
 import { db } from "./storage";
 import { useApp } from "./store";
 import { audit } from "./audit";
+import { pluginSkills } from "./plugins";
 
 const IMPORTED = "skills:imported"; const DISABLED = "skills:disabled";
 export type SkillEntry = SkillPack & { origin: string };
@@ -17,9 +18,10 @@ export async function macSkills(): Promise<{ skills: SkillEntry[]; problems: Ski
   try { return await b.get<{ skills: SkillEntry[]; problems: SkillProblem[] }>("/bridge/skills"); } catch { return { skills: [], problems: [] }; }
 }
 
-/** All skills, first occurrence of a name wins (built-in → imported → Mac). */
+/** All skills, first occurrence of a name wins (built-in → imported → enabled plugins → Mac). */
 export async function allSkills(): Promise<{ skills: SkillEntry[]; problems: SkillProblem[]; disabled: string[] }> {
-  const [imp, mac, disabled] = await Promise.all([importedSkills(), macSkills(), disabledSkills()]);
+  const [imp0, plug, mac, disabled] = await Promise.all([importedSkills(), pluginSkills(), macSkills(), disabledSkills()]);
+  const imp = [...imp0, ...plug];
   const out: SkillEntry[] = []; const seen = new Set<string>();
   for (const s of [...BUILTIN_SKILLS.map((x) => ({ ...x, origin: "Built in" })), ...imp, ...mac.skills]) if (!seen.has(s.name)) { seen.add(s.name); out.push(s); }
   return { skills: out, problems: mac.problems, disabled };

@@ -7,6 +7,8 @@ import { useApp } from "@/lib/store";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState } from "@/components/ui/primitives";
 import { Dialog, DialogContent, Switch } from "@/components/ui/overlay";
 import { McpAgentsCard } from "./McpAgentsCard";
+import { PluginsCard } from "./PluginsCard";
+import { subscribePlugins } from "@/lib/plugins";
 
 /** Agent Skills used by OmniForge's own agents (Build plans). Agent CLIs such as Claude Code load their own skills themselves. */
 export function SkillsPanel() {
@@ -16,6 +18,7 @@ export function SkillsPanel() {
   const zip = useRef<HTMLInputElement>(null); const dir = useRef<HTMLInputElement>(null);
   const refresh = async () => { setBusy(true); try { const r = await allSkills(); setSkills(r.skills); setDisabled(r.disabled); setProblems(r.problems); } finally { setBusy(false); } };
   useEffect(() => { void refresh(); }, [connected]);
+  useEffect(() => subscribePlugins(() => void refresh()), []);
   const onFiles = async (list: FileList | null) => {
     if (!list?.length) return; const r = await importSkillFiles([...list]);
     if (r.added.length) toast.success(`Imported ${r.added.join(", ")}`); if (r.problems.length) toast.warning(r.problems.map((p) => `${p.path}: ${p.problem}`).join("\n"));
@@ -40,9 +43,11 @@ export function SkillsPanel() {
           <li key={s.name} className="flex items-start gap-3 px-4 py-3 text-[13px]">
             <div className="min-w-0 flex-1"><button className="font-medium hover:underline" onClick={() => setView(s)}>{s.name}</button> <Badge>{s.origin}</Badge>{s.flags.length > 0 && <Badge tone="warn" title={s.flags.join(", ")}>contains instruction-like text</Badge>}
               <p className="mt-0.5 text-muted">{s.description}</p></div>
+            {s.origin.startsWith("Plugin: ") && <Badge tone="warn" title="Third-party plugin content; review it">untrusted</Badge>}
             {s.origin === "Imported" && <Button size="xs" variant="ghost" onClick={() => void removeImportedSkill(s.name).then(refresh)}>Remove</Button>}
             <Switch aria-label={`Enable skill ${s.name}`} checked={!disabled.includes(s.name)} onCheckedChange={(on: boolean) => void setSkillEnabled(s.name, on).then(refresh)} />
           </li>))}</ul></Card>}
+      <PluginsCard />
       <McpAgentsCard />
       <Dialog open={!!view} onOpenChange={(o) => !o && setView(null)}>{view && <DialogContent side="right" title={view.name} description={view.source}>
         <div className="space-y-3 text-[13px]"><p className="text-muted">{view.description}</p>
