@@ -1,0 +1,16 @@
+OmniForge RE — Linux Sandbox assets
+
+These files are served unchanged to the in-browser Linux sandbox (apps/web/src/lib/linux.ts).
+
+seabios.bin, vgabios.bin
+  From https://github.com/copy/v86/tree/master/bios (SeaBIOS / VGABIOS builds; see seabios.config there).
+  Licence: GNU LGPL v3 — see BIOS-LICENSE-LGPL-3.0.txt. Sources: https://www.seabios.org/ and the build script
+  fetch-and-build-seabios.sh in the v86 repository.
+
+linux.iso
+  From https://github.com/copy/images (linux.iso), a Buildroot image: Linux 2.6.34 (i686) + BusyBox + Lua.
+  Licence: GPL v2 (Linux, BusyBox) and the MIT licence (Lua). Sources: https://buildroot.org/ (Buildroot builds every
+  component from upstream source) and https://www.kernel.org/, https://busybox.net/, https://www.lua.org/.
+  SHA-256 b311d065b9acc17e5bf1dd4d12f06e70efaf2f0d8b2c7be3bbbb25076f494885
+
+The emulator itself (v86, https://github.com/copy/v86) is BSD-2-Clause and comes from the npm package "v86".

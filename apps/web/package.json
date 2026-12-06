@@ -31,6 +31,8 @@
     "@radix-ui/react-tabs": "^1.1.13",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@tauri-apps/api": "^2.12.4",
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/xterm": "5.5.0",
     "@xyflow/react": "^12.8.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -44,6 +46,7 @@
     "react-router": "^7.9.4",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.3.1",
+    "v86": "0.5.494",
     "zustand": "^5.0.8"
   },
   "devDependencies": {

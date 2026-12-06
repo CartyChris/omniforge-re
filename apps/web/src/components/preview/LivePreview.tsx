@@ -1,9 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ChevronDown, ChevronUp, Download, ExternalLink, FileCode2, FolderOpen, Moon, MonitorSmartphone, RefreshCw, RotateCw, Sun, Terminal, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, ExternalLink, FileCode2, FolderOpen, Moon, MonitorSmartphone, RefreshCw, RotateCw, SquareTerminal, Sun, Terminal, Trash2 } from "lucide-react";
 import { strToU8, zipSync } from "fflate";
-import { buildHtmlDocument, detectPreview, langFromPath, type GeneratedFile, type PreviewKind } from "@omniforge/core";
+import { buildHtmlDocument, detectPreview, langFromPath, pickEntry, runCommandFor, vmPath, type GeneratedFile, type PreviewKind } from "@omniforge/core";
 import { RunPanel } from "./RunPanel";
+import { useNavigate } from "react-router";
+import { queueFiles } from "@/lib/linux";
 import { CUSTOM, customDevice, DEVICE_GROUPS, DEVICES, deviceById, RESPONSIVE, type Orientation } from "@/lib/devices";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Spinner } from "@/components/ui/primitives";
@@ -71,6 +73,7 @@ export function LivePreview({ files, streaming = false, name = "preview", runSlo
   useEffect(() => { try { localStorage.setItem("omniforge.preview.device", deviceId); } catch { /* storage blocked */ } }, [deviceId]);
   const device = deviceId === RESPONSIVE ? null : deviceId === CUSTOM ? customDevice(custom.w, custom.h) : deviceById(deviceId) ?? null;
   const runnable = kind === "html" || kind === "svg";
+  const nav = useNavigate(); const linuxEntry = useMemo(() => pickEntry(live.map((f) => f.path)), [live]);
   const doc = useMemo(() => (kind === "html" ? buildHtmlDocument(live.filter((f) => !f.partial || /\.html?$/.test(f.path) || live.length === 1)) : undefined), [kind, live]);
   // a fresh document clears the console; keep at most 300 lines
   useEffect(() => { setLog([]); }, [doc, reload]);
@@ -100,6 +103,7 @@ export function LivePreview({ files, streaming = false, name = "preview", runSlo
     <section className={cn("flex h-full min-h-0 flex-col bg-bg", className)} aria-label="Live preview" data-testid="live-preview" data-kind={kind}>
       <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5" role="toolbar" aria-label="Preview controls">
         <Badge tone={streaming ? "info" : "neutral"} dot={streaming}>{streaming ? "Building…" : KIND_LABEL[kind]}</Badge>
+        {!streaming && linuxEntry && <Button size="xs" variant="secondary" icon={<SquareTerminal className="size-3.5" />} title={`Copy these files into the free Linux sandbox and run ${linuxEntry}`} onClick={() => { queueFiles(Object.fromEntries(live.map((f) => [f.path, f.content])), runCommandFor(vmPath(linuxEntry)) ?? undefined); nav("/linux"); }}>Run in Linux</Button>}
         {(kind === "html" || kind === "react") && <>
           <label className="sr-only" htmlFor="preview-device">Device</label>
           <span className="inline-flex items-center gap-1"><MonitorSmartphone className="size-3.5 text-muted" aria-hidden="true" />
