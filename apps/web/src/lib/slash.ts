@@ -1,6 +1,7 @@
 /** Slash commands and the saved-prompt library for AI Chat. Pure parsing/templating lives in @omniforge/core (unit-tested there). */
 import { promptName, type SavedPrompt } from "@omniforge/core";
 import { ls } from "./storage";
+export { pluginPrompts } from "./plugins";
 
 export { SLASH_COMMANDS, applyTemplate, chatFileName, chatToMarkdown, expandSlash, matchSlash, orderChats, parseSlash, promptName, type SavedPrompt, type SlashItem } from "@omniforge/core";
 

@@ -1,7 +1,7 @@
 /** Pure helpers for the AI Chat composer and sidebar: slash commands, saved prompts, chat ordering and Markdown export. */
 
 export interface SlashCommand { name: string; args?: string; description: string; template: string }
-export interface SavedPrompt { name: string; text: string }
+export interface SavedPrompt { name: string; text: string; /** shown in the menu instead of the start of the text (plugin commands) */ description?: string }
 export type SlashItem = { kind: "command"; name: string; args?: string; description: string; template: string } | { kind: "prompt"; name: string; description: string; template: string };
 
 export const SLASH_COMMANDS: SlashCommand[] = [
@@ -15,7 +15,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
 
 /** `/name rest` on a single line → `{ query, arg }`; anything else → null. */
 export function parseSlash(text: string): { query: string; arg: string } | null {
-  const m = /^\/([\w-]*)(?:[ \t]+([^\n]*))?$/.exec(text);
+  const m = /^\/([\w:-]*)(?:[ \t]+([^\n]*))?$/.exec(text);
   if (!m) return null;
   return { query: m[1]!.toLowerCase(), arg: (m[2] ?? "").trim() };
 }
@@ -26,7 +26,7 @@ export function matchSlash(text: string, saved: SavedPrompt[] = []): SlashItem[]
   if (!p) return [];
   const all: SlashItem[] = [
     ...SLASH_COMMANDS.map((c) => ({ kind: "command" as const, ...c })),
-    ...saved.map((s) => ({ kind: "prompt" as const, name: s.name, description: s.text.replace(/\s+/g, " ").slice(0, 80), template: s.text })),
+    ...saved.map((s) => ({ kind: "prompt" as const, name: s.name, description: (s.description ?? s.text).replace(/\s+/g, " ").slice(0, 80), template: s.text })),
   ];
   const hasArg = /[ \t]/.test(text);
   return all.filter((i) => (hasArg ? i.name.toLowerCase() === p.query : i.name.toLowerCase().startsWith(p.query)));

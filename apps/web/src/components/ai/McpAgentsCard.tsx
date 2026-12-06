@@ -4,6 +4,7 @@ import { Plug } from "lucide-react";
 import { MCP_PRESETS, describeMcpServer, diffPins, mcpServerProblem, type McpServerSpec } from "@omniforge/core";
 import { agentMcpEnabled, connectMcp, mcpServers, pinsFor, setAgentMcpEnabled, type ConnectResult } from "@/lib/mcp";
 import { db } from "@/lib/storage";
+import { subscribePlugins } from "@/lib/plugins";
 import { useApp } from "@/lib/store";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
 import { Switch } from "@/components/ui/overlay";
@@ -14,7 +15,7 @@ export function McpAgentsCard() {
   const [servers, setServers] = useState<McpServerSpec[]>([]); const [on, setOn] = useState<string[]>([]); const [busy, setBusy] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, ConnectResult & { pin?: string }>>({}); const [form, setForm] = useState({ name: "", target: "" });
   const refresh = async () => { setServers(await mcpServers()); setOn(await agentMcpEnabled()); };
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => { void refresh(); return subscribePlugins(() => void refresh()); }, []);
   const add = async () => {
     const name = form.name.trim(); const t = form.target.trim(); if (!name || !t) return;
     const spec: McpServerSpec = /^https?:\/\//i.test(t) ? { name, url: t } : { name, command: t.split(/\s+/)[0]!, args: t.split(/\s+/).slice(1) };

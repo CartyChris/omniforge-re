@@ -7,6 +7,7 @@ import { db } from "./storage";
 import { useApp } from "./store";
 import { requestApproval } from "./approvals";
 import { audit } from "./audit";
+import { pluginMcpServers } from "./plugins";
 
 const DEFS = "agent:mcp"; const ENABLED = "mcp:agents"; const PINS = "mcp:pins";
 export type RemoteTool = McpTool & { fingerprint: string };
@@ -14,7 +15,9 @@ export interface ConnectResult { name: string; ok: boolean; error?: string; serv
 
 export async function mcpServers(): Promise<McpServerSpec[]> {
   const custom = ((await db.get<McpServerSpec[]>(DEFS)) ?? []).filter((d) => !mcpServerProblem(d));
-  return [...MCP_PRESETS.map((p) => p.server), ...custom.filter((d) => !MCP_PRESETS.some((p) => p.server.name === d.name))];
+  const base = [...MCP_PRESETS.map((p) => p.server), ...custom.filter((d) => !MCP_PRESETS.some((p) => p.server.name === d.name))];
+  // servers from enabled plugins: listed (switched off until the user enables and approves them); existing names win
+  return [...base, ...(await pluginMcpServers()).filter((s, i, all) => !mcpServerProblem(s) && !base.some((b) => b.name === s.name) && all.findIndex((x) => x.name === s.name) === i)];
 }
 export async function agentMcpEnabled(): Promise<string[]> { return (await db.get<string[]>(ENABLED)) ?? []; }
 export async function setAgentMcpEnabled(name: string, on: boolean) { const s = new Set(await agentMcpEnabled()); on ? s.add(name) : s.delete(name); await db.set(ENABLED, [...s]); void audit(on ? "MCP server enabled for agents" : "MCP server disabled for agents", name); }
