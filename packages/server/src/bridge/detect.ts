@@ -101,6 +101,16 @@ export async function systemInfo(): Promise<SystemInfo> {
   };
 }
 
+/** How to install a missing binary (from the tool table above, plus the language runtimes "Run" can need). */
+const EXTRA_INSTALL: Record<string, string> = {
+  go: "brew install go", deno: "brew install deno", ruby: "brew install ruby", bundle: "gem install bundler", php: "brew install php",
+  javac: "brew install openjdk", rustc: "curl https://sh.rustup.rs | sh", swiftc: "xcode-select --install", cc: "xcode-select --install", "c++": "xcode-select --install",
+  make: "xcode-select --install", bash: "brew install bash", npm: "brew install node", python3: "brew install python",
+};
+export function installHint(bin: string): string | undefined {
+  return TOOLS.find((t) => t.bins.includes(bin))?.install ?? EXTRA_INSTALL[bin];
+}
+
 export interface LocalRuntimes { services: DiscoveredService[]; mlx: { available: boolean; detail: string } }
 
 export async function detectLocalRuntimes(): Promise<LocalRuntimes> {

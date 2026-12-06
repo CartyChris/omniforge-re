@@ -26,6 +26,7 @@ import { AgentRuns, applyChanges, createShadow, listChanges, readSides, runAgent
 import { backupFiles, record as recordChange } from "./changelog.js";
 import type { Deobfuscator } from "@omniforge/core";
 import { scanSkills } from "./skills.js";
+import { SandboxError, SandboxRuns, prepareSandbox } from "./sandbox.js";
 import { McpHub, specFrom } from "./mcp.js";
 import { nodeNet } from "../net.js";
 import { mergeNoir, noirBinary, runNoir } from "./noir.js";
@@ -49,7 +50,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
   const rea = new ReaJobs(jobs, o.reaDir);
   let renderer: PlaywrightRenderer | null = null;
   const getRenderer = () => (renderer ??= new PlaywrightRenderer({ allowPrivate: true }));
-  const agentRuns = new AgentRuns(); const mcpHub = new McpHub();
+  const agentRuns = new AgentRuns(); const mcpHub = new McpHub(); const sandbox = new SandboxRuns();
   const oauth = new Map<string, { verifier: string; at: number; key?: string; error?: string }>();
   const openUrl = o.openUrl ?? ((u: string) => { execFile(process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", [u], () => {}); });
   const structure = nodeStructureExtractor(); // tree-sitter grammars are read from disk on first use
@@ -155,6 +156,16 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
       return sse(async (send, signal) => { await new Promise<void>((resolve) => { const un = jobs.subscribe(mm![1]!, (l) => { if ("end" in l) { send("end", l.end); un(); resolve(); } else send("line", l); }, Number(url.searchParams.get("from") ?? 0)); signal.addEventListener("abort", () => { un(); resolve(); }, { once: true }); }); }, req);
     }
     if ((mm = pathn.match(/^\/bridge\/jobs\/([a-f0-9]+)\/cancel$/)) && m === "POST") { need(p, "exec"); return json({ ok: jobs.cancel(mm[1]!) }); }
+
+    /* ---- "Run anything": generated code runs in a private scratch folder (desktop app only; argv steps, minimal env, timeout) ---- */
+    if (is("POST", "/bridge/sandbox/run")) {
+      ui(); const b = await readJson(req, 60_000_000);
+      let prepared;
+      try { prepared = prepareSandbox(b); } catch (e) { if (e instanceof SandboxError) return err(e.message, e.status, e.extra); throw e; }
+      return sse((send, signal) => sandbox.run(prepared, send, signal), req);
+    }
+    if (is("POST", "/bridge/sandbox/stop")) { ui(); const b = await readJson(req, 2000); return json({ ok: sandbox.stop(String(b.runId ?? "")) }); }
+    if (is("POST", "/bridge/sandbox/stdin")) { ui(); const b = await readJson(req, 200_000); return json({ ok: sandbox.stdin(String(b.runId ?? ""), typeof b.data === "string" ? b.data : "", b.eof === true) }); }
 
     /* ---- REA ---- */
     if (is("GET", "/bridge/rea/status")) { need(p, "rea"); return json(await reaStatus()); }
@@ -365,7 +376,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
   void path;
   return {
     url: `http://127.0.0.1:${port}`, port, auth, roots, jobs,
-    async close() { await mcpHub.closeAll(); await agentRuns.closeAll(); await jobs.shutdown(); await renderer?.close(); await new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }); },
+    async close() { await sandbox.closeAll(); await mcpHub.closeAll(); await agentRuns.closeAll(); await jobs.shutdown(); await renderer?.close(); await new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }); },
   };
 }
 export type { Investigation };
