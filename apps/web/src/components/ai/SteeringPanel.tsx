@@ -38,7 +38,7 @@ export function SteeringPanel({ scopeId, scopeLabel = "This chat", className, al
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="sm" variant={active ? "primary" : "secondary"} className={className} icon={<SlidersHorizontal className="size-3.5" />} title={active ? `Steering: ${summary || "custom"}` : "Steer how the model behaves"} data-testid="steer-button">Steer</Button>
+        <Button size="sm" variant={active ? "primary" : "secondary"} className={className} icon={<SlidersHorizontal className="size-3.5" />} title={active ? `Steering: ${summary || "custom"}` : "Steer how the model behaves"} data-testid="steer-button">Steering</Button>
       </PopoverTrigger>
       <PopoverContent align={align} className="max-h-[min(80dvh,40rem)] w-[min(24rem,calc(100vw-1.5rem))] space-y-3 overflow-y-auto" aria-label="Model steering">
         <div className="flex items-center justify-between gap-2">

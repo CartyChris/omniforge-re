@@ -7,10 +7,11 @@ test("workspace: edit with Monaco (local workers), sandboxed preview, checkpoint
   await page.locator("input[type=file]").first().setInputFiles({ name: "index.html", mimeType: "text/html", buffer: Buffer.from('<h1 id="hi">Hello</h1><script>document.getElementById("hi").style.color="rgb(1, 2, 3)"</script>') });
   await page.getByText("index.html").first().click();
   await page.waitForSelector(".monaco-editor");
-  const frame = page.frameLocator('iframe[title="Preview"]');
+  const frame = page.frameLocator('[data-testid="preview-iframe"]');
   await expect(frame.locator("#hi")).toBeVisible();
   expect(await frame.locator("#hi").evaluate((e) => getComputedStyle(e).color)).toBe("rgb(1, 2, 3)"); // preview JS runs…
-  expect(await page.locator('iframe[title="Preview"]').getAttribute("sandbox")).toBe("allow-scripts allow-forms allow-modals"); // …but is isolated from the app (no same-origin)
+  const sandbox = (await page.getByTestId("preview-iframe").getAttribute("sandbox")) ?? "";
+  expect(sandbox).toContain("allow-scripts"); expect(sandbox).not.toContain("allow-same-origin"); // …but is isolated from the app (no same-origin)
   // no request ever left for a CDN: Monaco is served from this origin
   const external = new Set<string>(); page.on("request", (r) => { const u = new URL(r.url()); if (!["127.0.0.1", "localhost"].includes(u.hostname) && u.protocol.startsWith("http")) external.add(u.hostname); });
   await page.getByRole("tab", { name: "History" }).click();

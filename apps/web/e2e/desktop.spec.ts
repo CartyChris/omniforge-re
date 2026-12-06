@@ -69,7 +69,7 @@ test("desktop: AI plan writes into the folder, every command needs approval, git
   await page.goto("/#/workspace");
   await page.locator('button[role="combobox"]').first().click();
   await page.getByRole("option", { name: /omniforge-e2e-project/ }).click();
-  await page.getByText("SPEC.md").waitFor({ timeout: 20_000 });
+  await page.getByText("SPEC.md", { exact: true }).first().waitFor({ timeout: 20_000 });
   await page.getByRole("tab", { name: "Git" }).click();
   await page.getByRole("button", { name: "git init" }).click();
   await page.getByText("changed").waitFor();

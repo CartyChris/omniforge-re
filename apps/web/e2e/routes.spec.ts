@@ -23,8 +23,10 @@ for (const r of ROUTES) {
 test("keyboard: command palette opens with Ctrl/Cmd+K and navigates", async ({ page }) => {
   await prepare(page);
   await page.goto("/#/");
-  await page.keyboard.press("Control+k");
-  await page.getByPlaceholder(/Type a URL, a GitHub repo/).fill("settings");
+  await expect(page.getByRole("heading", { name: /Understand any app/ })).toBeVisible(); // the shell's key listener is attached once the app has rendered
+  const input = page.getByPlaceholder(/Type a URL, a GitHub repo/);
+  await expect(async () => { if (!(await input.isVisible())) await page.keyboard.press("Control+k"); await expect(input).toBeVisible({ timeout: 2_000 }); }).toPass({ timeout: 15_000 });
+  await input.fill("settings");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#\/settings/);
 });
