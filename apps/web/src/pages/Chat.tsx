@@ -14,6 +14,8 @@ import { Badge, Button, Card, EmptyState, Input, SectionTitle, Segmented, Textar
 import { Select } from "@/components/ui/overlay";
 import { Markdown } from "@/components/ui/Markdown";
 import { LivePreview, zipFiles, type ConsoleEntry } from "@/components/preview/LivePreview";
+import { SteeringPanel } from "@/components/ai/SteeringPanel";
+import { steeredProvider } from "@/lib/steering";
 import { openInNewTab } from "@/components/preview/DeviceFrame";
 
 type Mode = "single" | "orchestrator";
@@ -146,8 +148,9 @@ export default function ChatPage() {
     const upd = (f: (s: Step[]) => Step[]) => { steps = f(steps); setLive({ text: acc, steps }); };
     try {
       const imgs = await Promise.all(images.map(readImage));
-      const { providers } = await loadProviders(); const provider = providers.find((p) => p.id === model.provider);
-      if (!provider) throw new Error(`${model.provider} isn't available (is it enabled and unlocked?)`);
+      const { providers } = await loadProviders(); const raw = providers.find((p) => p.id === model.provider);
+      if (!raw) throw new Error(`${model.provider} isn't available (is it enabled and unlocked?)`);
+      const provider = steeredProvider(raw, id, model); // this chat's steering (temperature, budget, reasoning, persona, prompt, notes)
       let answer: string;
       if (mode === "orchestrator") {
         const onEvent = (e: OrchestratorEvent) => {
@@ -261,6 +264,7 @@ export default function ChatPage() {
             <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
               <div role="group" aria-label="Chat mode"><Segmented size="sm" value={mode} onChange={(v) => setMode(v)} options={[{ value: "single", label: "Single model", title: "Plain conversation with one model" }, { value: "orchestrator", label: "Orchestrator", title: "Tools + subagents: analyse, compare, rebuild" }]} /></div>
               <div className="w-full min-w-48 flex-1 sm:w-auto"><Select label="Model" value={modelId} onValueChange={setModelId} options={usable.map((m) => ({ value: modelKey(m), label: m.name ?? m.id, hint: m.local ? "local" : m.provider.replace(/^cli:/, "") }))} placeholder={mode === "orchestrator" ? "No tool-calling model connected" : "No chat model"} /></div>
+              <SteeringPanel scopeId={active?.id ?? activeId ?? undefined} />
               {active && active.messages.length > 0 && <Button size="sm" variant="ghost" className="lg:hidden" icon={<Download className="size-4" />} onClick={() => exportChat(active)}>Export</Button>}
               <Button size="sm" variant="ghost" className="lg:hidden" icon={<MessageSquarePlus className="size-4" />} onClick={newChat}>New</Button>
               {pvFiles.length > 0 && pvHidden && <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => setPvHidden(false)}>Show preview</Button>}

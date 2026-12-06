@@ -4,12 +4,21 @@
  * Notes from both levels are combined.
  */
 import { create } from "zustand";
-import { applySteering, isEmptySteering, type ChatRequest, type ModelInfo, type Provider, type Steering } from "@omniforge/core";
+import { allPersonas, applySteering, isEmptySteering, setExtraPersonas, type ChatRequest, type Persona, type ModelInfo, type Provider, type Steering } from "@omniforge/core";
 import { ls } from "./storage";
 import { useApp } from "./store";
 
 export type { Steering } from "@omniforge/core";
-export { PERSONAS, applySteering } from "@omniforge/core";
+export { PERSONAS, allPersonas, applySteering } from "@omniforge/core";
+
+/** Load enabled plugins' agents as personas (ids `plugin:agent`). Cheap after the first call: the plugin list is cached. */
+export async function syncPluginPersonas(): Promise<Persona[]> {
+  try {
+    const { pluginPersonas } = await import("./plugins");
+    setExtraPersonas((await pluginPersonas()).map((a) => ({ id: a.id, label: `${a.name} (${a.plugin})`, system: a.prompt || a.description })));
+  } catch { /* plugin storage unavailable: built-in personas only */ }
+  return allPersonas();
+}
 
 const KEY = "omniforge.steering";
 /** The scope Build Studio plans use. */
@@ -84,6 +93,6 @@ export function steeredProvider(p: Provider, scopeId: string | undefined, model?
   return {
     id: p.id, kind: p.kind, label: p.label, local: p.local,
     listModels: (s) => p.listModels(s), health: (s) => p.health(s), embed: p.embed?.bind(p),
-    chat: (req) => p.chat(applySteering(req, steeringFor(scopeId), info(req.model), p.kind)),
+    chat: (req) => (async function* () { await syncPluginPersonas(); yield* p.chat(applySteering(req, steeringFor(scopeId), info(req.model), p.kind)); })(),
   };
 }

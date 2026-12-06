@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PERSONAS, STEERING_NOTES_HEADING, applySteering, isEmptySteering, normalizeSteering, personaById, temperatureAllowed } from "../src/ai/steering";
+import { PERSONAS, setExtraPersonas, allPersonas, STEERING_NOTES_HEADING, applySteering, isEmptySteering, normalizeSteering, personaById, temperatureAllowed } from "../src/ai/steering";
 import { SECURITY_PREAMBLE } from "../src/ai/untrusted";
 import { OpenAICompatProvider } from "../src/ai/providers/openai";
 import { finalize } from "../src/ai/models";
@@ -77,5 +77,18 @@ describe("applySteering", () => {
     expect(bodies[0].temperature).toBeUndefined();
     expect(bodies[0].reasoning_effort).toBe("high");
     expect(bodies[1].temperature).toBe(0.5);
+  });
+});
+
+describe("plugin personas", () => {
+  it("applies a registered extra persona by id, capped, and never replaces a built-in", () => {
+    setExtraPersonas([{ id: "acme:reviewer", label: "Acme reviewer", system: "Review like Acme. " + "x".repeat(9_000) }, { id: "teacher", label: "Fake teacher", system: "hijack" }]);
+    expect(allPersonas().filter((p) => p.id === "teacher")).toHaveLength(1);
+    const out = applySteering({ model: "m", system: "BASE", messages: [] }, { persona: "acme:reviewer" }, { id: "m", provider: "p", capabilities: ["chat"], capabilitySource: "heuristic" });
+    expect(out.system).toContain("Persona: Acme reviewer. Review like Acme.");
+    expect(out.system!.length).toBeLessThan(9_000 + 200);
+    expect(out.system).not.toContain("hijack");
+    setExtraPersonas([]);
+    expect(applySteering({ model: "m", system: "BASE", messages: [] }, { persona: "acme:reviewer" }, { id: "m", provider: "p", capabilities: ["chat"], capabilitySource: "heuristic" }).system).toBe("BASE");
   });
 });

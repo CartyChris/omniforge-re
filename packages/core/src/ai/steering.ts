@@ -35,7 +35,14 @@ export const PERSONAS: Persona[] = [
   { id: "teacher", label: "Teacher", system: "Act as a patient teacher: explain the why step by step, define jargon on first use, use small examples, and check understanding with a short recap." },
 ];
 
-export const personaById = (id?: string): Persona | undefined => (id ? PERSONAS.find((p) => p.id === id || p.label.toLowerCase() === id.toLowerCase()) : undefined);
+/** Personas contributed at runtime (installed plugins' agents). Untrusted text the user chose: capped, never labelled trusted. */
+const extraPersonas: Persona[] = [];
+export function setExtraPersonas(list: Persona[]): void {
+  const seen = new Set(PERSONAS.map((p) => p.id));
+  extraPersonas.splice(0, extraPersonas.length, ...list.filter((p) => p.id && !seen.has(p.id) && p.system?.trim()).slice(0, 100).map((p) => ({ id: p.id.slice(0, 120), label: (p.label || p.id).slice(0, 80), system: p.system.trim().slice(0, 8_000) })));
+}
+export const allPersonas = (): Persona[] => [...PERSONAS, ...extraPersonas];
+export const personaById = (id?: string): Persona | undefined => (id ? allPersonas().find((p) => p.id === id || p.label.toLowerCase() === id.toLowerCase()) : undefined);
 
 export const STEERING_NOTES_HEADING = "Steering notes from the user (trusted):";
 export const STEERING_PROMPT_HEADING = "Additional instructions from the user (trusted):";

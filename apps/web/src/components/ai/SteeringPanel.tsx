@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Plus, RotateCcw, SlidersHorizontal, X } from "lucide-react";
-import { PERSONAS, type Steering } from "@omniforge/core";
+import { PERSONAS, type Persona, type Steering } from "@omniforge/core";
+import { syncPluginPersonas } from "@/lib/steering";
 import { useSteering } from "@/lib/steering";
 import { cn } from "@/lib/utils";
 import { Button, Input, Segmented, Textarea } from "@/components/ui/primitives";
@@ -22,6 +23,8 @@ function NumberField({ value, onCommit, label, placeholder, min, max, step, clas
  */
 export function SteeringPanel({ scopeId, scopeLabel = "This chat", className, align = "end" }: { scopeId?: string; /** what the scope is called in the "This chat / Default for all" switch */ scopeLabel?: string; className?: string; align?: "start" | "center" | "end" }) {
   const { steering, global, own, active, put, reset } = useSteering(scopeId);
+  const [personas, setPersonas] = useState<Persona[]>(PERSONAS);
+  useEffect(() => { let live = true; void syncPluginPersonas().then((l) => { if (live) setPersonas(l); }); return () => { live = false; }; }, []);
   const [target, setTarget] = useState<"scope" | "global">(scopeId ? "scope" : "global");
   const [note, setNote] = useState("");
   const scoped = target === "scope" && !!scopeId;
@@ -30,7 +33,7 @@ export function SteeringPanel({ scopeId, scopeLabel = "This chat", className, al
   const set = (patch: Partial<Steering>) => put(scoped ? scopeId : undefined, { ...cur, ...patch });
   const addNote = () => { const n = note.trim(); if (!n) return; set({ notes: [...(cur.notes ?? []), n] }); setNote(""); };
   const effort: Effort = cur.reasoning ?? "default";
-  const summary = [steering.temperature !== undefined && `T ${steering.temperature}`, steering.persona && PERSONAS.find((p) => p.id === steering.persona)?.label, steering.notes?.length && `${steering.notes.length} note${steering.notes.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+  const summary = [steering.temperature !== undefined && `T ${steering.temperature}`, steering.persona && personas.find((p) => p.id === steering.persona)?.label, steering.notes?.length && `${steering.notes.length} note${steering.notes.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
 
   return (
     <Popover>
@@ -66,9 +69,9 @@ export function SteeringPanel({ scopeId, scopeLabel = "This chat", className, al
         <div className="space-y-1.5">
           <div className="text-xs font-medium text-muted">Persona</div>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Persona">
-            {PERSONAS.map((p) => { const on = cur.persona === p.id; return <button key={p.id} type="button" aria-pressed={on} title={p.system} onClick={() => set({ persona: on ? undefined : p.id })} className={cn("rounded-full border px-2.5 py-1 text-xs font-medium transition", on ? "border-accent bg-accent-soft text-fg" : "border-line text-muted hover:border-line-strong hover:text-fg")}>{p.label}</button>; })}
+            {personas.map((p) => { const on = cur.persona === p.id; return <button key={p.id} type="button" aria-pressed={on} title={p.system} onClick={() => set({ persona: on ? undefined : p.id })} className={cn("rounded-full border px-2.5 py-1 text-xs font-medium transition", on ? "border-accent bg-accent-soft text-fg" : "border-line text-muted hover:border-line-strong hover:text-fg")}>{p.label}</button>; })}
           </div>
-          {scoped && !cur.persona && inherited.persona && <p className="text-[11px] text-muted">Default persona: {PERSONAS.find((p) => p.id === inherited.persona)?.label}</p>}
+          {scoped && !cur.persona && inherited.persona && <p className="text-[11px] text-muted">Default persona: {personas.find((p) => p.id === inherited.persona)?.label}</p>}
         </div>
 
         <div className="space-y-1.5">
