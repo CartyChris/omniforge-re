@@ -1,0 +1,4 @@
+#!/bin/sh
+# initramfs entry: give BusyBox init a populated /dev, then hand over.
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+exec /sbin/init
