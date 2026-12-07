@@ -1,0 +1,5 @@
+Runtimes bundled with this page, loaded only from this page's own address:
+- Pyodide 314.0.8 (CPython compiled to WebAssembly) — Mozilla Public License 2.0, https://github.com/pyodide/pyodide ; CPython — PSF License.
+- sql.js 1.13.0 (SQLite compiled to WebAssembly) — MIT, https://github.com/sql-js/sql.js ; SQLite — public domain.
+- sucrase 3.35.0 (TypeScript/JSX transform), bundled — MIT, https://github.com/alangpierce/sucrase
+python_stdlib.zip.wasm is Pyodide's python_stdlib.zip (unchanged bytes), renamed so the artifact host serves it.
