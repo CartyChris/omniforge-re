@@ -7,7 +7,8 @@ import { safeEntryPath } from "../analyze/archive.js";
 import { now, uid } from "../util/index.js";
 import { redactSecrets } from "../util/redact.js";
 import { chooseModel, type RoutingPrefs, type TaskKind } from "./router.js";
-import { SECURITY_PREAMBLE, scanInjection } from "./untrusted.js";
+import { SECURITY_PREAMBLE, scanInjection, untrusted } from "./untrusted.js";
+import type { ImageAttachment } from "./orchestrator.js";
 import { skillTools, skillsSystemSection, type SkillPack } from "./skills.js";
 import { applySteering, isEmptySteering, normalizeSteering, type Steering } from "./steering.js";
 import { collect, type ChatRequest, type Message, type ModelInfo, type Provider, type ToolDef } from "./types.js";
@@ -173,6 +174,10 @@ export interface RunContext {
   onLog?: (taskId: string, line: string) => void;
   /** User steering (temperature, output budget, reasoning, persona, system prompt, notes). Unset fields keep the defaults. */
   steering?: Steering;
+  /** Reference images the user attached to the request (screenshots, mock-ups). Sent to vision-capable models; noted otherwise. */
+  images?: ImageAttachment[];
+  /** Reference files the user attached (text). Fenced as untrusted data in every task's first message. */
+  references?: { name: string; text: string }[];
 }
 
 export async function runAgentTask(task: AgentTask, ctx: RunContext, upstream: Record<string, AgentTask> = {}): Promise<AgentTask> {
@@ -205,7 +210,10 @@ export async function runAgentTask(task: AgentTask, ctx: RunContext, upstream: R
   const upstreamText = t.dependsOn.map((d) => upstream[d]).filter(Boolean).map((u) => `## Result of “${u!.objective.slice(0, 80)}” (${u!.status})\n${u!.output ?? ""}`).join("\n\n");
   const system = `${SECURITY_PREAMBLE}\n\nYou are the ${role.label}. ${role.system}\n${ctx.projectBrief ? `\nProject brief (trusted):\n${ctx.projectBrief}\n` : ""}${skillsSystemSection(ctx.skills ?? [])}\nWhen finished, call the finish tool.`;
   const user = `OBJECTIVE\n${t.objective}\n\nINPUTS\n${t.inputs.join("\n") || "(none)"}\n\nACCEPTANCE CRITERIA\n${t.acceptance.map((a) => `- ${a}`).join("\n") || "- (none stated)"}${upstreamText ? `\n\n${upstreamText}` : ""}`;
-  const messages: Message[] = [{ role: "user", content: user }];
+  const refs = (ctx.references ?? []).map((r) => untrusted(`attachment:${r.name}`, r.text, 60_000)).join("\n\n");
+  const imgs = ctx.images ?? []; const seesImages = choice.model.capabilities.includes("vision");
+  const userText = `${user}${refs ? `\n\nREFERENCE FILES ATTACHED BY THE USER\n${refs}` : ""}${imgs.length ? (seesImages ? `\n\n${imgs.length} reference image(s) from the user are attached.` : `\n\n[${imgs.length} reference image(s) were attached, but ${choice.model.id} cannot read images.]`) : ""}`;
+  const messages: Message[] = [{ role: "user", content: seesImages && imgs.length ? [{ type: "text", text: userText }, ...imgs.map((im) => { const m = /^data:([^;,]+);base64,(.*)$/s.exec(im.data); return { type: "image" as const, mediaType: m?.[1] ?? im.mediaType, data: m?.[2] ?? im.data }; })] : userText }];
   let finished = false;
   const maxSteps = ctx.maxSteps ?? 24;
   try {

@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { BookmarkPlus, Bot, Check, CheckCircle2, CircleAlert, Copy, Download, ExternalLink, Eye, FolderOpen, Loader2, MessageSquarePlus, Navigation, Network, PanelRightClose, Paperclip, Pencil, Pin, PinOff, RefreshCw, Send, StopCircle, Trash2, User, Workflow, X } from "lucide-react";
-import { buildHtmlDocument, createSnapshot, detectPreview, extractFiles, modelKey, runOrchestrator, singleChatRequest, slugify, uid, type GeneratedFile, type ChatMessage, type ImageAttachment, type Conversation, type ModelInfo, type OrchestratorEvent } from "@omniforge/core";
+import { buildHtmlDocument, composeMessage, createSnapshot, detectPreview, extractFiles, modelKey, runOrchestrator, singleChatRequest, slugify, uid, visionAlternative, visionCheck, type GeneratedFile, type ChatMessage, type Conversation, type ModelInfo, type OrchestratorEvent } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { loadProviders } from "@/lib/ai";
-import { collectFiles, type PickedFile } from "@/lib/analyze";
+import type { PickedFile } from "@/lib/analyze";
+import { useComposerAttachments, type ComposerItem } from "@/components/ai/useComposerAttachments";
+import { AttachmentTray } from "@/components/ai/AttachmentTray";
 import { chatHost } from "@/lib/chatHost";
 import { cn } from "@/lib/utils";
 import { addPrompt, chatFileName, chatToMarkdown, expandSlash, loadPrompts, matchSlash, orderChats, pluginPrompts, savePrompts, type SlashItem } from "@/lib/slash";
@@ -28,13 +30,8 @@ const STEER_CHIPS = [{ id: "mobile", text: "Make it mobile-friendly" }, { id: "d
 const safeRel = (p: string) => p.split("/").filter((x) => x && x !== "." && x !== "..").join("/");
 
 const PREFIX = "aichat:";
-const TEXT_EXT = /\.(?:[cm]?[jt]sx?|json|md|txt|html?|css|scss|py|go|rs|java|kt|swift|rb|php|cs|c|h|cpp|hpp|sh|ya?ml|toml|xml|sql|graphql|gql|proto|env\.example|ini|cfg|csv|vue|svelte|astro)$/i;
-const IMAGE_EXT = /\.(?:png|jpe?g|webp|gif)$/i;
-const IMAGE_MIME = /^image\/(?:png|jpeg|webp|gif)$/;
-const MAX_IMAGE = 5 * 1024 * 1024;
-const isImage = (f: PickedFile) => IMAGE_MIME.test(f.file.type) || IMAGE_EXT.test(f.path);
-const imageType = (f: PickedFile) => (IMAGE_MIME.test(f.file.type) ? f.file.type : ({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" } as Record<string, string>)[f.path.split(".").pop()!.toLowerCase()] ?? "image/png");
-const readImage = (f: PickedFile) => new Promise<ImageAttachment>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve({ name: f.path, mediaType: imageType(f), data: String(r.result) }); r.onerror = () => reject(r.error ?? new Error(`Couldn't read ${f.path}`)); r.readAsDataURL(f.file); });
+/** Attachments the orchestrator can analyse (archives, folders, specs…): every attached original file. */
+const picked = (items: ComposerItem[]): PickedFile[] => items.filter((i) => i.file).map((i) => ({ path: i.path, file: i.file! }));
 const SUGGEST: Record<Mode, { emoji: string; text: string; desc: string }[]> = {
   orchestrator: [
     { emoji: "🔎", text: "Analyse https://example.com and list its features with evidence", desc: "Crawl a site and map what it really does" },
@@ -89,7 +86,7 @@ export default function ChatPage() {
   const [mode, setMode] = useState<Mode>("orchestrator");
   const [modelId, setModelId] = useState("");
   const [text, setText] = useState("");
-  const [files, setFiles] = useState<PickedFile[]>([]);
+  const att = useComposerAttachments(); const steerAtt = useComposerAttachments();
   const [live, setLive] = useState<{ text: string; steps: Step[] } | null>(null);
   const abort = useRef<AbortController | null>(null); const end = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const input = useRef<HTMLTextAreaElement>(null);
   // power-user bits: slash menu + saved prompts, inline edit, sidebar search/rename
@@ -101,7 +98,7 @@ export default function ChatPage() {
   // live preview + steering
   const [pvHidden, setPvHidden] = useState(false); const [pvMsg, setPvMsg] = useState<string | null>(null); const [mobileTab, setMobileTab] = useState<"chat" | "preview">("chat");
   const [pvWidth, setPvWidth] = useState(() => { try { return Number(localStorage.getItem("omniforge.chat.previewWidth")) || 560; } catch { return 560; } });
-  const [steer, setSteer] = useState(""); const steerRef = useRef<string | null>(null); const consoleLog = useRef<ConsoleEntry[]>([]);
+  const [steer, setSteer] = useState(""); const steerRef = useRef<{ text: string; items: ComposerItem[] } | null>(null); const consoleLog = useRef<ConsoleEntry[]>([]);
   const items = useMemo(() => matchSlash(text, [...prompts, ...pluginPrompts()]), [text, prompts]); // plugin commands are `/plugin:command`
   const menuOpen = items.length > 0 && dismissed !== text;
   const idx = Math.max(0, Math.min(menuIdx, items.length - 1));
@@ -115,31 +112,26 @@ export default function ChatPage() {
     const list = p.conversations as Chat[];
     return { ...p, conversations: list.some((c) => c.id === id) ? list.map((c) => (c.id === id ? f(c) : c)) : [...list, f({ id, title: title ?? "New chat", messages: [], mode })] };
   });
-  const newChat = () => { setActiveId(`${PREFIX}${uid("c")}`); setFiles([]); setLive(null); };
+  const newChat = () => { setActiveId(`${PREFIX}${uid("c")}`); att.clear(); setLive(null); };
   const del = (id: string) => { mutate((p) => ({ ...p, conversations: p.conversations.filter((c) => c.id !== id) })); if (active?.id === id) setActiveId(null); };
-  const attach = (picked: PickedFile[]) => {
-    const big = picked.filter((f) => isImage(f) && f.file.size > MAX_IMAGE);
-    if (big.length) toast.error(`${big.length === 1 ? `${big[0]!.path} is` : `${big.length} images are`} over 5 MB and ${big.length === 1 ? "was" : "were"} not attached`);
-    setFiles((f) => [...f, ...picked.filter((x) => !big.includes(x))].slice(0, 2_000));
-  };
-  const images = useMemo(() => files.filter(isImage), [files]);
-  const thumbs = useMemo(() => images.slice(0, 8).map((f) => ({ f, url: URL.createObjectURL(f.file) })), [images]);
-  useEffect(() => () => thumbs.forEach((t) => URL.revokeObjectURL(t.url)), [thumbs]);
-  const others = files.filter((f) => !isImage(f));
   const selected = usable.find((m) => modelKey(m) === modelId);
-  const vision = !!selected?.capabilities.includes("vision");
-  const blockedImages = images.length > 0 && !vision;
+  const blockedImages = att.vision(selected).blocked;
+  const visionAlt = visionAlternative(usable);
 
   /** Send `raw`. With `base`, the conversation is first cut back to `base` (edit & resend, regenerate) and attachments are left alone. */
-  const send = async (raw: string, base?: Msg[], chatId?: string) => {
+  /** `extra`: attachments for this turn when it is a steer/edit (the composer's own attachments are used otherwise). */
+  const send = async (raw: string, base?: Msg[], chatId?: string, extra?: { items: ComposerItem[]; anyway: boolean }) => {
     const q = raw.trim(); const model = usable.find((m) => modelKey(m) === modelId) as ModelInfo | undefined;
-    if (!q || live || !model) return;
-    const fl = base ? [] : files; const images = fl.filter(isImage); const others = fl.filter((f) => !isImage(f));
-    if (images.length && !model.capabilities.includes("vision")) { toast.error(`${model.name ?? model.id} can't read images. Pick a vision-capable model or remove the images.`); return; }
+    if (!q || live || !model || att.busy) return;
+    const fl = extra?.items ?? (base ? [] : att.items);
+    const anyway = extra ? extra.anyway : att.sendAnyway;
+    const vc = visionCheck(fl, model);
+    if (!vc.ok && !anyway) { toast.error(`${vc.message} Pick a vision-capable model, choose “Send anyway”, or remove the images.`); return; }
     const id = chatId ?? (isNew ? activeId! : active?.id ?? `${PREFIX}${uid("c")}`); setActiveId(id);
     const prior = base ?? chats.find((c) => c.id === id)?.messages ?? [];
     const history = prior.filter((m) => m.role === "user" || m.role === "assistant").map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
     const attachedNote = fl.length ? `\n\n📎 ${fl.length === 1 ? fl[0]!.path : `${fl.length} files`}` : "";
+    const composed = composeMessage(q, fl);
     const userMsg: Msg = { id: uid("m"), role: "user", content: q + attachedNote, at: new Date().toISOString() };
     save(id, (c) => ({ ...c, mode, messages: [...(base ?? c.messages), userMsg] }), q.slice(0, 60));
     setPvMsg(null); let next: (() => void) | null = null;
@@ -147,7 +139,7 @@ export default function ChatPage() {
     const ctrl = new AbortController(); abort.current = ctrl; let steps: Step[] = []; let acc = "";
     const upd = (f: (s: Step[]) => Step[]) => { steps = f(steps); setLive({ text: acc, steps }); };
     try {
-      const imgs = await Promise.all(images.map(readImage));
+      const imgs = composed.images;
       const { providers } = await loadProviders(); const raw = providers.find((p) => p.id === model.provider);
       if (!raw) throw new Error(`${model.provider} isn't available (is it enabled and unlocked?)`);
       const provider = steeredProvider(raw, id, model); // this chat's steering (temperature, budget, reasoning, persona, prompt, notes)
@@ -159,19 +151,19 @@ export default function ChatPage() {
           else if (e.type === "tool_result") upd((s) => s.map((x) => (x.id === e.id && x.agent === e.agent && x.kind === "tool" ? { ...x, status: e.ok ? "ok" : "failed", detail: e.summary || x.detail } : x)));
           else if (e.type === "subagent") upd((s) => s.some((x) => x.kind === "subagent" && x.id === e.id) ? s.map((x) => (x.kind === "subagent" && x.id === e.id ? { ...x, status: e.status === "running" ? "running" : e.status === "done" ? "ok" : "failed" } : x)) : [...s, { kind: "subagent", id: e.id, label: `${e.id} · ${e.role}`, status: "running", detail: e.objective.slice(0, 140) }]);
         };
-        const r = await runOrchestrator({ provider, model, history, message: q, images: imgs, host: chatHost(fl), onEvent, signal: ctrl.signal });
+        const r = await runOrchestrator({ provider, model, history, message: q, images: imgs, host: chatHost(picked(fl)), onEvent, signal: ctrl.signal });
         answer = r.text;
         if (r.investigations.length) answer += `\n\nInvestigations used: ${r.investigations.join(", ")}`;
       } else {
-        const texts: { name: string; text: string }[] = []; let budget = 400_000;
-        for (const f of others) { if (!TEXT_EXT.test(f.path) || f.file.size > 200_000 || f.file.size > budget) continue; texts.push({ name: f.path, text: await f.file.text() }); budget -= f.file.size; }
+        const texts = fl.filter((f) => f.kind === "text" && f.text !== undefined && !f.error && !composed.skipped.includes(f.name)).map((f) => ({ name: f.path, text: f.text! }));
+        const unread = fl.filter((f) => f.kind === "file" || f.error).length + composed.skipped.length;
         const req = singleChatRequest({ model: model.id, history, message: q, attachments: texts, images: imgs });
         for await (const e of provider.chat({ ...req, signal: ctrl.signal, maxTokens: Math.min(model.maxOutput ?? 8192, 16_384) })) if (e.type === "text") { acc += e.text; setLive({ text: acc, steps }); }
-        answer = acc + (others.length > texts.length ? `\n\n_(${others.length - texts.length} attached file(s) were not text or too large to include; switch to Orchestrator to analyse them)_` : "");
+        answer = acc + (unread ? `\n\n_(${unread} attached file(s) were not text or too large to include; switch to Orchestrator to analyse them)_` : "");
       }
       save(id, (c) => ({ ...c, messages: [...c.messages, { id: uid("m"), role: "assistant", content: answer || "(no answer)", model: `${model.provider}/${model.id}`, at: new Date().toISOString(), trace: steps, mode }] }));
       persistFiles(id, answer, q.slice(0, 60));
-      if (!base) setFiles([]);
+      if (!base && !extra) att.clear();
     } catch (e) {
       const stopped = (e as Error).name === "AbortError"; const note = stopped ? steerRef.current : null; steerRef.current = null;
       if (!stopped) toast.error((e as Error).message);
@@ -179,7 +171,7 @@ export default function ChatPage() {
       save(id, (c) => ({ ...c, messages: [...c.messages, partial] }));
       persistFiles(id, acc, q.slice(0, 60)); // the finished files of a partial answer are kept too
       // steering: continue from the partial answer with the note as a new user turn
-      if (note) next = () => void send(note, [...prior, userMsg, partial], id);
+      if (note) next = () => void send(note.text, [...prior, userMsg, partial], id, { items: note.items, anyway: true });
     } finally { setLive(null); abort.current = null; }
     next?.();
   };
@@ -200,7 +192,11 @@ export default function ChatPage() {
     mutate((p) => ({ ...p, workspace: { ...p.workspace, files: { ...Object.fromEntries(fs.map((f) => [`${folder}/${safeRel(f.path)}`, f.content])), ...p.workspace.files }, open: p.workspace.open.includes(path) ? p.workspace.open : [...p.workspace.open, path], active: path } }));
     nav("/workspace");
   };
-  const steerNow = (note: string) => { const n = note.trim(); if (!n || !live) return; steerRef.current = n; setSteer(""); abort.current?.abort(); };
+  const steerNow = (note: string) => {
+    const n = note.trim(); if (!n || !live || steerAtt.busy) return;
+    if (steerAtt.vision(selected).blocked) { toast.error(`${steerAtt.vision(selected).message} Choose “Send anyway” or remove the images.`); return; }
+    steerRef.current = { text: n, items: steerAtt.items }; setSteer(""); steerAtt.clear(); abort.current?.abort();
+  };
   const chipText = (id: (typeof STEER_CHIPS)[number]["id"], text: string) => {
     if (id !== "fix") return text;
     const errs = consoleLog.current.filter((l) => l.level === "error").map((l) => `- ${l.text}`);
@@ -231,7 +227,7 @@ export default function ChatPage() {
     const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
     el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
   };
-  const chips = (pvFiles.length > 0 || !!live) && <div className="flex flex-wrap gap-1" role="group" aria-label="Quick steering">{STEER_CHIPS.map((c) => <Button key={c.id} type="button" size="xs" variant="secondary" disabled={!live && !modelId} onClick={() => { const t = chipText(c.id, c.text); if (live) { steerRef.current = t; abort.current?.abort(); } else submit(t); }}>{c.text}</Button>)}</div>;
+  const chips = (pvFiles.length > 0 || !!live) && <div className="flex flex-wrap gap-1" role="group" aria-label="Quick steering">{STEER_CHIPS.map((c) => <Button key={c.id} type="button" size="xs" variant="secondary" disabled={!live && !modelId} onClick={() => { const t = chipText(c.id, c.text); if (live) { steerRef.current = { text: t, items: [] }; abort.current?.abort(); } else submit(t); }}>{c.text}</Button>)}</div>;
 
   const noModels = !models.length;
   return (
@@ -260,7 +256,7 @@ export default function ChatPage() {
               {chats.length > 0 && !listed.length && <li className="px-2 py-3 text-xs text-faint">No chats match “{query}”.</li>}
             </ul>
           </Card>
-          <Card className={cn("h-[72dvh] min-h-[30rem] flex-col lg:flex lg:h-auto", pvOpen && mobileTab === "preview" ? "hidden" : "flex")} onDragOver={(e) => e.preventDefault()} onDrop={async (e) => { e.preventDefault(); attach(await collectFiles(e.dataTransfer.items.length ? e.dataTransfer.items : e.dataTransfer.files)); }}>
+          <Card className={cn("h-[72dvh] min-h-[30rem] flex-col lg:flex lg:h-auto", pvOpen && mobileTab === "preview" ? "hidden" : "flex")} {...(live ? steerAtt.dropProps : att.dropProps)} data-testid="chat-composer">
             <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
               <div role="group" aria-label="Chat mode"><Segmented size="sm" value={mode} onChange={(v) => setMode(v)} options={[{ value: "single", label: "Single model", title: "Plain conversation with one model" }, { value: "orchestrator", label: "Orchestrator", title: "Tools + subagents: analyse, compare, rebuild" }]} /></div>
               <div className="w-full min-w-48 flex-1 sm:w-auto"><Select label="Model" value={modelId} onValueChange={setModelId} options={usable.map((m) => ({ value: modelKey(m), label: m.name ?? m.id, hint: m.local ? "local" : m.provider.replace(/^cli:/, "") }))} placeholder={mode === "orchestrator" ? "No tool-calling model connected" : "No chat model"} /></div>
@@ -299,15 +295,15 @@ export default function ChatPage() {
               {live && <div className="flex gap-3"><div className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">{mode === "orchestrator" ? <Network className="size-4" /> : <Bot className="size-4" />}</div><div className="min-w-0 max-w-[85%] space-y-2 rounded-2xl border border-line bg-bg px-3.5 py-2.5 text-sm leading-relaxed"><Trace steps={live.steps} open />{live.text ? <Markdown text={live.text} /> : <span className="text-faint">{live.steps.length ? "Working…" : "Thinking…"}</span>}</div></div>}
               <div ref={end} />
             </div>
-            {blockedImages && <p role="status" data-testid="chat-vision-notice" className="border-t border-line bg-warn/10 px-3 py-2 text-[13px] text-warn">{selected ? `${selected.name ?? selected.id} can't read images.` : "No model selected."} Pick a model with vision, or <button type="button" className="underline" onClick={() => setFiles((f) => f.filter((x) => !isImage(x)))}>remove the images</button>.</p>}
-            {files.length > 0 && <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-3 pt-2" aria-label="Attached files">{thumbs.map(({ f, url }, i) => <span key={`${f.path}${i}`} className="relative"><img src={url} alt={f.path} title={f.path} data-testid="chat-image-thumb" className={cn("size-12 rounded-md border border-line object-cover", blockedImages && "opacity-50")} /><button type="button" aria-label={`Remove ${f.path}`} className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-overlay text-fg opacity-80 hover:opacity-100" onClick={() => setFiles((all) => all.filter((x) => x !== f))}><X className="size-3" /></button></span>)}{images.length > thumbs.length && <Badge>+{images.length - thumbs.length} images</Badge>}{others.slice(0, 6).map((f, i) => <Badge key={`${f.path}${i}`}>{f.path}</Badge>)}{others.length > 6 && <Badge>+{others.length - 6} more</Badge>}<Button size="xs" variant="ghost" icon={<X className="size-3" />} onClick={() => setFiles([])}>Remove</Button></div>}
+            <AttachmentTray att={att} model={selected} switchTo={visionAlt && visionAlt !== selected ? visionAlt : undefined} onSwitch={(m) => setModelId(modelKey(m))} prefix="chat" className="border-t border-line px-3 pt-2" />
             {live && <form className="space-y-1.5 border-t border-line bg-elevated px-3 py-2" aria-label="Steer the answer" data-testid="chat-steer" onSubmit={(e) => { e.preventDefault(); steerNow(steer); }}>
-              <div className="flex items-center gap-2"><Navigation className="size-4 shrink-0 text-accent" aria-hidden="true" /><Input aria-label="Steer" placeholder="Steer while it writes, e.g. use a blue theme" value={steer} onChange={(e) => setSteer(e.target.value)} className="h-8 flex-1 text-[13px]" /><Button type="submit" size="sm" variant="primary" disabled={!steer.trim()}>Steer</Button></div>
+              <div className="flex items-center gap-2"><Navigation className="size-4 shrink-0 text-accent" aria-hidden="true" /><Input aria-label="Steer" placeholder="Steer while it writes, e.g. use a blue theme (paste screenshots too)" value={steer} onChange={(e) => setSteer(e.target.value)} onPaste={steerAtt.onPaste} className="h-8 flex-1 text-[13px]" /><Button type="submit" size="sm" variant="primary" disabled={!steer.trim() || steerAtt.busy}>Steer</Button></div>
+              <AttachmentTray att={steerAtt} model={selected} prefix="steer" />
               {chips}
             </form>}
             {!live && pvFiles.length > 0 && <div className="border-t border-line px-3 pt-2">{chips}</div>}
             <form className="relative flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
-              <input ref={fileRef} type="file" multiple hidden aria-label="Attach files" onChange={async (e) => { if (e.target.files) attach(await collectFiles(e.target.files)); e.target.value = ""; }} />
+              <input ref={fileRef} type="file" multiple hidden aria-label="Attach files" onChange={async (e) => { if (e.target.files) await att.pick(e.target.files); e.target.value = ""; }} />
               <Button type="button" size="icon" variant="ghost" aria-label="Attach files" title="Attach files (or drop them here)" onClick={() => fileRef.current?.click()}><Paperclip className="size-4" /></Button>
               {menuOpen && <ul id="chat-slash-menu" role="listbox" aria-label="Commands and saved prompts" className="absolute inset-x-3 bottom-full z-20 mb-1 max-h-64 overflow-y-auto rounded-xl border border-line bg-bg p-1 shadow-lg">
                 {items.map((it, i) => <li key={`${it.kind}:${it.name}`} id={`chat-slash-${i}`} role="option" aria-selected={i === idx} onMouseDown={(e) => { e.preventDefault(); pick(it); }} onMouseEnter={() => setMenuIdx(i)} className={cn("flex cursor-pointer items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-[13px]", i === idx ? "bg-overlay text-fg" : "text-muted")}>
@@ -315,7 +311,7 @@ export default function ChatPage() {
                   {it.kind === "prompt" && <><Badge>saved</Badge><button type="button" tabIndex={-1} aria-label={`Delete saved prompt ${it.name}`} className="self-center text-faint hover:text-danger" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); dropPrompt(it.name); }}><X className="size-3.5" /></button></>}
                 </li>)}
               </ul>}
-              <Textarea ref={input} value={text} onChange={(e) => { setText(e.target.value); setMenuIdx(0); }} rows={1} className="min-h-11 flex-1 resize-none text-base sm:text-sm" placeholder={mode === "orchestrator" ? "Ask, paste a URL / GitHub repo, or type / for commands…" : "Message, or type / for commands…"} aria-label="Message" aria-controls={menuOpen ? "chat-slash-menu" : undefined} aria-activedescendant={menuOpen ? `chat-slash-${idx}` : undefined} aria-autocomplete="list" onKeyDown={(e) => {
+              <Textarea ref={input} value={text} onChange={(e) => { setText(e.target.value); setMenuIdx(0); }} onPaste={att.onPaste} rows={1} className="min-h-11 flex-1 resize-none text-base sm:text-sm" placeholder={mode === "orchestrator" ? "Ask, paste a URL / GitHub repo, or type / for commands…" : "Message, or type / for commands…"} aria-label="Message" aria-controls={menuOpen ? "chat-slash-menu" : undefined} aria-activedescendant={menuOpen ? `chat-slash-${idx}` : undefined} aria-autocomplete="list" onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
                 if (menuOpen) {
                   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setMenuIdx((idx + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length); return; }
@@ -325,7 +321,7 @@ export default function ChatPage() {
                 if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(text); }
               }} />
               {text.trim() && !text.startsWith("/") && <Button type="button" size="icon" variant="ghost" aria-label="Save as prompt" title="Save as prompt (reuse it with /name)" onClick={savePrompt}><BookmarkPlus className="size-4" /></Button>}
-              {live ? <Button type="button" variant="danger" size="icon" aria-label="Stop" onClick={() => abort.current?.abort()}><StopCircle className="size-4" /></Button> : <Button type="submit" variant="primary" size="icon" aria-label="Send" disabled={!text.trim() || !modelId || blockedImages} title={blockedImages ? "The selected model can't read images" : undefined}><Send className="size-4" /></Button>}
+              {live ? <Button type="button" variant="danger" size="icon" aria-label="Stop" onClick={() => abort.current?.abort()}><StopCircle className="size-4" /></Button> : <Button type="submit" variant="primary" size="icon" aria-label="Send" disabled={!text.trim() || !modelId || blockedImages || att.busy} title={blockedImages ? "The selected model can't read images" : att.busy ? "Preparing attachments…" : undefined}><Send className="size-4" /></Button>}
             </form>
           </Card>
           {pvOpen && <Card className={cn("relative min-h-0 flex-col overflow-hidden lg:flex lg:h-auto", mobileTab === "preview" ? "flex h-[72dvh]" : "hidden")} data-testid="chat-preview">

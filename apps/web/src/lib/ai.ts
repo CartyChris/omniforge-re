@@ -1,5 +1,5 @@
 /** Builds live providers from saved configs + vaulted keys; discovers models; bridges CLIs. */
-import { allModels, buildEditPrompt, collect, parseEditReply, type EditProposal, type EditRejection, type EditRequest, configFromPreset, createProvider, executeGraph, governed, memoryFS, UsageMeter, type AgentTask, type ChatEvent, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus, type RunContext, type WorkspaceFS, type CommandRunner, chooseModel, type TaskKind, applySteering, type Steering } from "@omniforge/core";
+import { allModels, buildEditPrompt, collect, parseEditReply, type EditProposal, type EditRejection, type EditRequest, configFromPreset, createProvider, executeGraph, governed, memoryFS, UsageMeter, type AgentTask, type ChatEvent, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus, type RunContext, type WorkspaceFS, type CommandRunner, chooseModel, type TaskKind, applySteering, type Steering, cliChatPrompt, userContent, type ImageAttachment } from "@omniforge/core";
 import { enabledSkills } from "./skills";
 import { mcpAgentTools } from "./mcp";
 import { useApp } from "./store";
@@ -21,8 +21,7 @@ export class BridgeCliProvider implements Provider {
   async listModels(): Promise<ModelInfo[]> { return [{ id: this.cliId, name: `${this.name} (agentic CLI)`, provider: this.id, capabilities: ["chat", "code", "reasoning"], capabilitySource: "reported", local: false }]; }
   async *chat(req: ChatRequest): AsyncGenerator<ChatEvent> {
     const b = useApp.getState().bridge; if (!b) throw new Error("Desktop companion is not connected.");
-    const text = (m: ChatRequest["messages"][number]) => (typeof m.content === "string" ? m.content : m.content.filter((p) => p.type === "text").map((p: any) => p.text).join("\n"));
-    const prompt = [req.system ? `[System]\n${req.system}\n` : "", ...req.messages.map((m) => `[${m.role}]\n${text(m)}`)].filter(Boolean).join("\n\n");
+    const prompt = cliChatPrompt(req); // one-shot, text only; images are listed as omitted (the composer warns before sending)
     const res = await b.raw("POST", "/bridge/cli/run", { id: this.cliId, prompt, root: this.root }, req.signal);
     const q: ChatEvent[] = []; let wake: (() => void) | null = null; let done = false; let err: Error | null = null;
     readSSE(res, (ev, d) => { if (ev === "end") done = true; else if (ev === "error") err = new Error(d.message); else q.push(d as ChatEvent); wake?.(); }, req.signal).catch((e) => { err = e; }).finally(() => { done = true; wake?.(); });
@@ -78,12 +77,13 @@ export function pickModel(task: TaskKind): { model: ModelInfo; reasons: string[]
 
 /** Run a one-shot prompt against whatever model suits the task. */
 /** `steering` (optional) adjusts temperature, output budget, reasoning, persona, system prompt and notes — see steering.ts. */
-export async function ask(task: TaskKind, prompt: string, o: { system?: string; json?: boolean; signal?: AbortSignal; onText?: (t: string) => void; maxTokens?: number; steering?: Steering } = {}) {
-  const pick = pickModel(task); if (!pick) throw new Error("No model is available. Connect a provider in AI Studio (or install a local model).");
+/** `images` are sent as image parts (vision models); `model` overrides the routed choice for this one call (e.g. a vision model). */
+export async function ask(task: TaskKind, prompt: string, o: { system?: string; json?: boolean; signal?: AbortSignal; onText?: (t: string) => void; maxTokens?: number; steering?: Steering; images?: ImageAttachment[]; model?: ModelInfo } = {}) {
+  const pick = o.model ? { model: o.model, reasons: ["chosen for this request"] } : pickModel(task); if (!pick) throw new Error("No model is available. Connect a provider in AI Studio (or install a local model).");
   const { providers } = await loadProviders();
   const prov = providers.find((p) => p.id === pick.model.provider); if (!prov) throw new Error(`Provider ${pick.model.provider} is not available.`);
   let text = "";
-  const r = await collect((async function* () { for await (const e of prov.chat(applySteering({ model: pick.model.id, system: o.system, messages: [{ role: "user", content: prompt }], signal: o.signal, json: o.json, maxTokens: o.maxTokens ?? 4096 }, o.steering, pick.model, prov.kind))) { if (e.type === "text") o.onText?.((text += e.text)); yield e; } })());
+  const r = await collect((async function* () { for await (const e of prov.chat(applySteering({ model: pick.model.id, system: o.system, messages: [{ role: "user", content: userContent(prompt, o.images) }], signal: o.signal, json: o.json, maxTokens: o.maxTokens ?? 4096 }, o.steering, pick.model, prov.kind))) { if (e.type === "text") o.onText?.((text += e.text)); yield e; } })());
   return { text: r.text, model: pick.model, usage: r.usage };
 }
 
@@ -91,11 +91,12 @@ export async function ask(task: TaskKind, prompt: string, o: { system?: string; 
  * Ask the code model for a replacement of ONE file. Returns a proposal (never writes anything) or the reason it cannot be trusted.
  * The output budget scales with the file so a long file is not silently cut off — and a cut-off reply is rejected by parseEditReply.
  */
-export async function proposeEdit(req: EditRequest, o: { signal?: AbortSignal; onText?: (t: string) => void } = {}): Promise<(EditProposal & { model: ModelInfo }) | EditRejection> {
+export async function proposeEdit(req: EditRequest, o: { signal?: AbortSignal; onText?: (t: string) => void; images?: ImageAttachment[]; context?: string; model?: ModelInfo } = {}): Promise<(EditProposal & { model: ModelInfo }) | EditRejection> {
   const { system, prompt } = buildEditPrompt(req);
-  const pick = pickModel("code"); if (!pick) throw new Error("No model is available. Connect a provider in AI Studio (or start a local model).");
+  const pick = o.model ? { model: o.model } : pickModel("code"); if (!pick) throw new Error("No model is available. Connect a provider in AI Studio (or start a local model).");
   const want = Math.ceil(req.content.length / 2.8) + 1500;
-  const r = await ask("code", prompt, { system, signal: o.signal, onText: o.onText, maxTokens: Math.max(4096, Math.min(want, pick.model.maxOutput ?? 16_000, 32_000)) });
+  // attached text files (already fenced as untrusted) go before the edit prompt; images ride along as image parts
+  const r = await ask("code", o.context ? `${o.context}\n\n${prompt}` : prompt, { system, signal: o.signal, onText: o.onText, images: o.images, model: o.model, maxTokens: Math.max(4096, Math.min(want, pick.model.maxOutput ?? 16_000, 32_000)) });
   const parsed = parseEditReply(r.text, req.content);
   return parsed.ok ? { ...parsed, model: r.model } : parsed;
 }
@@ -127,14 +128,14 @@ export function bridgeRunner(rootId: string): CommandRunner | undefined {
   };
 }
 
-export async function runPlan(tasks: AgentTask[], o: { onUpdate: (t: AgentTask[]) => void; signal?: AbortSignal; rootId?: string; local?: LocalWorkspace; brief?: string; concurrency?: number; skip?: Set<string>; steering?: Steering }) {
+export async function runPlan(tasks: AgentTask[], o: { onUpdate: (t: AgentTask[]) => void; signal?: AbortSignal; rootId?: string; local?: LocalWorkspace; brief?: string; concurrency?: number; skip?: Set<string>; steering?: Steering; images?: ImageAttachment[]; references?: { name: string; text: string }[] }) {
   const { providers } = await loadProviders();
   const fs = o.local?.fs ?? projectFS();
   const ctx: RunContext = {
     tools: { fs, writes: [], deletes: [], extra: await mcpAgentTools(), runner: o.local?.runner ?? (o.rootId ? bridgeRunner(o.rootId) : undefined), approve: (cmd) => requestApproval({ kind: "command", title: "Run this command?", detail: "An AI agent wants to run a command in your project folder.", command: cmd, danger: /rm\s|sudo|curl[^|]*\|\s*(ba)?sh|chmod|mkfs|dd\s/.test(cmd) }) },
     providerFor: (m) => providers.find((p) => p.id === m.provider),
     models: useApp.getState().models, prefs: { privacy: useApp.getState().settings.localOnly ? "local-only" : "any", optimise: useApp.getState().settings.optimise, assignments: useApp.getState().settings.assignments },
-    projectBrief: o.brief, signal: o.signal, skills: await enabledSkills(), steering: o.steering,
+    projectBrief: o.brief, signal: o.signal, skills: await enabledSkills(), steering: o.steering, images: o.images, references: o.references,
   };
   const res = await executeGraph(tasks, ctx, { onUpdate: o.onUpdate, signal: o.signal, concurrency: o.concurrency ?? 3, skip: o.skip });
   await (fs as { flush(): void | Promise<void> }).flush();
