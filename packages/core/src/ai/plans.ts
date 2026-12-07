@@ -5,6 +5,13 @@
 import type { AgentTask, Feature, Investigation } from "../schema.js";
 import { task } from "./agents.js";
 import { untrusted } from "./untrusted.js";
+import { EXTRA_STACKS, STACK_META } from "./stack-catalogue.js";
+
+/** Gallery filters for the stack catalogue. */
+export type StackTag = "web" | "game" | "mobile" | "desktop" | "backend" | "single-file" | "cli" | "extension";
+export const STACK_TAGS: StackTag[] = ["web", "game", "mobile", "desktop", "backend", "single-file", "cli", "extension"];
+/** What OmniForge itself can show: live (Live Preview), runner (Code Runners / Python in the browser), build (needs a dev server), none (code only). */
+export interface StackPreview { mode: "live" | "runner" | "build" | "none"; via?: "html" | "react" | "python"; note: string }
 
 export interface StackPreset {
   id: string;
@@ -15,10 +22,22 @@ export interface StackPreset {
   install?: string;
   build?: string;
   test?: string;
+  /** true exactly when preview.mode is "live" */
   previewable: boolean;
+  tags: StackTag[];
+  preview: StackPreview;
+  /** the whole deliverable is files[0] and nothing else */
+  singleFile?: boolean;
+  /** precise generation hints */
+  layout?: string;
+  versions?: string;
+  idioms?: string[];
+  /** suggested GitHub repos for framework reference packs */
+  packs?: string[];
 }
+type BaseStack = Omit<StackPreset, "tags" | "preview">;
 
-export const STACKS: StackPreset[] = [
+const BASE_STACKS: BaseStack[] = [
   { id: "nextjs", label: "Next.js + Tailwind (TypeScript)", kind: "web", hint: "Next.js App Router, React, Tailwind CSS, TypeScript. Route handlers under app/api for backend.", files: ["package.json", "app/page.tsx", "app/layout.tsx"], install: "npm install", build: "npm run build", test: "npm test", previewable: false },
   { id: "react-vite", label: "React + Vite (TypeScript)", kind: "web", hint: "Vite, React 18+, TypeScript, plain CSS or Tailwind. Client-side only.", files: ["package.json", "index.html", "src/main.tsx", "src/App.tsx"], install: "npm install", build: "npm run build", test: "npm test", previewable: true },
   { id: "vue-vite", label: "Vue + Vite (TypeScript)", kind: "web", hint: "Vite, Vue 3 Composition API, TypeScript.", files: ["package.json", "index.html", "src/main.ts", "src/App.vue"], install: "npm install", build: "npm run build", test: "npm test", previewable: true },
@@ -53,8 +72,29 @@ export const STACKS: StackPreset[] = [
   { id: "vscode-ext", label: "VS Code extension", kind: "extension", hint: "VS Code extension in TypeScript with @vscode/test-electron or vitest for logic.", files: ["package.json", "src/extension.ts"], install: "npm install", build: "npm run compile", previewable: false },
   { id: "firefox-ext", label: "Firefox / cross-browser extension (WebExtensions)", kind: "extension", hint: "WebExtensions manifest v3 compatible with Firefox and Chromium.", files: ["manifest.json", "popup.html"], previewable: false },
   { id: "discord-bot", label: "Discord bot (discord.js)", kind: "backend", hint: "discord.js v14 with slash commands; token from env only.", files: ["package.json", "src/index.ts"], install: "npm install", build: "npm run build", test: "npm test", previewable: false },
-  { id: "any", label: "Any stack (describe it)", kind: "web", hint: "Use the stack the user describes in the free-text field.", files: [], previewable: false },
 ];
+const ANY: BaseStack = { id: "any", label: "Any stack (describe it)", kind: "web", hint: "Use the stack the user describes in the free-text field.", files: [], previewable: false };
+
+const enrich = (s: BaseStack | (Omit<StackPreset, "previewable"> & { previewable?: boolean })): StackPreset => {
+  const meta = STACK_META[s.id];
+  const tags = (s as Partial<StackPreset>).tags ?? meta?.tags ?? [s.kind === "static" ? "web" : s.kind];
+  const preview = (s as Partial<StackPreset>).preview ?? meta?.preview ?? { mode: "none", note: "Code only — run it with its own toolchain." };
+  return { ...s, tags, preview, packs: (s as Partial<StackPreset>).packs ?? meta?.packs, previewable: preview.mode === "live" } as StackPreset;
+};
+
+/** Every preset: the original ones, the 1.6 catalogue (single-file, games, more frameworks), then "any". STACKS[0] stays the default. */
+export const STACKS: StackPreset[] = [...BASE_STACKS, ...EXTRA_STACKS, ANY].map(enrich);
+
+/** The generation guide for a stack: hint, file layout, versions, idioms, the single-file rule and what the preview can do. */
+export function stackGuide(s: StackPreset): string {
+  const lines = [`STACK GUIDE — ${s.label} [${s.id}]`, s.hint];
+  if (s.layout) lines.push(`File layout: ${s.layout}`);
+  if (s.versions) lines.push(`Versions to target: ${s.versions}`);
+  if (s.idioms?.length) lines.push(`Idioms:\n${s.idioms.map((i) => `- ${i}`).join("\n")}`);
+  if (s.singleFile) lines.push(`SINGLE-FILE DELIVERABLE: the entire app lives in ${s.files[0]}. Do not create any other source, style, config, package or test file; inline everything${s.files[0]!.endsWith(".html") ? " (one <style>, one or more inline <script> blocks)" : ""}. Implement as much of the functionality as one file allows.`);
+  lines.push(`Preview in OmniForge: ${s.preview.note}`);
+  return lines.join("\n");
+}
 
 export const stackById = (id: string) => STACKS.find((s) => s.id === id) ?? STACKS[0]!;
 
@@ -141,6 +181,8 @@ export interface RebuildOptions {
   featureIds?: string[]; // feature-only / synthesis
   improvements?: string; // enhanced
   backend?: string; // "different backend"
+  /** grounding material (e.g. framework reference-pack passages, already fenced) added to the build tasks */
+  references?: string;
 }
 
 const MODE_GUIDE: Record<RebuildMode, string> = {
@@ -159,27 +201,33 @@ export function buildRebuildPlan(o: RebuildOptions): AgentTask[] {
   const features = (o.featureIds?.length ? o.inv.features.filter((f) => o.featureIds!.includes(f.id)) : o.inv.features).slice(0, 12);
   const brief = siteBrief(o.inv);
   const stackLine = `Target stack: ${stack.label}. ${stack.hint}${o.stackNote ? ` Additional stack notes from the user: ${o.stackNote}` : ""}${o.backend ? ` Backend choice: ${o.backend}.` : ""}`;
-  const guide = `Mode: ${o.mode}. ${MODE_GUIDE[o.mode]}\n${stackLine}\nThis is an INDEPENDENT implementation based on observed behaviour; private server-side source is unavailable and must be designed, not copied.`;
+  const guide = `Mode: ${o.mode}. ${MODE_GUIDE[o.mode]}\n${stackLine}\nThis is an INDEPENDENT implementation based on observed behaviour; private server-side source is unavailable and must be designed, not copied.${stack.layout || stack.singleFile || stack.versions ? `\n${stackGuide(stack)}` : ""}`;
+  const refs = o.references ? [o.references] : [];
+  const one = stack.singleFile ? stack.files[0]! : undefined;
 
   const spec = task({
     role: "architecture", objective: `Write SPEC.md: the implementation specification (pages, navigation, components, state, data schema, API contracts, auth, styling tokens, responsive rules) and ARCHITECTURE.md.\n${guide}${o.improvements ? `\nRequested improvements: ${o.improvements}` : ""}`,
-    inputs: [brief], acceptance: ["file_exists:SPEC.md", "file_exists:ARCHITECTURE.md"], tools: ["list_files", "read_file", "write_file", "finish"],
+    inputs: [brief, ...refs], acceptance: ["file_exists:SPEC.md", "file_exists:ARCHITECTURE.md"], tools: ["list_files", "read_file", "write_file", "finish"],
   });
-  const scaffold = task({
-    role: "development", objective: `Create the project scaffold for ${stack.label}: ${stack.files.length ? `at minimum ${stack.files.join(", ")}` : "the files the stack needs"}, config, README.md with run instructions, .env.example listing environment variable NAMES only, and a LICENSE-free placeholder note. Follow SPEC.md.`,
-    dependsOn: [spec.id], inputs: [guide], acceptance: stack.files.map((f) => `file_exists:${f}`).concat(["file_exists:README.md"]),
-  });
+  const scaffold = one
+    ? task({ role: "development", objective: `Write the complete app as ONE file, ${one}, following SPEC.md: every screen, style and behaviour inline in that file. Create no other source, config or package files.`, dependsOn: [spec.id], inputs: [guide, ...refs], acceptance: [`file_exists:${one}`] })
+    : task({
+      role: "development", objective: `Create the project scaffold for ${stack.label}: ${stack.files.length ? `at minimum ${stack.files.join(", ")}` : "the files the stack needs"}, config, README.md with run instructions, .env.example listing environment variable NAMES only, and a LICENSE-free placeholder note. Follow SPEC.md.`,
+      dependsOn: [spec.id], inputs: [guide, ...refs], acceptance: stack.files.map((f) => `file_exists:${f}`).concat(["file_exists:README.md"]),
+    });
   const featureTasks = features.map((f) =>
     task({
-      role: "development", objective: `Implement the “${f.name}” feature according to SPEC.md and the evidence below. Write complete files and wire it into the app.`,
-      dependsOn: [scaffold.id], inputs: [featureBrief(o.inv, f), guide], acceptance: ["writes_files", `Feature “${f.name}” is reachable from the UI`, "No placeholder or TODO stubs"],
+      role: "development", objective: one ? `Implement the “${f.name}” feature inside ${one} according to SPEC.md and the evidence below (edit that one file; read it first, then write it back complete).` : `Implement the “${f.name}” feature according to SPEC.md and the evidence below. Write complete files and wire it into the app.`,
+      dependsOn: [scaffold.id], inputs: [featureBrief(o.inv, f), guide, ...refs], acceptance: ["writes_files", `Feature “${f.name}” is reachable from the UI`, "No placeholder or TODO stubs"],
     }),
   );
-  const ui = task({ role: "uiux", objective: `Apply the design tokens and responsive layout from the analysis; ensure keyboard accessibility, focus states and mobile layout with no horizontal overflow.`, dependsOn: [scaffold.id, ...featureTasks.map((t) => t.id)], inputs: [brief] });
-  const tests = task({
-    role: "testing", objective: `Write tests that can fail for each implemented feature (and the API contracts), then run them${stack.test ? ` with \`${stack.test}\`` : ""}. Report actual results.`,
-    dependsOn: [ui.id], acceptance: stack.test ? [`run:${stack.test}`] : [], inputs: [guide],
-  });
+  const ui = task({ role: "uiux", objective: `Apply the design tokens and responsive layout from the analysis; ensure keyboard accessibility, focus states and mobile layout with no horizontal overflow.${one ? ` Edit only ${one}.` : ""}`, dependsOn: [scaffold.id, ...featureTasks.map((t) => t.id)], inputs: [brief] });
+  const tests = one
+    ? task({ role: "testing", objective: `Self-check ${one}: re-read it and verify every feature in SPEC.md is implemented and wired up, with no syntax errors, dead references or placeholder stubs. Fix defects in place; do not add test files to a single-file deliverable. Report what you checked.`, dependsOn: [ui.id], inputs: [guide] })
+    : task({
+      role: "testing", objective: `Write tests that can fail for each implemented feature (and the API contracts), then run them${stack.test ? ` with \`${stack.test}\`` : ""}. Report actual results.`,
+      dependsOn: [ui.id], acceptance: stack.test ? [`run:${stack.test}`] : [], inputs: [guide],
+    });
   const review = task({ role: "review", objective: "Review the whole project against SPEC.md and the security rules: correctness, secrets, input validation, accessibility. List concrete issues with file paths, or state that none were found.", dependsOn: [tests.id] });
   const fix = task({ role: "development", objective: "Fix every concrete issue raised by the review and any failing tests; re-run the checks. If there were none, confirm and do nothing.", dependsOn: [review.id], acceptance: stack.test ? [`run:${stack.test}`] : [] });
   return [spec, scaffold, ...featureTasks, ui, tests, review, fix];

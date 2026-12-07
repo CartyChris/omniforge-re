@@ -1,0 +1,765 @@
+{
+ "_note": "Recorded 2026-12-07 by scripts/record-pack-fixture.mts. Entries with source \"git-clone\" were rebuilt from a clone of the repo because api.github.com refused this machine (403/429 from the sandbox proxy); file contents are real raw.githubusercontent.com responses.",
+ "repo": "pmndrs/zustand",
+ "responses": {
+  "GET https://api.github.com/repos/pmndrs/zustand": {
+   "status": 200,
+   "body": {
+    "full_name": "pmndrs/zustand",
+    "default_branch": "main",
+    "description": null,
+    "license": null
+   },
+   "source": "git-clone"
+  },
+  "GET https://api.github.com/repos/pmndrs/zustand/branches/main": {
+   "status": 200,
+   "body": {
+    "name": "main",
+    "commit": {
+     "sha": "e76346b36c1e29e4de747996748fda3b22cda6d9"
+    }
+   },
+   "source": "git-clone"
+  },
+  "GET https://api.github.com/repos/pmndrs/zustand/git/trees/e76346b36c1e29e4de747996748fda3b22cda6d9?recursive=1": {
+   "status": 200,
+   "body": {
+    "sha": "e76346b36c1e29e4de747996748fda3b22cda6d9",
+    "tree": [
+     {
+      "path": ".github/DISCUSSION_TEMPLATE/bug-report.yml",
+      "type": "blob",
+      "size": 588
+     },
+     {
+      "path": ".github/FUNDING.yml",
+      "type": "blob",
+      "size": 914
+     },
+     {
+      "path": ".github/ISSUE_TEMPLATE/bug_report.md",
+      "type": "blob",
+      "size": 171
+     },
+     {
+      "path": ".github/ISSUE_TEMPLATE/config.yml",
+      "type": "blob",
+      "size": 469
+     },
+     {
+      "path": ".github/dependabot.yml",
+      "type": "blob",
+      "size": 499
+     },
+     {
+      "path": ".github/pull_request_template.md",
+      "type": "blob",
+      "size": 137
+     },
+     {
+      "path": ".github/workflows/compressed-size.yml",
+      "type": "blob",
+      "size": 755
+     },
+     {
+      "path": ".github/workflows/preview-release.yml",
+      "type": "blob",
+      "size": 772
+     },
+     {
+      "path": ".github/workflows/publish.yml",
+      "type": "blob",
+      "size": 763
+     },
+     {
+      "path": ".github/workflows/test-multiple-builds.yml",
+      "type": "blob",
+      "size": 1871
+     },
+     {
+      "path": ".github/workflows/test-multiple-versions.yml",
+      "type": "blob",
+      "size": 1124
+     },
+     {
+      "path": ".github/workflows/test-old-typescript.yml",
+      "type": "blob",
+      "size": 2640
+     },
+     {
+      "path": ".github/workflows/test.yml",
+      "type": "blob",
+      "size": 780
+     },
+     {
+      "path": ".gitignore",
+      "type": "blob",
+      "size": 231
+     },
+     {
+      "path": ".prettierignore",
+      "type": "blob",
+      "size": 20
+     },
+     {
+      "path": "CONTRIBUTING.md",
+      "type": "blob",
+      "size": 4417
+     },
+     {
+      "path": "FUNDING.json",
+      "type": "blob",
+      "size": 107
+     },
+     {
+      "path": "LICENSE",
+      "type": "blob",
+      "size": 1070
+     },
+     {
+      "path": "README.md",
+      "type": "blob",
+      "size": 18066
+     },
+     {
+      "path": "docs/README.md",
+      "type": "blob",
+      "size": 131
+     },
+     {
+      "path": "docs/bear.jpg",
+      "type": "blob",
+      "size": 97927
+     },
+     {
+      "path": "eslint.config.mjs",
+      "type": "blob",
+      "size": 2874
+     },
+     {
+      "path": "examples/demo/.gitignore",
+      "type": "blob",
+      "size": 253
+     },
+     {
+      "path": "examples/demo/eslint.config.js",
+      "type": "blob",
+      "size": 996
+     },
+     {
+      "path": "examples/demo/index.html",
+      "type": "blob",
+      "size": 726
+     },
+     {
+      "path": "examples/demo/package.json",
+      "type": "blob",
+      "size": 1033
+     },
+     {
+      "path": "examples/demo/public/favicon.ico",
+      "type": "blob",
+      "size": 19198
+     },
+     {
+      "path": "examples/demo/public/logo192.png",
+      "type": "blob",
+      "size": 40291
+     },
+     {
+      "path": "examples/demo/public/logo512.png",
+      "type": "blob",
+      "size": 224260
+     },
+     {
+      "path": "examples/demo/public/manifest.json",
+      "type": "blob",
+      "size": 518
+     },
+     {
+      "path": "examples/demo/public/ogimage.jpg",
+      "type": "blob",
+      "size": 97927
+     },
+     {
+      "path": "examples/demo/public/robots.txt",
+      "type": "blob",
+      "size": 67
+     },
+     {
+      "path": "examples/demo/public/vite.svg",
+      "type": "blob",
+      "size": 1497
+     },
+     {
+      "path": "examples/demo/src/App.jsx",
+      "type": "blob",
+      "size": 766
+     },
+     {
+      "path": "examples/demo/src/components/CodePreview.jsx",
+      "type": "blob",
+      "size": 1419
+     },
+     {
+      "path": "examples/demo/src/components/CopyButton.jsx",
+      "type": "blob",
+      "size": 1329
+     },
+     {
+      "path": "examples/demo/src/components/Details.jsx",
+      "type": "blob",
+      "size": 781
+     },
+     {
+      "path": "examples/demo/src/components/Fireflies.jsx",
+      "type": "blob",
+      "size": 1695
+     },
+     {
+      "path": "examples/demo/src/components/Scene.jsx",
+      "type": "blob",
+      "size": 5997
+     },
+     {
+      "path": "examples/demo/src/components/SnippetLang.jsx",
+      "type": "blob",
+      "size": 317
+     },
+     {
+      "path": "examples/demo/src/main.jsx",
+      "type": "blob",
+      "size": 175
+     },
+     {
+      "path": "examples/demo/src/materials/layerMaterial.js",
+      "type": "blob",
+      "size": 1456
+     },
+     {
+      "path": "examples/demo/src/pmndrs.css",
+      "type": "blob",
+      "size": 2297
+     },
+     {
+      "path": "examples/demo/src/resources/bear.png",
+      "type": "blob",
+      "size": 77571
+     },
+     {
+      "path": "examples/demo/src/resources/bg.jpg",
+      "type": "blob",
+      "size": 26496
+     },
+     {
+      "path": "examples/demo/src/resources/ground.png",
+      "type": "blob",
+      "size": 93572
+     },
+     {
+      "path": "examples/demo/src/resources/javascript-code.js",
+      "type": "blob",
+      "size": 329
+     },
+     {
+      "path": "examples/demo/src/resources/leaves1.png",
+      "type": "blob",
+      "size": 77685
+     },
+     {
+      "path": "examples/demo/src/resources/leaves2.png",
+      "type": "blob",
+      "size": 78051
+     },
+     {
+      "path": "examples/demo/src/resources/stars.png",
+      "type": "blob",
+      "size": 40034
+     },
+     {
+      "path": "examples/demo/src/resources/typescript-code.js",
+      "type": "blob",
+      "size": 390
+     },
+     {
+      "path": "examples/demo/src/styles.css",
+      "type": "blob",
+      "size": 3620
+     },
+     {
+      "path": "examples/demo/src/utils/copy-to-clipboard.js",
+      "type": "blob",
+      "size": 88
+     },
+     {
+      "path": "examples/demo/vite.config.js",
+      "type": "blob",
+      "size": 167
+     },
+     {
+      "path": "examples/starter/README.md",
+      "type": "blob",
+      "size": 581
+     },
+     {
+      "path": "examples/starter/index.html",
+      "type": "blob",
+      "size": 473
+     },
+     {
+      "path": "examples/starter/package.json",
+      "type": "blob",
+      "size": 474
+     },
+     {
+      "path": "examples/starter/src/assets/zustand-mascot.svg",
+      "type": "blob",
+      "size": 31423
+     },
+     {
+      "path": "examples/starter/src/index.css",
+      "type": "blob",
+      "size": 161
+     },
+     {
+      "path": "examples/starter/src/index.tsx",
+      "type": "blob",
+      "size": 1233
+     },
+     {
+      "path": "examples/starter/src/vite-env.d.ts",
+      "type": "blob",
+      "size": 38
+     },
+     {
+      "path": "examples/starter/tsconfig.json",
+      "type": "blob",
+      "size": 562
+     },
+     {
+      "path": "examples/starter/vite.config.ts",
+      "type": "blob",
+      "size": 167
+     },
+     {
+      "path": "package.json",
+      "type": "blob",
+      "size": 6019
+     },
+     {
+      "path": "pnpm-lock.yaml",
+      "type": "blob",
+      "size": 173475
+     },
+     {
+      "path": "pnpm-workspace.yaml",
+      "type": "blob",
+      "size": 53
+     },
+     {
+      "path": "rollup.config.mjs",
+      "type": "blob",
+      "size": 2838
+     },
+     {
+      "path": "src/index.ts",
+      "type": "blob",
+      "size": 56
+     },
+     {
+      "path": "src/middleware.ts",
+      "type": "blob",
+      "size": 502
+     },
+     {
+      "path": "src/middleware/combine.ts",
+      "type": "blob",
+      "size": 478
+     },
+     {
+      "path": "src/middleware/devtools.ts",
+      "type": "blob",
+      "size": 24213
+     },
+     {
+      "path": "src/middleware/immer.ts",
+      "type": "blob",
+      "size": 2523
+     },
+     {
+      "path": "src/middleware/persist.ts",
+      "type": "blob",
+      "size": 12037
+     },
+     {
+      "path": "src/middleware/redux.ts",
+      "type": "blob",
+      "size": 1329
+     },
+     {
+      "path": "src/middleware/ssrSafe.ts",
+      "type": "blob",
+      "size": 847
+     },
+     {
+      "path": "src/middleware/subscribeWithSelector.ts",
+      "type": "blob",
+      "size": 2409
+     },
+     {
+      "path": "src/react.ts",
+      "type": "blob",
+      "size": 1770
+     },
+     {
+      "path": "src/react/shallow.ts",
+      "type": "blob",
+      "size": 354
+     },
+     {
+      "path": "src/shallow.ts",
+      "type": "blob",
+      "size": 95
+     },
+     {
+      "path": "src/traditional.ts",
+      "type": "blob",
+      "size": 2565
+     },
+     {
+      "path": "src/types.d.ts",
+      "type": "blob",
+      "size": 64
+     },
+     {
+      "path": "src/vanilla.ts",
+      "type": "blob",
+      "size": 3338
+     },
+     {
+      "path": "src/vanilla/shallow.ts",
+      "type": "blob",
+      "size": 1979
+     },
+     {
+      "path": "tests/basic.test.tsx",
+      "type": "blob",
+      "size": 17516
+     },
+     {
+      "path": "tests/devtools.test.tsx",
+      "type": "blob",
+      "size": 118562
+     },
+     {
+      "path": "tests/immer.test.tsx",
+      "type": "blob",
+      "size": 2255
+     },
+     {
+      "path": "tests/middlewareTypes.test.tsx",
+      "type": "blob",
+      "size": 28801
+     },
+     {
+      "path": "tests/persistAsync.test.tsx",
+      "type": "blob",
+      "size": 33138
+     },
+     {
+      "path": "tests/persistPromiseLike.test.ts",
+      "type": "blob",
+      "size": 5496
+     },
+     {
+      "path": "tests/persistSync.test.tsx",
+      "type": "blob",
+      "size": 20079
+     },
+     {
+      "path": "tests/setup.ts",
+      "type": "blob",
+      "size": 42
+     },
+     {
+      "path": "tests/shallow.test.tsx",
+      "type": "blob",
+      "size": 5510
+     },
+     {
+      "path": "tests/ssr.test.tsx",
+      "type": "blob",
+      "size": 2919
+     },
+     {
+      "path": "tests/subscribe.test.tsx",
+      "type": "blob",
+      "size": 4688
+     },
+     {
+      "path": "tests/test-utils.ts",
+      "type": "blob",
+      "size": 718
+     },
+     {
+      "path": "tests/types.test.tsx",
+      "type": "blob",
+      "size": 6475
+     },
+     {
+      "path": "tests/vanilla/basic.test.ts",
+      "type": "blob",
+      "size": 3327
+     },
+     {
+      "path": "tests/vanilla/shallow.test.tsx",
+      "type": "blob",
+      "size": 5871
+     },
+     {
+      "path": "tests/vanilla/subscribe.test.tsx",
+      "type": "blob",
+      "size": 4401
+     },
+     {
+      "path": "tsconfig.json",
+      "type": "blob",
+      "size": 730
+     },
+     {
+      "path": "vitest.config.mts",
+      "type": "blob",
+      "size": 817
+     }
+    ],
+    "truncated": false
+   },
+   "source": "git-clone"
+  },
+  "GET https://raw.githubusercontent.com/pmndrs/zustand/e76346b36c1e29e4de747996748fda3b22cda6d9/package.json": {
+   "status": 200,
+   "body": {
+    "name": "zustand",
+    "description": "🐻 Bear necessities for state management in React",
+    "private": true,
+    "type": "commonjs",
+    "version": "5.1.0",
+    "main": "./index.js",
+    "types": "./index.d.ts",
+    "typesVersions": {
+     ">=4.5": {
+      "esm/*": [
+       "esm/*"
+      ],
+      "*": [
+       "*"
+      ]
+     },
+     "*": {
+      "esm/*": [
+       "ts_version_4.5_and_above_is_required.d.ts"
+      ],
+      "*": [
+       "ts_version_4.5_and_above_is_required.d.ts"
+      ]
+     }
+    },
+    "exports": {
+     "./package.json": "./package.json",
+     ".": {
+      "react-native": {
+       "types": "./index.d.ts",
+       "default": "./index.js"
+      },
+      "import": {
+       "types": "./esm/index.d.mts",
+       "default": "./esm/index.mjs"
+      },
+      "default": {
+       "types": "./index.d.ts",
+       "default": "./index.js"
+      }
+     },
+     "./*": {
+      "react-native": {
+       "types": "./*.d.ts",
+       "default": "./*.js"
+      },
+      "import": {
+       "types": "./esm/*.d.mts",
+       "default": "./esm/*.mjs"
+      },
+      "default": {
+       "types": "./*.d.ts",
+       "default": "./*.js"
+      }
+     }
+    },
+    "files": [
+     "**"
+    ],
+    "sideEffects": false,
+    "scripts": {
+     "prebuild": "shx rm -rf dist",
+     "build": "pnpm run prebuild && pnpm run \"/^build:.*/\" && pnpm run postbuild",
+     "build-watch": "pnpm run \"/^build:.*/\" --watch",
+     "build:base": "rollup -c",
+     "build:vanilla": "rollup -c --config-vanilla",
+     "build:react": "rollup -c --config-react",
+     "build:middleware": "rollup -c --config-middleware",
+     "build:middleware:immer": "rollup -c --config-middleware_immer",
+     "build:shallow": "rollup -c --config-shallow",
+     "build:vanilla:shallow": "rollup -c --config-vanilla_shallow",
+     "build:react:shallow": "rollup -c --config-react_shallow",
+     "build:traditional": "rollup -c --config-traditional",
+     "postbuild": "pnpm run patch-d-ts && pnpm run copy && pnpm run patch-old-ts && pnpm run patch-esm-ts",
+     "fix": "pnpm run fix:lint && pnpm run fix:format",
+     "fix:format": "prettier . --write",
+     "fix:lint": "eslint . --fix",
+     "test": "pnpm run \"/^test:.*/\"",
+     "test:format": "prettier . --list-different",
+     "test:types": "tsc --noEmit",
+     "test:lint": "eslint .",
+     "test:spec": "vitest run",
+     "patch-d-ts": "node --input-type=module -e \"import { entries } from './rollup.config.mjs'; import shelljs from 'shelljs'; const { find, sed } = shelljs; find('dist/**/*.d.ts').forEach(f => { entries.forEach(({ find, replacement }) => { sed('-i', new RegExp(' from \\'' + find.source.slice(0, -1) + '\\';$'), ' from \\'' + replacement + '\\';', f); }); sed('-i', / from '(\\.[^']+)\\.ts';$/, ' from \\'\\$1\\';', f); });\"",
+     "copy": "shx cp -r dist/src/* dist/esm && shx cp -r dist/src/* dist && shx rm -rf dist/src && shx rm -rf dist/{src,tests} && shx cp package.json README.md LICENSE dist && json -I -f dist/package.json -e \"this.private=false; this.devDependencies=undefined; this.optionalDependencies=undefined; this.scripts=undefined; this.prettier=undefined;\"",
+     "patch-old-ts": "shx touch dist/ts_version_4.5_and_above_is_required.d.ts",
+     "patch-esm-ts": "node -e \"require('shelljs').find('dist/esm/**/*.d.ts').forEach(f=>{var f2=f.replace(/\\.ts$/,'.mts');require('fs').renameSync(f,f2);require('shelljs').sed('-i',/ from '(\\.[^']+)';$/,' from \\'\\$1.mjs\\';',f2);require('shelljs').sed('-i',/^declare module '(\\.[^']+)'/,'declare module \\'\\$1.mjs\\'',f2)})\""
+    },
+    "engines": {
+     "node": ">=12.20.0"
+    },
+    "prettier": {
+     "semi": false,
+     "singleQuote": true
+    },
+    "repository": {
+     "type": "git",
+     "url": "git+https://github.com/pmndrs/zustand.git"
+    },
+    "keywords": [
+     "react",
+     "state",
+     "manager",
+     "management",
+     "redux",
+     "store"
+    ],
+    "author": "Paul Henschel",
+    "contributors": [
+     "Jeremy Holcomb (https://github.com/JeremyRH)",
+     "Daishi Kato (https://github.com/dai-shi)"
+    ],
+    "license": "MIT",
+    "bugs": {
+     "url": "https://github.com/pmndrs/zustand/issues"
+    },
+    "homepage": "https://github.com/pmndrs/zustand",
+    "devDependencies": {
+     "@eslint/js": "9.39.4",
+     "@redux-devtools/extension": "^4.0.0",
+     "@rollup/plugin-alias": "^6.0.1",
+     "@rollup/plugin-node-resolve": "^16.0.3",
+     "@rollup/plugin-replace": "^6.0.3",
+     "@rollup/plugin-typescript": "^12.3.1",
+     "@testing-library/jest-dom": "^7.0.1",
+     "@testing-library/react": "^16.3.3",
+     "@types/node": "^25.9.9",
+     "@types/react": "^19.3.0",
+     "@types/react-dom": "^19.3.0",
+     "@types/use-sync-external-store": "^1.7.0",
+     "@vitest/coverage-v8": "^5.1.0",
+     "@vitest/eslint-plugin": "^1.6.28",
+     "@vitest/ui": "^5.1.0",
+     "esbuild": "^0.28.2",
+     "eslint": "9.39.4",
+     "eslint-import-resolver-typescript": "^4.4.5",
+     "eslint-plugin-import": "^2.32.0",
+     "eslint-plugin-jest-dom": "^5.10.1",
+     "eslint-plugin-react": "^7.37.5",
+     "eslint-plugin-react-hooks": "^7.1.1",
+     "eslint-plugin-testing-library": "^7.16.2",
+     "immer": "^11.2.9",
+     "jsdom": "^31.0.0",
+     "json": "^11.0.0",
+     "prettier": "^3.9.10",
+     "react": "^19.3.1",
+     "react-dom": "^19.3.1",
+     "redux": "^5.0.1",
+     "rollup": "^4.67.5",
+     "rollup-plugin-esbuild": "^6.2.1",
+     "shelljs": "^0.10.0",
+     "shx": "^0.4.0",
+     "tslib": "^2.9.1",
+     "typescript": "^6.0.3",
+     "typescript-eslint": "^8.72.1",
+     "use-sync-external-store": "^1.7.0",
+     "vitest": "^5.1.0"
+    },
+    "peerDependencies": {
+     "@types/react": ">=18.0.0",
+     "immer": ">=9.0.6",
+     "react": ">=18.0.0",
+     "use-sync-external-store": ">=1.2.0"
+    },
+    "peerDependenciesMeta": {
+     "@types/react": {
+      "optional": true
+     },
+     "immer": {
+      "optional": true
+     },
+     "react": {
+      "optional": true
+     },
+     "use-sync-external-store": {
+      "optional": true
+     }
+    },
+    "packageManager": "pnpm@11.3.0+sha512.2c403d6594527287672b1f7056343a1f7c3634036a67ffabfcc2b3d7595d843768f8787148d1b57cf7956c90606bbd192857c363af19e96d2d0ec9ec5741d215"
+   },
+   "source": "github"
+  },
+  "GET https://raw.githubusercontent.com/pmndrs/zustand/e76346b36c1e29e4de747996748fda3b22cda6d9/README.md": {
+   "status": 200,
+   "body": "<p align=\"center\">\n  <img src=\"./docs/bear.jpg\" />\n</p>\n\n[![Build Status](https://img.shields.io/github/actions/workflow/status/pmndrs/zustand/test.yml?branch=main&style=flat&colorA=000000&colorB=000000)](https://github.com/pmndrs/zustand/actions?query=workflow%3ATest)\n[![Build Size](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdeno.bundlejs.com%2F%3Fq%3Dzustand&query=%24.size.uncompressedSize&style=flat&label=bundle%20size&colorA=000000&colorB=000000)](https://bundlejs.com/?q=zustand)\n[![Version](https://img.shields.io/npm/v/zustand?style=flat&colorA=000000&colorB=000000)](https://www.npmjs.com/package/zustand)\n[![Downloads](https://img.shields.io/npm/dt/zustand.svg?style=flat&colorA=000000&colorB=000000)](https://www.npmjs.com/package/zustand)\n[![Discord Shield](https://img.shields.io/discord/740090768164651008?style=flat&colorA=000000&colorB=000000&label=discord&logo=discord&logoColor=ffffff)](https://discord.gg/poimandres)\n\n<a href=\"https://dai-shi.github.io/zustand-banner-sponsorship/sponsors/\" target=\"_blank\" rel=\"noopener\">\n  <p align=\"center\">\n    <img src=\"https://dai-shi.github.io/zustand-banner-sponsorship/api/banner.png\" />\n  </p>\n</a>\n\nA small, fast and scalable bearbones state-management solution using simplified flux principles. Has a comfy API based on hooks, isn't boilerplatey or opinionated.\n\nDon't disregard it because it's cute. It has quite the claws, lots of time was spent dealing with common pitfalls, like the dreaded [zombie child problem](https://react-redux.js.org/api/hooks#stale-props-and-zombie-children), [react concurrency](https://github.com/bvaughn/rfcs/blob/useMutableSource/text/0000-use-mutable-source.md), and [context loss](https://github.com/facebook/react/issues/13332) between mixed renderers. It may be the one state-manager in the React space that gets all of these right.\n\nYou can try a live [demo](https://zustand-demo.pmnd.rs/) and read the [docs](https://zustand.docs.pmnd.rs/).\n\n```bash\nnpm install zustand\n```\n\n:warning: This readme is written for JavaScript users. If you are a TypeScript user, be sure to check out our [TypeScript Usage section](#typescript-usage).\n\n## First create a store\n\nYour store is a hook! You can put anything in it: primitives, objects, functions. State has to be updated immutably and the `set` function [merges state](https://zustand.docs.pmnd.rs/learn/guides/immutable-state-and-merging) to help it.\n\n```jsx\nimport { create } from 'zustand'\n\nconst useBearStore = create((set) => ({\n  bears: 0,\n  increasePopulation: () => set((state) => ({ bears: state.bears + 1 })),\n  removeAllBears: () => set({ bears: 0 }),\n}))\n```\n\n## Then bind your components, and that's it!\n\nUse the hook anywhere, no providers are needed. Select your state and the component will re-render on changes.\n\n```jsx\nfunction BearCounter() {\n  const bears = useBearStore((state) => state.bears)\n  return <h1>{bears} around here ...</h1>\n}\n\nfunction Controls() {\n  const increasePopulation = useBearStore((state) => state.increasePopulation)\n  return <button onClick={increasePopulation}>one up</button>\n}\n```\n\n### Why zustand over redux?\n\n- Simple and un-opinionated\n- Makes hooks the primary means of consuming state\n- Doesn't wrap your app in context providers\n- [Can inform components transiently (without causing render)](#transient-updates-for-often-occurring-state-changes)\n\n### Why zustand over context?\n\n- Less boilerplate\n- Renders components only on changes\n- Centralized, action-based state management\n\n---\n\n# Recipes\n\n## Fetching everything\n\nYou can, but bear in mind that it will cause the component to update on every state change!\n\n```jsx\nconst state = useBearStore()\n```\n\n## Selecting multiple state slices\n\nIt detects changes with strict-equality (old === new) by default, this is efficient for atomic state picks.\n\n```jsx\nconst nuts = useBearStore((state) => state.nuts)\nconst honey = useBearStore((state) => state.honey)\n```\n\nIf you want to construct a single object with multiple state-picks inside, similar to redux's mapStateToProps, you can use [useShallow](https://zustand.docs.pmnd.rs/learn/guides/prevent-rerenders-with-use-shallow) to prevent unnecessary rerenders when the selector output does not change according to shallow equal.\n\n```jsx\nimport { create } from 'zustand'\nimport { useShallow } from 'zustand/react/shallow'\n\nconst useBearStore = create((set) => ({\n  nuts: 0,\n  honey: 0,\n  treats: {},\n  // ...\n}))\n\n// Object pick, re-renders the component when either state.nuts or state.honey change\nconst { nuts, honey } = useBearStore(\n  useShallow((state) => ({ nuts: state.nuts, honey: state.honey })),\n)\n\n// Array pick, re-renders the component when either state.nuts or state.honey change\nconst [nuts, honey] = useBearStore(\n  useShallow((state) => [state.nuts, state.honey]),\n)\n\n// Mapped picks, re-renders the component when state.treats changes in order, count or keys\nconst treats = useBearStore(useShallow((state) => Object.keys(state.treats)))\n```\n\nFor more control over re-rendering, you may provide any custom equality function (this example requires the use of [`createWithEqualityFn`](https://zustand.docs.pmnd.rs/reference/migrations/migrating-to-v5#using-custom-equality-functions-such-as-shallow)).\n\n```jsx\nconst treats = useBearStore(\n  (state) => state.treats,\n  (oldTreats, newTreats) => compare(oldTreats, newTreats),\n)\n```\n\n## Overwriting state\n\nThe `set` function has a second argument, `false` by default. Instead of merging, it will replace the state model. Be careful not to wipe out parts you rely on, like actions.\n\n```jsx\nconst useFishStore = create((set) => ({\n  salmon: 1,\n  tuna: 2,\n  deleteEverything: () => set({}, true), // clears the entire store, actions included\n  deleteTuna: () => set(({ tuna, ...rest }) => rest, true),\n}))\n```\n\n## Async actions\n\nJust call `set` when you're ready, zustand doesn't care if your actions are async or not.\n\n```jsx\nconst useFishStore = create((set) => ({\n  fishies: {},\n  fetch: async (pond) => {\n    const response = await fetch(pond)\n    set({ fishies: await response.json() })\n  },\n}))\n```\n\n## Read from state in actions\n\n`set` allows fn-updates `set(state => result)`, but you still have access to state outside of it through `get`.\n\n```jsx\nconst useSoundStore = create((set, get) => ({\n  sound: 'grunt',\n  action: () => {\n    const sound = get().sound\n    ...\n```\n\n## Reading/writing state and reacting to changes outside of components\n\nSometimes you need to access state in a non-reactive way or act upon the store. For these cases, the resulting hook has utility functions attached to its prototype.\n\n:warning: This technique is not recommended for adding state in [React Server Components](https://github.com/reactjs/rfcs/blob/main/text/0188-server-components.md) (typically in Next.js 13 and above). It can lead to unexpected bugs and privacy issues for your users. For more details, see [#2200](https://github.com/pmndrs/zustand/discussions/2200).\n\n```jsx\nconst useDogStore = create(() => ({ paw: true, snout: true, fur: true }))\n\n// Getting non-reactive fresh state\nconst paw = useDogStore.getState().paw\n// Listening to all changes, fires synchronously on every change\nconst unsub1 = useDogStore.subscribe(console.log)\n// Updating state, will trigger listeners\nuseDogStore.setState({ paw: false })\n// Unsubscribe listeners\nunsub1()\n\n// You can of course use the hook as you always would\nfunction Component() {\n  const paw = useDogStore((state) => state.paw)\n  ...\n```\n\n### Using subscribe with selector\n\nIf you need to subscribe with a selector,\n`subscribeWithSelector` middleware will help.\n\nWith this middleware `subscribe` accepts an additional signature:\n\n```ts\nsubscribe(selector, callback, options?: { equalityFn, fireImmediately }): Unsubscribe\n```\n\n```js\nimport { subscribeWithSelector } from 'zustand/middleware'\nconst useDogStore = create(\n  subscribeWithSelector(() => ({ paw: true, snout: true, fur: true })),\n)\n\n// Listening to selected changes, in this case when \"paw\" changes\nconst unsub2 = useDogStore.subscribe((state) => state.paw, console.log)\n// Subscribe also exposes the previous value\nconst unsub3 = useDogStore.subscribe(\n  (state) => state.paw,\n  (paw, previousPaw) => console.log(paw, previousPaw),\n)\n// Subscribe also supports an optional equality function\nconst unsub4 = useDogStore.subscribe(\n  (state) => [state.paw, state.fur],\n  console.log,\n  { equalityFn: shallow },\n)\n// Subscribe and fire immediately\nconst unsub5 = useDogStore.subscribe((state) => state.paw, console.log, {\n  fireImmediately: true,\n})\n```\n\n## Using zustand without React\n\nZustand core can be imported and used without the React dependency. The only difference is that the create function does not return a hook, but the API utilities.\n\n```jsx\nimport { createStore } from 'zustand/vanilla'\n\nconst store = createStore((set) => ...)\nconst { getState, setState, subscribe, getInitialState } = store\n\nexport default store\n```\n\nYou can use a vanilla store with `useStore` hook available since v4.\n\n```jsx\nimport { useStore } from 'zustand'\nimport { vanillaStore } from './vanillaStore'\n\nconst useBoundStore = (selector) => useStore(vanillaStore, selector)\n```\n\n:warning: Note that middlewares that modify `set` or `get` are not applied to `getState` and `setState`.\n\n## Transient updates (for often occurring state-changes)\n\nThe subscribe function allows components to bind to a state-portion without forcing re-render on changes. Best combine it with useEffect for automatic unsubscribe on unmount. This can make a [drastic](https://codesandbox.io/s/peaceful-johnson-txtws) performance impact when you are allowed to mutate the view directly.\n\n```jsx\nconst useScratchStore = create((set) => ({ scratches: 0, ... }))\n\nconst Component = () => {\n  // Fetch initial state\n  const scratchRef = useRef(useScratchStore.getState().scratches)\n  // Connect to the store on mount, disconnect on unmount, catch state-changes in a reference\n  useEffect(() => useScratchStore.subscribe(\n    state => (scratchRef.current = state.scratches)\n  ), [])\n  ...\n```\n\n## Sick of reducers and changing nested states? Use Immer!\n\nReducing nested structures is tiresome. Have you tried [immer](https://github.com/mweststrate/immer)?\n\n```jsx\nimport { produce } from 'immer'\n\nconst useLushStore = create((set) => ({\n  lush: { forest: { contains: { a: 'bear' } } },\n  clearForest: () =>\n    set(\n      produce((state) => {\n        state.lush.forest.contains = null\n      }),\n    ),\n}))\n\nconst clearForest = useLushStore((state) => state.clearForest)\nclearForest()\n```\n\n[Alternatively, there are some other solutions.](https://zustand.docs.pmnd.rs/learn/guides/updating-state#with-immer)\n\n## Persist middleware\n\nYou can persist your store's data using any kind of storage.\n\n```jsx\nimport { create } from 'zustand'\nimport { persist, createJSONStorage } from 'zustand/middleware'\n\nconst useFishStore = create(\n  persist(\n    (set, get) => ({\n      fishes: 0,\n      addAFish: () => set({ fishes: get().fishes + 1 }),\n    }),\n    {\n      name: 'food-storage', // name of the item in the storage (must be unique)\n      storage: createJSONStorage(() => sessionStorage), // (optional) by default, 'localStorage' is used\n    },\n  ),\n)\n```\n\n[See the full documentation for this middleware.](https://zustand.docs.pmnd.rs/reference/integrations/persisting-store-data)\n\n## Immer middleware\n\nImmer is available as middleware too.\n\n```jsx\nimport { create } from 'zustand'\nimport { immer } from 'zustand/middleware/immer'\n\nconst useBeeStore = create(\n  immer((set) => ({\n    bees: 0,\n    addBees: (by) =>\n      set((state) => {\n        state.bees += by\n      }),\n  })),\n)\n```\n\n## Can't live without redux-like reducers and action types?\n\n```jsx\nconst types = { increase: 'INCREASE', decrease: 'DECREASE' }\n\nconst reducer = (state, { type, by = 1 }) => {\n  switch (type) {\n    case types.increase:\n      return { grumpiness: state.grumpiness + by }\n    case types.decrease:\n      return { grumpiness: state.grumpiness - by }\n  }\n}\n\nconst useGrumpyStore = create((set) => ({\n  grumpiness: 0,\n  dispatch: (args) => set((state) => reducer(state, args)),\n}))\n\nconst dispatch = useGrumpyStore((state) => state.dispatch)\ndispatch({ type: types.increase, by: 2 })\n```\n\nOr, just use our redux-middleware. It wires up your main-reducer, sets the initial state, and adds a dispatch function to the state itself and the vanilla API.\n\n```jsx\nimport { redux } from 'zustand/middleware'\n\nconst useGrumpyStore = create(redux(reducer, initialState))\n```\n\n## Redux devtools\n\nInstall the [Redux DevTools Chrome extension](https://chromewebstore.google.com/detail/redux-devtools/lmhkpmbekcpmknklioeibfkpmmfibljd) to use the devtools middleware.\n\n```jsx\nimport { devtools } from 'zustand/middleware'\n\n// Usage with a plain action store, it will log actions as \"setState\"\nconst usePlainStore = create(devtools((set) => ...))\n// Usage with a redux store, it will log full action types\nconst useReduxStore = create(devtools(redux(reducer, initialState)))\n```\n\nOne redux devtools connection for multiple stores\n\n```jsx\nimport { devtools } from 'zustand/middleware'\n\n// Usage with a plain action store, it will log actions as \"setState\"\nconst usePlainStore1 = create(devtools((set) => ..., { name, store: storeName1 }))\nconst usePlainStore2 = create(devtools((set) => ..., { name, store: storeName2 }))\n// Usage with a redux store, it will log full action types\nconst useReduxStore1 = create(devtools(redux(reducer, initialState)), { name, store: storeName3 })\nconst useReduxStore2 = create(devtools(redux(reducer, initialState)), { name, store: storeName4 })\n```\n\nAssigning different connection names will separate stores in redux devtools. This also helps group different stores into separate redux devtools connections.\n\ndevtools takes the store function as its first argument, optionally you can name the store or configure [serialize](https://github.com/zalmoxisus/redux-devtools-extension/blob/master/docs/API/Arguments.md#serialize) options with a second argument.\n\nName store: `devtools(..., {name: \"MyStore\"})`, which will create a separate instance named \"MyStore\" in the devtools.\n\nSerialize options: `devtools(..., { serialize: { options: true } })`.\n\n#### Logging Actions\n\ndevtools will only log actions from each separated store unlike in a typical _combined reducers_ redux store. See an approach to combining stores https://github.com/pmndrs/zustand/issues/163\n\nYou can log a specific action type for each `set` function by passing a third parameter:\n\n```jsx\nconst useBearStore = create(devtools((set) => ({\n  ...\n  eatFish: () => set(\n    (prev) => ({ fishes: prev.fishes > 1 ? prev.fishes - 1 : 0 }),\n    undefined,\n    'bear/eatFish'\n  ),\n  ...\n```\n\nYou can also log the action's type along with its payload:\n\n```jsx\n  ...\n  addFishes: (count) => set(\n    (prev) => ({ fishes: prev.fishes + count }),\n    undefined,\n    { type: 'bear/addFishes', count, }\n  ),\n  ...\n```\n\nIf an action type is not provided, it is defaulted to \"anonymous\". You can customize this default value by providing an `anonymousActionType` parameter:\n\n```jsx\ndevtools(..., { anonymousActionType: 'unknown', ... })\n```\n\nIf you wish to disable devtools (on production for instance). You can customize this setting by providing the `enabled` parameter:\n\n```jsx\ndevtools(..., { enabled: false, ... })\n```\n\n## React context\n\nThe store created with `create` doesn't require context providers. In some cases, you may want to use contexts for dependency injection or if you want to initialize your store with props from a component. Because the normal store is a hook, passing it as a normal context value may violate the rules of hooks.\n\nThe recommended method available since v4 is to use the vanilla store.\n\n```jsx\nimport { createContext, useContext } from 'react'\nimport { createStore, useStore } from 'zustand'\n\nconst store = createStore(...) // vanilla store without hooks\n\nconst StoreContext = createContext()\n\nconst App = () => (\n  <StoreContext.Provider value={store}>\n    ...\n  </StoreContext.Provider>\n)\n\nconst Component = () => {\n  const store = useContext(StoreContext)\n  const slice = useStore(store, selector)\n  ...\n```\n\n## TypeScript Usage\n\nBasic typescript usage doesn't require anything special except for writing `create<State>()(...)` instead of `create(...)`...\n\n```ts\nimport { create } from 'zustand'\nimport { devtools, persist } from 'zustand/middleware'\nimport type {} from '@redux-devtools/extension' // required for devtools typing\n\ninterface BearState {\n  bears: number\n  increase: (by: number) => void\n}\n\nconst useBearStore = create<BearState>()(\n  devtools(\n    persist(\n      (set) => ({\n        bears: 0,\n        increase: (by) => set((state) => ({ bears: state.bears + by })),\n      }),\n      {\n        name: 'bear-storage',\n      },\n    ),\n  ),\n)\n```\n\nA more detailed TypeScript guide is [here](https://zustand.docs.pmnd.rs/learn/guides/beginner-typescript) and [there](https://zustand.docs.pmnd.rs/learn/guides/advanced-typescript).\n\n## Best practices\n\n- You may wonder how to organize your code for better maintenance: [Splitting the store into separate slices](https://zustand.docs.pmnd.rs/learn/guides/slices-pattern).\n- Recommended usage for this unopinionated library: [Flux inspired practice](https://zustand.docs.pmnd.rs/learn/guides/flux-inspired-practice).\n- [Calling actions outside a React event handler in pre-React 18](https://zustand.docs.pmnd.rs/learn/guides/event-handler-in-pre-react-18).\n- [Testing](https://zustand.docs.pmnd.rs/learn/guides/testing)\n- For more, have a look [in the docs](https://zustand.docs.pmnd.rs/)\n\n## Third-Party Libraries\n\nSome users may want to extend Zustand's feature set which can be done using third-party libraries made by the community. For information regarding third-party libraries with Zustand, visit [the doc](https://zustand.docs.pmnd.rs/reference/integrations/third-party-libraries).\n\n## Comparison with other libraries\n\n- [Difference between zustand and other state management libraries for React](https://zustand.docs.pmnd.rs/learn/getting-started/comparison)\n",
+   "source": "github"
+  },
+  "GET https://raw.githubusercontent.com/pmndrs/zustand/e76346b36c1e29e4de747996748fda3b22cda6d9/src/types.d.ts": {
+   "status": 200,
+   "body": "declare interface ImportMeta {\n  env?: {\n    MODE: string\n  }\n}\n",
+   "source": "github"
+  },
+  "GET https://raw.githubusercontent.com/pmndrs/zustand/e76346b36c1e29e4de747996748fda3b22cda6d9/src/index.ts": {
+   "status": 200,
+   "body": "export * from './vanilla.ts'\nexport * from './react.ts'\n",
+   "source": "github"
+  },
+  "GET https://raw.githubusercontent.com/pmndrs/zustand/e76346b36c1e29e4de747996748fda3b22cda6d9/docs/README.md": {
+   "status": 200,
+   "body": "# Documentation\n\nThe Zustand documentation has moved to [zustandjs/zustand-website](https://github.com/zustandjs/zustand-website).\n",
+   "source": "github"
+  },
+  "GET https://raw.githubusercontent.com/pmndrs/zustand/e76346b36c1e29e4de747996748fda3b22cda6d9/examples/demo/src/App.jsx": {
+   "status": 200,
+   "body": "import { create } from 'zustand'\nimport CodePreview from './components/CodePreview'\nimport Details from './components/Details'\nimport Scene from './components/Scene'\n\nconst useStore = create((set) => ({\n  count: 1,\n  inc: () => set((state) => ({ count: state.count + 1 })),\n}))\n\nfunction Counter() {\n  const { count, inc } = useStore()\n  return (\n    <div className=\"counter\">\n      <span>{count}</span>\n      <button onClick={inc}>one up</button>\n    </div>\n  )\n}\n\nexport default function App() {\n  return (\n    <>\n      <Scene />\n      <div className=\"main\">\n        <div className=\"code\">\n          <div className=\"code-container\">\n            <CodePreview />\n            <Counter />\n          </div>\n        </div>\n        <Details />\n      </div>\n    </>\n  )\n}\n",
+   "source": "github"
+  },
+  "GET https://raw.githubusercontent.com/pmndrs/zustand/e76346b36c1e29e4de747996748fda3b22cda6d9/examples/starter/src/index.tsx": {
+   "status": 200,
+   "body": "import { StrictMode } from 'react'\nimport { createRoot } from 'react-dom/client'\nimport { create } from 'zustand'\n\nimport mascot from './assets/zustand-mascot.svg'\n\nimport './index.css'\n\ntype Store = {\n  count: number\n  inc: () => void\n}\n\nconst useStore = create<Store>((set) => ({\n  count: 0,\n  inc: () => set((state) => ({ count: state.count + 1 })),\n}))\n\nconst Counter = () => {\n  const count = useStore((s) => s.count)\n  const inc = useStore((s) => s.inc)\n\n  return (\n    <>\n      <span className=\"text-3xl\">{count}</span>\n      <button\n        className=\"bg-[#252b37] font-bold py-2 px-4 rounded\"\n        onClick={inc}\n      >\n        +1\n      </button>\n    </>\n  )\n}\n\nfunction App() {\n  return (\n    <div className=\"grid place-items-center gap-6\">\n      <a href=\"https://zustand-demo.pmnd.rs/\" target=\"_blank\" rel=\"noreferrer\">\n        <img\n          src={mascot}\n          alt=\"Zustand mascot\"\n          className=\"w-36\"\n          style={{\n            filter: 'drop-shadow(0 0 2em #582d3e)',\n          }}\n        />\n      </a>\n\n      <h1 className=\"text-5xl font-bold\">Zustand Starter</h1>\n\n      <Counter />\n    </div>\n  )\n}\n\ncreateRoot(document.getElementById('root')!).render(\n  <StrictMode>\n    <App />\n  </StrictMode>,\n)\n",
+   "source": "github"
+  },
+  "GET https://raw.githubusercontent.com/pmndrs/zustand/e76346b36c1e29e4de747996748fda3b22cda6d9/src/vanilla.ts": {
+   "status": 200,
+   "body": "type SetStateInternal<T> = {\n  _(\n    partial: T | Partial<T> | { _(state: T): T | Partial<T> }['_'],\n    replace?: false,\n  ): void\n  _(state: T | { _(state: T): T }['_'], replace: true): void\n}['_']\n\nexport interface StoreApi<T> {\n  setState: SetStateInternal<T>\n  getState: () => T\n  getInitialState: () => T\n  subscribe: (listener: (state: T, prevState: T) => void) => () => void\n}\n\nexport type ExtractState<S> = S extends { getState: () => infer T } ? T : never\n\ntype Get<T, K, F> = K extends keyof T ? T[K] : F\n\nexport type Mutate<S, Ms> = number extends Ms['length' & keyof Ms]\n  ? S\n  : Ms extends []\n    ? S\n    : Ms extends [[infer Mi, infer Ma], ...infer Mrs]\n      ? Mutate<StoreMutators<S, Ma>[Mi & StoreMutatorIdentifier], Mrs>\n      : never\n\nexport type StateCreator<\n  T,\n  Mis extends [StoreMutatorIdentifier, unknown][] = [],\n  Mos extends [StoreMutatorIdentifier, unknown][] = [],\n  U = T,\n> = ((\n  setState: Get<Mutate<StoreApi<T>, Mis>, 'setState', never>,\n  getState: Get<Mutate<StoreApi<T>, Mis>, 'getState', never>,\n  store: Mutate<StoreApi<T>, Mis>,\n) => U) & { $$storeMutators?: Mos }\n\n// eslint-disable-next-line @typescript-eslint/no-unused-vars, @typescript-eslint/no-empty-object-type\nexport interface StoreMutators<S, A> {}\nexport type StoreMutatorIdentifier = keyof StoreMutators<unknown, unknown>\n\ntype CreateStore = {\n  <T, Mos extends [StoreMutatorIdentifier, unknown][] = []>(\n    initializer: StateCreator<T, [], Mos>,\n  ): Mutate<StoreApi<T>, Mos>\n\n  <T>(): <Mos extends [StoreMutatorIdentifier, unknown][] = []>(\n    initializer: StateCreator<T, [], Mos>,\n  ) => Mutate<StoreApi<T>, Mos>\n}\n\ntype CreateStoreImpl = <\n  T,\n  Mos extends [StoreMutatorIdentifier, unknown][] = [],\n>(\n  initializer: StateCreator<T, [], Mos>,\n) => Mutate<StoreApi<T>, Mos>\n\nconst createStoreImpl: CreateStoreImpl = (createState) => {\n  type TState = ReturnType<typeof createState>\n  type Listener = (state: TState, prevState: TState) => void\n  let state: TState\n  const listeners: Set<Listener> = new Set()\n\n  const setState: StoreApi<TState>['setState'] = (partial, replace) => {\n    // TODO: Remove type assertion once https://github.com/microsoft/TypeScript/issues/37663 is resolved\n    // https://github.com/microsoft/TypeScript/issues/37663#issuecomment-759728342\n    const nextState =\n      typeof partial === 'function'\n        ? (partial as (state: TState) => TState)(state)\n        : partial\n    if (!Object.is(nextState, state)) {\n      const previousState = state\n      state =\n        (replace ?? (typeof nextState !== 'object' || nextState === null))\n          ? (nextState as TState)\n          : Object.assign({}, state, nextState)\n      listeners.forEach((listener) => listener(state, previousState))\n    }\n  }\n\n  const getState: StoreApi<TState>['getState'] = () => state\n\n  const getInitialState: StoreApi<TState>['getInitialState'] = () =>\n    initialState\n\n  const subscribe: StoreApi<TState>['subscribe'] = (listener) => {\n    listeners.add(listener)\n    // Unsubscribe\n    return () => listeners.delete(listener)\n  }\n\n  const api = { setState, getState, getInitialState, subscribe }\n  const initialState = (state = createState(setState, getState, api))\n  return api as any\n}\n\nexport const createStore = ((createState) =>\n  createState ? createStoreImpl(createState) : createStoreImpl) as CreateStore\n",
+   "source": "github"
+  },
+  "GET https://raw.githubusercontent.com/pmndrs/zustand/e76346b36c1e29e4de747996748fda3b22cda6d9/src/react.ts": {
+   "status": 200,
+   "body": "import React from 'react'\nimport { createStore } from './vanilla.ts'\nimport type {\n  ExtractState,\n  Mutate,\n  StateCreator,\n  StoreApi,\n  StoreMutatorIdentifier,\n} from './vanilla.ts'\n\ntype ReadonlyStoreApi<T> = Pick<\n  StoreApi<T>,\n  'getState' | 'getInitialState' | 'subscribe'\n>\n\nconst identity = <T>(arg: T): T => arg\nexport function useStore<S extends ReadonlyStoreApi<unknown>>(\n  api: S,\n): ExtractState<S>\n\nexport function useStore<S extends ReadonlyStoreApi<unknown>, U>(\n  api: S,\n  selector: (state: ExtractState<S>) => U,\n): U\n\nexport function useStore<TState, StateSlice>(\n  api: ReadonlyStoreApi<TState>,\n  selector: (state: TState) => StateSlice = identity as any,\n) {\n  const slice = React.useSyncExternalStore(\n    api.subscribe,\n    React.useCallback(() => selector(api.getState()), [api, selector]),\n    () => selector(api.getInitialState()),\n  )\n  React.useDebugValue(slice)\n  return slice\n}\n\nexport type UseBoundStore<S extends ReadonlyStoreApi<unknown>> = {\n  (): ExtractState<S>\n  <U>(selector: (state: ExtractState<S>) => U): U\n} & S\n\ntype Create = {\n  <T, Mos extends [StoreMutatorIdentifier, unknown][] = []>(\n    initializer: StateCreator<T, [], Mos>,\n  ): UseBoundStore<Mutate<StoreApi<T>, Mos>>\n  <T>(): <Mos extends [StoreMutatorIdentifier, unknown][] = []>(\n    initializer: StateCreator<T, [], Mos>,\n  ) => UseBoundStore<Mutate<StoreApi<T>, Mos>>\n}\n\nconst createImpl = <T>(createState: StateCreator<T, [], []>) => {\n  const api = createStore(createState)\n\n  const useBoundStore: any = (selector?: any) => useStore(api, selector)\n\n  Object.assign(useBoundStore, api)\n\n  return useBoundStore\n}\n\nexport const create = (<T>(createState: StateCreator<T, [], []> | undefined) =>\n  createState ? createImpl(createState) : createImpl) as Create\n",
+   "source": "github"
+  }
+ }
+}
