@@ -5,10 +5,12 @@ import { cn } from "@/lib/utils";
 import { Badge, Button } from "@/components/ui/primitives";
 import type { ComposerAttachments } from "./useComposerAttachments";
 
-export function AttachmentTray({ att, model, switchTo, onSwitch, prefix = "composer", className }: {
+export function AttachmentTray({ att, model, switchTo, onSwitch, prefix = "composer", className, note }: {
   att: ComposerAttachments;
-  /** The model this message will go to (for the vision check). */
+  /** The model this message will go to (for the vision check). Leave undefined where models are routed per task (no check, use `note`). */
   model?: ModelInfo | null;
+  /** Shown under the chips instead of the per-model vision check. */
+  note?: string;
   /** A vision-capable alternative to offer, and what picking it does. */
   switchTo?: ModelInfo | null;
   onSwitch?: (m: ModelInfo) => void;
@@ -16,7 +18,7 @@ export function AttachmentTray({ att, model, switchTo, onSwitch, prefix = "compo
   prefix?: string;
   className?: string;
 }) {
-  const v = att.vision(model);
+  const v = model === undefined ? { ok: true, blocked: false, message: undefined, images: 0 } : att.vision(model);
   if (!att.items.length && !att.pending && !att.dragging) return null;
   return (
     <div className={cn("space-y-1.5", className)} data-testid={`${prefix}-attachments`}>
@@ -32,6 +34,7 @@ export function AttachmentTray({ att, model, switchTo, onSwitch, prefix = "compo
         {att.pending > 0 && <Badge><Loader2 className="size-3 animate-spin" />Preparing {att.pending}…</Badge>}
         {att.items.length > 1 && <Button type="button" size="xs" variant="ghost" icon={<X className="size-3" />} onClick={att.clear}>Remove</Button>}
       </div>}
+      {note && att.items.length > 0 && <p className="text-[12px] text-muted">{note}</p>}
       {!v.ok && <p role="status" data-testid={`${prefix}-vision-notice`} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12px] text-warn">
         <span>{v.message} {att.sendAnyway ? "Images will be sent anyway — the provider may reject them." : "Images are kept until you choose:"}</span>
         {!att.sendAnyway && model && <button type="button" className="font-medium underline" onClick={() => att.setSendAnyway(true)}>Send anyway</button>}
