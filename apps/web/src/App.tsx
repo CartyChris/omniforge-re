@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/primitives";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const Analyze = lazy(() => import("@/pages/Analyze"));
+const Connect = lazy(() => import("@/pages/Connect"));
 const RepoRip = lazy(() => import("@/pages/RepoRip"));
 const Investigations = lazy(() => import("@/pages/Investigations"));
 const CompareInvestigations = lazy(() => import("@/pages/CompareInvestigations"));
@@ -60,6 +61,7 @@ export default function App() {
             <Route path="integrations" element={<Integrations />} />
             <Route path="deployments" element={<Deployments />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="connect" element={<Connect />} />
             <Route path="*" element={<Dashboard />} />
           </Route>
         </Routes>

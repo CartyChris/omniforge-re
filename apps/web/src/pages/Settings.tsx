@@ -20,7 +20,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 export default function Settings() {
   return (
     <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
-      <SectionTitle title="Settings" sub="Appearance, privacy, security, data and diagnostics. Nothing here is sent anywhere." />
+      <SectionTitle title="Settings" sub="Appearance, privacy, security, data and diagnostics. Nothing here is sent anywhere." right={<a href="#/connect" className="text-sm text-accent underline" data-testid="settings-connect-link">Connect everything (models & keys) →</a>} />
       <Tabs defaultValue="general">
         <TabsList><TabsTrigger value="general">General</TabsTrigger><TabsTrigger value="privacy">Privacy & security</TabsTrigger><TabsTrigger value="crawl">Crawling</TabsTrigger><TabsTrigger value="data">Data</TabsTrigger><TabsTrigger value="diag">Diagnostics</TabsTrigger></TabsList>
         <div className="space-y-5 pt-5">
