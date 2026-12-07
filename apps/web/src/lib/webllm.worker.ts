@@ -33,7 +33,7 @@ self.onmessage = async (ev: MessageEvent<Req>) => {
       }
       case "chat": {
         const e = await getEngine();
-        const stream = await e.chat.completions.create({ ...args.params, stream: true, stream_options: { include_usage: true } });
+        const stream = (await e.chat.completions.create({ ...args.params, stream: true as const, stream_options: { include_usage: true } })) as unknown as AsyncIterable<unknown>;
         for await (const chunk of stream) post({ id, chunk });
         return post({ id, ok: true, value: null });
       }
