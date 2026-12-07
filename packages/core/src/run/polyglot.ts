@@ -79,7 +79,7 @@ export function langFromShebang(src: string): string | undefined {
 }
 
 /** The language of one file: extension first, then a shebang. */
-export function langFromPath(path: string, content?: string): string | undefined {
+export function runLangFromPath(path: string, content?: string): string | undefined {
   const ext = extOf(path);
   const byExt = ext ? POLYGLOT_LANGS.find((l) => l.exts.includes(ext))?.id : undefined;
   if (byExt) return byExt;
@@ -94,9 +94,9 @@ const text = (v: Uint8Array | string | undefined) => (v === undefined ? "" : typ
  * recognised language wins (React wins over TS/JS when any .tsx/.jsx is present, since it needs the DOM).
  */
 export function detectRunLanguage(files: Files, entry?: string): string | undefined {
-  if (entry && entry in files) return langFromPath(entry, text(files[entry]));
+  if (entry && entry in files) return runLangFromPath(entry, text(files[entry]));
   const counts = new Map<string, number>();
-  for (const [p, c] of Object.entries(files)) { const l = langFromPath(p, typeof c === "string" ? c.slice(0, 200) : text(c.slice(0, 200))); if (l) counts.set(l, (counts.get(l) ?? 0) + 1); }
+  for (const [p, c] of Object.entries(files)) { const l = runLangFromPath(p, typeof c === "string" ? c.slice(0, 200) : text(c.slice(0, 200))); if (l) counts.set(l, (counts.get(l) ?? 0) + 1); }
   if (counts.has("jsx")) return "jsx";
   if (counts.has("cpp") && counts.has("c")) return "cpp"; // .h headers count as C
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];

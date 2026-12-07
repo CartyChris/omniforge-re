@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   POLYGLOT_LANGS, adaptSourceForGodbolt, ansiSegments, detectRunLanguage, esmShUrl, godboltAsm, godboltHttpError, godboltRequest, godboltResult,
-  isRemoteLang, langFromPath, langFromShebang, normalizeLang, pickCompiler, pickPolyglotEntry, reactImportMap, resolveVirtual, stripAnsiAll,
+  isRemoteLang, runLangFromPath, langFromShebang, normalizeLang, pickCompiler, pickPolyglotEntry, reactImportMap, resolveVirtual, stripAnsiAll,
 } from "../src/run/polyglot.js";
 
 describe("language table and detection", () => {
@@ -15,12 +15,12 @@ describe("language table and detection", () => {
     for (const id of ["python", "javascript", "typescript", "jsx", "sql", "lua", "ruby", "rust", "go", "c", "cpp", "zig", "java", "csharp", "kotlin", "swift", "haskell"]) expect(ids).toContain(id);
   });
   it("maps extensions, including the React and header cases", () => {
-    expect(langFromPath("a/b/main.py")).toBe("python");
-    expect(langFromPath("App.TSX")).toBe("jsx");
-    expect(langFromPath("x.mts")).toBe("typescript");
-    expect(langFromPath("lib.hpp")).toBe("cpp");
-    expect(langFromPath("Program.cs")).toBe("csharp");
-    expect(langFromPath("README")).toBeUndefined();
+    expect(runLangFromPath("a/b/main.py")).toBe("python");
+    expect(runLangFromPath("App.TSX")).toBe("jsx");
+    expect(runLangFromPath("x.mts")).toBe("typescript");
+    expect(runLangFromPath("lib.hpp")).toBe("cpp");
+    expect(runLangFromPath("Program.cs")).toBe("csharp");
+    expect(runLangFromPath("README")).toBeUndefined();
   });
   it("reads shebangs, including env -S and versioned interpreters", () => {
     expect(langFromShebang("#!/usr/bin/env python3\nprint(1)")).toBe("python");
@@ -29,7 +29,7 @@ describe("language table and detection", () => {
     expect(langFromShebang("#!/usr/bin/env ruby")).toBe("ruby");
     expect(langFromShebang("#!/bin/sh")).toBeUndefined();
     expect(langFromShebang("print(1)")).toBeUndefined();
-    expect(langFromPath("tool", "#!/usr/bin/env lua\nprint(1)")).toBe("lua");
+    expect(runLangFromPath("tool", "#!/usr/bin/env lua\nprint(1)")).toBe("lua");
   });
   it("detects a project's language: entry wins, React beats TS, majority otherwise", () => {
     expect(detectRunLanguage({ "main.ts": "", "App.tsx": "" })).toBe("jsx");
