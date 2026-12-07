@@ -1,6 +1,7 @@
 import { AnthropicProvider } from "./providers/anthropic.js";
 import { OllamaProvider } from "./providers/ollama.js";
 import { OpenAICompatProvider } from "./providers/openai.js";
+import { WebLLMProvider } from "./providers/webllm.js";
 import { ProviderError, type ChatEvent, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type ProviderKind, type ProviderStatus } from "./types.js";
 import { uid } from "../util/index.js";
 
@@ -65,6 +66,7 @@ export const PRESETS: Preset[] = [
   { id: "unaligned", label: "Unaligned", kind: "openai-compat", baseUrl: "https://api.unaligned.pw/openai/v1", local: false, needsKey: true, keyUrl: "https://unaligned.pw/dashboard", docs: "https://unaligned.pw/docs", note: "Paid, prepaid credits. Offers models advertised as uncensored; review its policies and pricing. Save your account ID securely: the provider says it cannot be recovered." },
   { id: "venice", label: "Venice", kind: "openai-compat", baseUrl: "https://api.venice.ai/api/v1", local: false, needsKey: true, keyUrl: "https://venice.ai/settings/api", docs: "https://docs.venice.ai", note: "Paid API with private and unrestricted model options. Capabilities and data handling differ by model; check the provider documentation." },
   { id: "chutes", label: "Chutes", kind: "openai-compat", baseUrl: "https://llm.chutes.ai/v1", local: false, needsKey: true, keyUrl: "https://chutes.ai", docs: "https://chutes.ai/docs", note: "Pay-as-you-go open-model inference. Model availability, tool support and prices come from the provider, not an uncensored guarantee." },
+  { id: "webllm", label: "In-browser GPU (WebLLM)", kind: "webllm", baseUrl: "webllm://browser", local: true, needsKey: false, docs: "https://webllm.mlc.ai", note: "Runs open models on this device's GPU inside the browser (WebGPU). Weights download once from huggingface.co into the browser cache; nothing you type leaves the device. Download models on the Local Models page." },
   { id: "custom", label: "Custom OpenAI-compatible", kind: "openai-compat", baseUrl: "https://", local: false, needsKey: false },
 ].map((p) => ({ ...p, keyUrl: p.keyUrl ?? KEY_URLS[p.id] })) as Preset[];
 
@@ -77,6 +79,7 @@ export function createProvider(cfg: ProviderConfig, fetchImpl: typeof fetch = gl
   switch (cfg.kind) {
     case "anthropic": return new AnthropicProvider(cfg, fetchImpl);
     case "ollama": return new OllamaProvider(cfg, fetchImpl);
+    case "webllm": return new WebLLMProvider(cfg);
     default: return new OpenAICompatProvider(cfg, fetchImpl);
   }
 }
