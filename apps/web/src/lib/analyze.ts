@@ -182,6 +182,21 @@ export async function fetchRepoSnapshot(url: string, o: { token?: string; onProg
   return snap;
 }
 
+/**
+ * Fetch one public page through the same crawler as Analyze (robots.txt respected, SSRF-guarded; hosted service or the
+ * desktop companion) and return the result without saving an investigation. Used to pin a URL as a reference.
+ */
+export async function crawlPage(url: string, signal?: AbortSignal): Promise<Investigation> {
+  const ep = endpoint("analyze");
+  const res = await fetch(ep.url, ep.init({ targets: [url], config: { ...useApp.getState().settings.crawl, maxPages: 1 } }, signal ?? new AbortController().signal));
+  if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(friendlyError(new Error(j.error ?? `HTTP ${res.status}`))); }
+  let done: Investigation | null = null; let failure: string | null = null;
+  await readSSE(res, (ev, d) => { if (ev === "done") done = d as Investigation; else if (ev === "error") failure = String(d?.message ?? "The crawl failed"); }, signal);
+  if (failure) throw new Error(friendlyError(new Error(failure)));
+  if (!done) throw new Error("The connection ended before the page was fetched.");
+  return done;
+}
+
 /* ------------------------------ desktop-only ------------------------------ */
 
 export async function analyzeLocalFolder(rootId: string, label: string): Promise<string> {
