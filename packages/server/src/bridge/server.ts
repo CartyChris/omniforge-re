@@ -27,6 +27,11 @@ import { backupFiles, record as recordChange } from "./changelog.js";
 import type { Deobfuscator } from "@omniforge/core";
 import { scanSkills } from "./skills.js";
 import { SandboxError, SandboxRuns, prepareSandbox } from "./sandbox.js";
+import { TerminalError, TerminalHub, type TerminalHubOptions } from "./terminal.js";
+import { acceptWebSocket, rejectUpgrade } from "./ws.js";
+import { ContainerError, Containers, detectContainerRuntimes, envKeyList, gatherHardware, loginShellKeys } from "./machine.js";
+import { KNOWN_ENV_NAMES, type ContainerEngineId, type HardwareInfo } from "@omniforge/core";
+import os from "node:os";
 import { McpHub, specFrom } from "./mcp.js";
 import { nodeNet } from "../net.js";
 import { mergeNoir, noirBinary, runNoir } from "./noir.js";
@@ -39,8 +44,8 @@ import { secretScanEngineName } from "@omniforge/core";
 
 installNativeSecretScan(); // Rust/WebAssembly secret scanning in the desktop engine
 
-export interface BridgeOptions { port?: number; uiToken?: string; version?: string; allowedOrigins?: string[]; jobsDir?: string; reaDir?: string; /** tests only: drive this executable as "Claude Code" instead of the installed one */ agentCliPath?: string; /** tests only: drive these executables as the named agent CLIs */ agentCliPaths?: Record<string, string>; /** tests only: home folder to scan for Agent Skills */ skillsHome?: string; /** tests only: the OWASP Noir binary */ noirBin?: string; /** tests only: how sign-in pages are opened and codes exchanged */ openUrl?: (url: string) => void; oauthFetch?: typeof fetch }
-export interface Bridge { url: string; port: number; auth: BridgeAuth; roots: Roots; jobs: JobManager; close(): Promise<void> }
+export interface BridgeOptions { port?: number; uiToken?: string; version?: string; allowedOrigins?: string[]; jobsDir?: string; reaDir?: string; /** tests only: drive this executable as "Claude Code" instead of the installed one */ agentCliPath?: string; /** tests only: drive these executables as the named agent CLIs */ agentCliPaths?: Record<string, string>; /** tests only: home folder to scan for Agent Skills */ skillsHome?: string; /** tests only: the OWASP Noir binary */ noirBin?: string; /** tests only: how sign-in pages are opened and codes exchanged */ openUrl?: (url: string) => void; oauthFetch?: typeof fetch; /** tests only: terminal limits, login shell for env-key sync, container runtime binaries, Ollama address */ terminal?: TerminalHubOptions; envShell?: string; containerBins?: Partial<Record<ContainerEngineId, string | null>>; ollamaUrl?: string }
+export interface Bridge { url: string; port: number; auth: BridgeAuth; roots: Roots; jobs: JobManager; terminals: TerminalHub; close(): Promise<void> }
 
 const ndjson = (lines: Iterable<string>) => { const enc = new TextEncoder(); const it = lines[Symbol.iterator](); return new Response(new ReadableStream<Uint8Array>({ pull(c) { const n = it.next(); if (n.done) c.close(); else c.enqueue(enc.encode(n.value)); } }), { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } }); };
 
@@ -51,6 +56,8 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
   let renderer: PlaywrightRenderer | null = null;
   const getRenderer = () => (renderer ??= new PlaywrightRenderer({ allowPrivate: true }));
   const agentRuns = new AgentRuns(); const mcpHub = new McpHub(); const sandbox = new SandboxRuns();
+  const terminals = new TerminalHub(o.terminal); const containers = new Containers({ bins: o.containerBins });
+  let hwCache: { at: number; data: HardwareInfo } | null = null;
   const oauth = new Map<string, { verifier: string; at: number; key?: string; error?: string }>();
   const openUrl = o.openUrl ?? ((u: string) => { execFile(process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", [u], () => {}); });
   const structure = nodeStructureExtractor(); // tree-sitter grammars are read from disk on first use
@@ -320,6 +327,49 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
       if (st.error) { oauth.delete(mm[1]!); return json({ status: "error", error: st.error }); }
       return json({ status: "pending" });
     }
+    /* ---- machine: hardware facts (safe "detect" scope) ---- */
+    if (is("GET", "/bridge/system/hardware")) {
+      need(p, "detect");
+      if (!hwCache || Date.now() - hwCache.at > 30_000 || url.searchParams.get("refresh")) hwCache = { at: Date.now(), data: await gatherHardware({ ollamaUrl: o.ollamaUrl }) };
+      return json(hwCache.data);
+    }
+    /* ---- API keys from the login shell (desktop app only; values only on an explicit POST, never logged or stored) ---- */
+    if (is("GET", "/bridge/sync/env-keys")) { ui(); return json(await envKeyList({ refresh: !!url.searchParams.get("refresh"), shell: o.envShell })); }
+    if (is("POST", "/bridge/sync/env-keys")) {
+      ui(); const b = await readJson(req, 8000);
+      const names: string[] = Array.isArray(b.names) ? ([...new Set(b.names.map(String))] as string[]).slice(0, 64) : [];
+      const unknown = names.filter((n) => !KNOWN_ENV_NAMES.has(n)); if (unknown.length) return err(`Not a known key name: ${unknown.slice(0, 3).join(", ").slice(0, 120)}`, 400);
+      const { found } = await loginShellKeys({ shell: o.envShell });
+      return new Response(JSON.stringify({ keys: names.filter((n) => found.has(n)).map((n) => ({ name: n, value: found.get(n)! })) }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    }
+    /* ---- interactive terminals (PTY over WebSocket): desktop app only — this is full access to the machine ---- */
+    if (is("GET", "/bridge/term/sessions")) { ui(); return json({ sessions: terminals.list() }); }
+    if (is("POST", "/bridge/term/sessions")) {
+      const pr = ui(); const b = await readJson(req, 4000);
+      const cols = Number(b.cols) || 100, rows = Number(b.rows) || 30;
+      let info;
+      if (b.container) {
+        const rt = await containers.runtime(b.container.engine); const id = String(b.container.id ?? "");
+        const cmd = containers.execCommand(rt, id, Array.isArray(b.container.shell) ? b.container.shell.map(String).slice(0, 4) : undefined);
+        info = terminals.create({ kind: "container", cols, rows, file: cmd.file, args: cmd.args, containerId: id, title: `container ${id.slice(0, 12)}` });
+      } else info = terminals.create({ kind: "host", cols, rows, cwd: b.root ? root(b.root).path : os.homedir() });
+      return json({ session: info, ...terminals.ticket(info.id, pr.origin ?? null), wsPath: "/bridge/term/ws" });
+    }
+    if ((mm = pathn.match(/^\/bridge\/term\/sessions\/([a-f0-9]{16})\/ticket$/)) && m === "POST") { const pr = ui(); return json({ ...terminals.ticket(mm[1]!, pr.origin ?? null), wsPath: "/bridge/term/ws" }); }
+    if ((mm = pathn.match(/^\/bridge\/term\/sessions\/([a-f0-9]{16})$/)) && m === "DELETE") { ui(); return json({ ok: terminals.close(mm[1]!) }); }
+    /* ---- disposable Linux containers (Docker / OrbStack / Colima / Podman / Apple container) ---- */
+    if (is("GET", "/bridge/containers")) { ui(); const st = await detectContainerRuntimes({ bins: o.containerBins }); return json({ ...st, containers: st.active ? await containers.list(st.active).catch(() => []) : [] }); }
+    if (is("GET", "/bridge/containers/images")) { ui(); const rt = await containers.runtime((url.searchParams.get("engine") as ContainerEngineId) || undefined); return json({ runtime: rt.id, images: await containers.images(rt) }); }
+    if (is("POST", "/bridge/containers/start")) {
+      ui(); const b = await readJson(req, 8000); const rt = await containers.runtime(b.engine);
+      const r = b.root ? root(b.root) : null;
+      if (r && !r.writable) return err("Approve this folder as writable first: it is mounted read-write at /work.", 403);
+      return sse(async (send, signal) => {
+        try { const c = await containers.start(rt, { presetId: b.preset, image: b.image, mountPath: r?.path, network: b.network !== false, cpus: b.cpus === undefined ? undefined : Number(b.cpus), memoryMb: b.memoryMb === undefined ? undefined : Number(b.memoryMb) }, (l) => send("log", { text: l.slice(0, 500) }), signal); send("started", { ...c, engine: rt.id }); }
+        catch (e) { send("error", { message: (e as Error).message }); }
+      }, req);
+    }
+    if ((mm = pathn.match(/^\/bridge\/containers\/([a-zA-Z0-9][a-zA-Z0-9_.-]{0,127})\/stop$/)) && m === "POST") { ui(); const b = await readJson(req, 2000).catch(() => ({})); const rt = await containers.runtime(b.engine); return json(await containers.stop(rt, mm[1]!)); }
     if (is("GET", "/bridge/skills")) { ui(); return json(scanSkills(o.skillsHome)); }
     if (is("GET", "/bridge/changes")) { ui(); return json({ changes: readChanges(), backups: listBackups() }); }
     if (is("POST", "/bridge/restore")) { ui(); const b = await readJson(req, 2000); return json({ restored: restoreBackup(String(b.dir)) }); }
@@ -354,8 +404,8 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
           response = await route(req, principal, url);
         }
       } catch (e) {
-        const user = e instanceof UserError || e instanceof BlockedUrlError || e instanceof RightsError || e instanceof ProviderError;
-        const status = e instanceof AuthError || e instanceof HttpError || e instanceof FsError ? e.status : user ? 400 : 500;
+        const user = (e instanceof Error && /^(?:Not a valid image|Invalid container|The workspace folder must|Turning the network off)/.test(e.message)) || e instanceof UserError || e instanceof BlockedUrlError || e instanceof RightsError || e instanceof ProviderError;
+        const status = e instanceof AuthError || e instanceof HttpError || e instanceof FsError || e instanceof TerminalError || e instanceof ContainerError ? e.status : user ? 400 : 500;
         response = err(status === 500 ? "Internal error" : (e as Error).message, status);
         if (status === 500) console.error("[bridge]", (e as Error).message);
         // Access-control rejections are logged (never tokens or bodies) so "the app can't connect" is diagnosable from engine.log.
@@ -370,13 +420,26 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
     });
   });
 
+  // WebSocket terminals: Host must be loopback, Origin must be one the bridge trusts, and a single-use ticket minted by an authenticated
+  // desktop-app request (bound to that request's origin) must be presented. Rejections are logged without the ticket.
+  server.on("upgrade", (nreq, socket, head) => {
+    const url = new URL(nreq.url ?? "/", `http://${nreq.headers.host ?? "127.0.0.1"}`);
+    const origin = typeof nreq.headers.origin === "string" ? nreq.headers.origin : null;
+    const deny = (status: number, msg: string) => { if (rejectLogged++ < 60) console.error(`[bridge] rejected ws ${status} ${url.pathname} origin=${origin ?? "-"}: ${msg}`); rejectUpgrade(socket, status, msg); };
+    if (url.pathname !== "/bridge/term/ws") return deny(404, "Not found");
+    if (!auth.hostOk(nreq.headers.host ?? null)) return deny(403, "Bad Host header");
+    if (origin && !auth.allowOrigin(origin)) return deny(403, "Origin not allowed");
+    let s;
+    try { s = terminals.redeem(url.searchParams.get("ticket"), origin); } catch (e) { return deny(e instanceof TerminalError ? e.status : 400, (e as Error).message); }
+    const ws = acceptWebSocket(nreq, socket, head); if (ws) terminals.attach(s, ws);
+  });
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(o.port ?? 0, "127.0.0.1", resolve); });
   const port = (server.address() as import("node:net").AddressInfo).port;
   auth = new BridgeAuth({ port, uiToken: o.uiToken, staticOrigins: o.allowedOrigins });
   void path;
   return {
-    url: `http://127.0.0.1:${port}`, port, auth, roots, jobs,
-    async close() { await sandbox.closeAll(); await mcpHub.closeAll(); await agentRuns.closeAll(); await jobs.shutdown(); await renderer?.close(); await new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }); },
+    url: `http://127.0.0.1:${port}`, port, auth, roots, jobs, terminals,
+    async close() { await terminals.closeAll(); await containers.stopAll(); await sandbox.closeAll(); await mcpHub.closeAll(); await agentRuns.closeAll(); await jobs.shutdown(); await renderer?.close(); await new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }); },
   };
 }
 export type { Investigation };
