@@ -49,9 +49,10 @@ export function investigationChunks(inv: Investigation): Chunk[] {
   return c;
 }
 
-export interface Bm25Index { chunks: Chunk[]; tf: Map<string, number>[]; len: number[]; df: Map<string, number>; avg: number }
+/** Anything with a label and text can be indexed (investigation chunks, pinned reference passages, …). */
+export interface Bm25Index<C extends { label: string; text: string } = Chunk> { chunks: C[]; tf: Map<string, number>[]; len: number[]; df: Map<string, number>; avg: number }
 
-export function buildIndex(chunks: Chunk[]): Bm25Index {
+export function buildIndex<C extends { label: string; text: string } = Chunk>(chunks: C[]): Bm25Index<C> {
   const tf: Map<string, number>[] = []; const len: number[] = []; const df = new Map<string, number>();
   for (const ch of chunks) {
     const m = new Map<string, number>(); const toks = tokenize(`${ch.label} ${ch.text}`);
@@ -63,9 +64,9 @@ export function buildIndex(chunks: Chunk[]): Bm25Index {
 }
 
 /** Okapi BM25 (k1 1.2, b 0.75). Returns chunks with a positive score, best first; ties keep document order. */
-export function search(ix: Bm25Index, query: string, k = 12): { chunk: Chunk; score: number }[] {
+export function search<C extends { label: string; text: string } = Chunk>(ix: Bm25Index<C>, query: string, k = 12): { chunk: C; score: number }[] {
   const q = [...new Set(tokenize(query))]; const N = ix.chunks.length;
-  const scored: { chunk: Chunk; score: number; i: number }[] = [];
+  const scored: { chunk: C; score: number; i: number }[] = [];
   for (let i = 0; i < N; i++) {
     let s = 0;
     for (const t of q) {

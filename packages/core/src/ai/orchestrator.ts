@@ -47,9 +47,13 @@ export interface OrchestratorOptions {
   /** Provider/model for subagents (defaults to the orchestrator's). */
   subagentModel?: { provider: Provider; model: ModelInfo };
   maxParallel?: number;
+  /** Extra tools offered to the orchestrator itself (e.g. mission ledger tools). Not given to subagents. */
+  extraTools?: Record<string, { def: ToolDef; run: (args: Record<string, unknown>) => Promise<string> }>;
+  /** Trusted text appended to the system prompt (mission state, pinned references, verifier feedback, compaction note). */
+  systemAppend?: string;
 }
 
-export interface OrchestratorResult { text: string; steps: number; toolCalls: { name: string; ok: boolean }[]; investigations: string[] }
+export interface OrchestratorResult { text: string; steps: number; toolCalls: { name: string; ok: boolean }[]; investigations: string[]; /** tokens reported by the provider for the orchestrator's own requests */ usage?: { input: number; output: number } }
 
 type ToolImpl = { def: ToolDef; run: (args: any, ctx: { signal?: AbortSignal; agent?: string }) => Promise<string> };
 
@@ -117,7 +121,7 @@ function delegateTool(o: OrchestratorOptions, tools: Record<string, ToolImpl>, e
 }
 
 /** One tool-using conversation loop. Returns the final text; tool output goes back to the model as tool messages. */
-async function loop(p: { provider: Provider; model: ModelInfo; system: string; messages: Message[]; tools: Record<string, ToolImpl>; signal?: AbortSignal; maxSteps: number; agent?: string; emit: (e: OrchestratorEvent) => void; trace?: { name: string; ok: boolean }[] }): Promise<{ text: string; steps: number }> {
+async function loop(p: { provider: Provider; model: ModelInfo; system: string; messages: Message[]; tools: Record<string, ToolImpl>; signal?: AbortSignal; maxSteps: number; agent?: string; emit: (e: OrchestratorEvent) => void; trace?: { name: string; ok: boolean }[]; usage?: { input: number; output: number } }): Promise<{ text: string; steps: number }> {
   const defs = Object.values(p.tools).map((t) => t.def);
   let text = ""; let step = 0; let maxTokens = Math.min(Math.max(p.model.maxOutput ?? 8192, 4096), 16_384);
   for (; step < p.maxSteps; step++) {
@@ -125,6 +129,7 @@ async function loop(p: { provider: Provider; model: ModelInfo; system: string; m
     const req: ChatRequest = { model: p.model.id, system: p.system, messages: p.messages, tools: defs.length ? defs : undefined, temperature: 0.3, signal: p.signal, maxTokens };
     let acc = "";
     const r = await collect((async function* () { for await (const e of p.provider.chat(req)) { if (e.type === "text" && !p.agent) { acc += e.text; p.emit({ type: "text", text: acc }); } yield e; } })());
+    if (p.usage) { p.usage.input += r.usage.input; p.usage.output += r.usage.output; }
     p.messages.push({ role: "assistant", content: r.text, toolCalls: r.toolCalls.length ? r.toolCalls : undefined });
     if (!r.toolCalls.length) {
       if (r.finish === "length" && step + 1 < p.maxSteps) { maxTokens = Math.min(maxTokens * 2, 64_000); p.messages.push({ role: "user", content: "Your reply was cut off at the output limit. Continue exactly where you stopped." }); text += r.text; continue; }
@@ -163,14 +168,16 @@ export async function runOrchestrator(o: OrchestratorOptions): Promise<Orchestra
   const touched = new Set<string>();
   const base = reaTools(o.host, { withWrite: true, touched });
   const subTools = reaTools(o.host, { withWrite: false, touched });
-  const tools = { ...base, delegate: delegateTool(o, subTools, emit) };
+  const extra: Record<string, ToolImpl> = Object.fromEntries(Object.entries(o.extraTools ?? {}).map(([k, t]) => [k, { def: t.def, run: (a: any) => t.run(a ?? {}) }]));
+  const tools = { ...base, delegate: delegateTool(o, subTools, emit), ...extra };
   const known = o.host.investigations().slice(0, 30).map(invLine).join("\n");
   const att = o.host.attachments?.() ?? [];
-  const system = `${SECURITY_PREAMBLE}\n\n${ORCHESTRATOR_SYSTEM}\n\nInvestigations in this project:\n${known || "(none yet)"}${att.length ? `\n\nAttached files: ${att.map((f) => `${f.name} (${f.bytes} bytes)`).join(", ")}` : ""}`;
+  const system = `${SECURITY_PREAMBLE}\n\n${ORCHESTRATOR_SYSTEM}\n\nInvestigations in this project:\n${known || "(none yet)"}${att.length ? `\n\nAttached files: ${att.map((f) => `${f.name} (${f.bytes} bytes)`).join(", ")}` : ""}${o.systemAppend?.trim() ? `\n\n${o.systemAppend.trim()}` : ""}`;
   const messages: Message[] = [...o.history.slice(-16).map((m) => ({ role: m.role, content: m.content }) as Message), { role: "user", content: userContent(o.message, o.images) }];
   const trace: { name: string; ok: boolean }[] = [];
-  const r = await loop({ provider: o.provider, model: o.model, system, messages, tools, signal: o.signal, maxSteps: o.maxSteps ?? 16, emit, trace });
-  return { text: r.text, steps: r.steps, toolCalls: trace, investigations: [...touched] };
+  const usage = { input: 0, output: 0 };
+  const r = await loop({ provider: o.provider, model: o.model, system, messages, tools, signal: o.signal, maxSteps: o.maxSteps ?? 16, emit, trace, usage });
+  return { text: r.text, steps: r.steps, toolCalls: trace, investigations: [...touched], usage };
 }
 
 /** Single-model chat with optional attached text (fenced as untrusted). */
