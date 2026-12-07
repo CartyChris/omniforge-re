@@ -71,3 +71,4 @@ export * from "./linux/sandbox.js";
 export * from "./devtools/tools.js";
 export * from "./hardware/modelfit.js";
 export * from "./hardware/matmul.js";
+export * from "./hardware/serial.js";
