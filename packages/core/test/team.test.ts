@@ -10,7 +10,7 @@ function fakeProvider(script: (agent: string, req: ChatRequest, n: number) => St
     id: "fake", kind: "openai-compat", label: "Fake", local: true,
     listModels: async () => [], health: async () => ({ ok: true, latencyMs: 0 }),
     async *chat(req): AsyncGenerator<ChatEvent> {
-      seen.push(req);
+      seen.push({ ...req, messages: [...req.messages] });
       if (req.signal?.aborted) throw new DOMException("Aborted", "AbortError");
       const agent = /You are (.+?), one agent/.exec(req.system ?? "")?.[1] ?? "?";
       const n = (counts.get(agent) ?? 0) + 1; counts.set(agent, n);

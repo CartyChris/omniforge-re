@@ -33,7 +33,12 @@ export function scanSecrets(files: Record<string, string>): SecFinding[] {
   const out: SecFinding[] = [];
   for (const [path, text] of Object.entries(files)) {
     if (SKIP.test(path) || text.length > 2_000_000) continue;
-    for (const l of findLeaks(text, { path })) {
+    // One finding per secret: when rules overlap (generic-api-key and a provider rule on the same value), keep the specific one.
+    const leaks = findLeaks(text, { path }).sort((a, b) => Number(a.rule === "generic-api-key") - Number(b.rule === "generic-api-key"));
+    const taken: [number, number][] = [];
+    for (const l of leaks) {
+      if (taken.some(([s, e]) => l.start < e && s < l.end)) continue;
+      taken.push([l.start, l.end]);
       const { line, column } = lineCol(text, l.start);
       const ls = text.lastIndexOf("\n", l.start) + 1; const le = text.indexOf("\n", l.end);
       const raw = text.slice(ls, le < 0 ? undefined : le);
