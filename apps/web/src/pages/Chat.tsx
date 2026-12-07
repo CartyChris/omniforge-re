@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { BookmarkPlus, Bot, Check, CheckCircle2, CircleAlert, Copy, Download, ExternalLink, Eye, FolderOpen, Loader2, MessageSquarePlus, Navigation, Network, PanelRightClose, Paperclip, Pencil, Pin, PinOff, RefreshCw, Send, StopCircle, Trash2, User, Workflow, X } from "lucide-react";
-import { buildHtmlDocument, createSnapshot, detectPreview, extractFiles, modelKey, runOrchestrator, singleChatRequest, slugify, uid, type GeneratedFile, type ChatMessage, type ImageAttachment, type Conversation, type ModelInfo, type OrchestratorEvent } from "@omniforge/core";
+import { BookmarkPlus, Bot, Gauge, Zap, Check, CheckCircle2, CircleAlert, Copy, Download, ExternalLink, Eye, FolderOpen, Loader2, MessageSquarePlus, Navigation, Network, PanelRightClose, Paperclip, Pencil, Pin, PinOff, RefreshCw, Send, StopCircle, Trash2, User, Workflow, X } from "lucide-react";
+import { bestOfN, buildHtmlDocument, collect, createSnapshot, detectPreview, extractFiles, missionTools, modelKey, oneShotRequest, pickFastModel, revertCompaction, runMission, runOrchestrator, runToolTurn, singleChatRequest, slugify, uid, type GeneratedFile, type ChatMessage, type ImageAttachment, type Conversation, type MissionToolImpl, type ModelInfo, type OrchestratorEvent } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { loadProviders } from "@/lib/ai";
 import { collectFiles, type PickedFile } from "@/lib/analyze";
@@ -17,10 +17,14 @@ import { LivePreview, zipFiles, type ConsoleEntry } from "@/components/preview/L
 import { SteeringPanel } from "@/components/ai/SteeringPanel";
 import { steeredProvider } from "@/lib/steering";
 import { openInNewTab } from "@/components/preview/DeviceFrame";
+import { MissionPanel } from "@/components/ai/MissionPanel";
+import { ReferencesDrawer } from "@/components/ai/ReferencesDrawer";
+import { BestOfView, CitationReportView, CompactionNotice, VerifyReportView, type BestOfInfo } from "@/components/ai/AnswerChecks";
+import { checkAnswer, judgeFor, missionOf, patchScope, prepareTurn, scopeOf, setMission, useMissionStore, useScope, type AnswerChecks } from "@/lib/mission";
 
-type Mode = "single" | "orchestrator";
+type Mode = "single" | "orchestrator" | "quick";
 type Step = { kind: "tool" | "subagent"; id: string; label: string; agent?: string; status: "running" | "ok" | "failed"; detail?: string };
-type Msg = ChatMessage & { trace?: Step[]; mode?: Mode };
+type Msg = ChatMessage & { trace?: Step[]; mode?: Mode; /** citation checks, verify report (1.6) */ checks?: AnswerChecks; bestOf?: BestOfInfo };
 type Chat = Omit<Conversation, "messages"> & { messages: Msg[]; mode?: Mode; pinned?: boolean; /** workspace folder its generated files are saved in */ folder?: string };
 /** Quick steering notes; "fix" sends the preview console's errors. */
 const STEER_CHIPS = [{ id: "mobile", text: "Make it mobile-friendly" }, { id: "dark", text: "Add dark mode" }, { id: "fix", text: "Fix errors from console" }, { id: "fun", text: "Make it more fun" }] as const;
@@ -41,6 +45,10 @@ const SUGGEST: Record<Mode, { emoji: string; text: string; desc: string }[]> = {
     { emoji: "🧭", text: "Analyse github.com/vercel/next.js-examples… and explain the architecture", desc: "Read a repo and explain how it fits together" },
     { emoji: "⚖️", text: "Compare my two latest investigations using subagents", desc: "Pit two investigations against each other" },
     { emoji: "🛠️", text: "Rebuild the checkout flow of my latest investigation in Next.js", desc: "Turn findings into a working app" },
+  ],
+  quick: [
+    { emoji: "⚡", text: "What's the difference between PUT and PATCH?", desc: "One fast, tight answer" },
+    { emoji: "🧮", text: "Write a regex that matches ISO dates", desc: "Turn on Best of N when it must be right" },
   ],
   single: [
     { emoji: "🔐", text: "Explain how OAuth PKCE works", desc: "A crisp explainer on a tricky topic" },
@@ -106,8 +114,10 @@ export default function ChatPage() {
   const menuOpen = items.length > 0 && dismissed !== text;
   const idx = Math.max(0, Math.min(menuIdx, items.length - 1));
 
-  const usable = useMemo(() => models.filter((m) => m.capabilities.includes("chat") && (!settings.localOnly || m.local) && (mode === "single" || (m.capabilities.includes("tools") && !m.provider.startsWith("cli:")))), [models, settings.localOnly, mode]);
-  useEffect(() => { if (!usable.some((m) => modelKey(m) === modelId)) setModelId(usable[0] ? modelKey(usable[0]) : ""); }, [usable, modelId]);
+  const usable = useMemo(() => models.filter((m) => m.capabilities.includes("chat") && (!settings.localOnly || m.local) && (mode !== "orchestrator" || (m.capabilities.includes("tools") && !m.provider.startsWith("cli:")))), [models, settings.localOnly, mode]);
+  const prefs = useMissionStore((s) => s.prefs); const setPrefs = useMissionStore((s) => s.setPrefs);
+  useEffect(() => { if (!usable.some((m) => modelKey(m) === modelId)) { const fast = mode === "quick" ? pickFastModel(usable, prefs.fast) : undefined; setModelId(fast ? modelKey(fast) : usable[0] ? modelKey(usable[0]) : ""); } }, [usable, modelId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (mode === "quick") { const fast = pickFastModel(usable, prefs.fast); if (fast) setModelId(modelKey(fast)); } }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [active?.messages.length, live?.text, live?.steps.length]);
   useEffect(() => { if (active?.mode) setMode(active.mode); }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -130,28 +140,46 @@ export default function ChatPage() {
   const vision = !!selected?.capabilities.includes("vision");
   const blockedImages = images.length > 0 && !vision;
 
-  /** Send `raw`. With `base`, the conversation is first cut back to `base` (edit & resend, regenerate) and attachments are left alone. */
-  const send = async (raw: string, base?: Msg[], chatId?: string) => {
+  const busy = useRef(false); const missionAbort = useRef<AbortController | null>(null); const lastCited = useRef<AnswerChecks["cited"]>([]);
+  const [missionRunning, setMissionRunning] = useState(false);
+  const [ctxInfo, setCtxInfo] = useState<{ used: number; budget: number; window: number } | null>(null);
+  /**
+   * Send `raw`. With `base`, the conversation is first cut back to `base` (edit & resend, regenerate) and attachments are left alone.
+   * Returns the answer and token usage (null when nothing ran or it was stopped) so Mission "Run until done" can drive turns.
+   */
+  const send = async (raw: string, base?: Msg[], chatId?: string, o: { tools?: Record<string, MissionToolImpl>; auto?: boolean } = {}): Promise<{ text: string; input: number; output: number } | null> => {
     const q = raw.trim(); const model = usable.find((m) => modelKey(m) === modelId) as ModelInfo | undefined;
-    if (!q || live || !model) return;
+    if (!q || busy.current || !model) return null;
     const fl = base ? [] : files; const images = fl.filter(isImage); const others = fl.filter((f) => !isImage(f));
-    if (images.length && !model.capabilities.includes("vision")) { toast.error(`${model.name ?? model.id} can't read images. Pick a vision-capable model or remove the images.`); return; }
+    if (images.length && !model.capabilities.includes("vision")) { toast.error(`${model.name ?? model.id} can't read images. Pick a vision-capable model or remove the images.`); return null; }
     const id = chatId ?? (isNew ? activeId! : active?.id ?? `${PREFIX}${uid("c")}`); setActiveId(id);
-    const prior = base ?? chats.find((c) => c.id === id)?.messages ?? [];
-    const history = prior.filter((m) => m.role === "user" || m.role === "assistant").map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+    // read the conversation fresh from the store: automatic mission turns run back to back
+    const prior = base ?? ((useApp.getState().project?.conversations ?? []) as Chat[]).find((c) => c.id === id)?.messages ?? [];
+    busy.current = true;
     const attachedNote = fl.length ? `\n\n📎 ${fl.length === 1 ? fl[0]!.path : `${fl.length} files`}` : "";
     const userMsg: Msg = { id: uid("m"), role: "user", content: q + attachedNote, at: new Date().toISOString() };
     save(id, (c) => ({ ...c, mode, messages: [...(base ?? c.messages), userMsg] }), q.slice(0, 60));
     setPvMsg(null); let next: (() => void) | null = null;
-    if (!base) setText(""); setLive({ text: "", steps: [] });
+    if (!base && !o.auto) setText(""); setLive({ text: "", steps: [] });
     const ctrl = new AbortController(); abort.current = ctrl; let steps: Step[] = []; let acc = "";
     const upd = (f: (s: Step[]) => Step[]) => { steps = f(steps); setLive({ text: acc, steps }); };
+    const usage = { input: 0, output: 0 };
     try {
       const imgs = await Promise.all(images.map(readImage));
       const { providers } = await loadProviders(); const raw = providers.find((p) => p.id === model.provider);
       if (!raw) throw new Error(`${model.provider} isn't available (is it enabled and unlocked?)`);
       const provider = steeredProvider(raw, id, model); // this chat's steering (temperature, budget, reasoning, persona, prompt, notes)
-      let answer: string;
+      // 1.6: mission state + ledger tools, pinned references with citation ids, verifier feedback, automatic compaction
+      const sc = scopeOf(id);
+      const withMission = mode !== "quick" && !!sc.missionOn && !!sc.mission?.goal.trim();
+      const tools = withMission ? o.tools ?? missionTools(() => missionOf(id), (m) => setMission(id, m)) : undefined;
+      if (tools && !model.capabilities.includes("tools")) throw new Error(`Mission mode needs a tool-calling model; ${model.name ?? model.id} can't call tools. Pick another model or turn the mission off.`);
+      const prep = await prepareTurn({ scope: id, query: q, prior, model, provider: raw, signal: ctrl.signal, withMission: mode !== "quick" });
+      setCtxInfo(prep.tokens); lastCited.current = prep.cited;
+      if (prep.compacted) toast.info(`Context compacted: ${prep.compacted.removed.length} earlier messages summarised (~${prep.compacted.tokensBefore.toLocaleString()} → ~${prep.compacted.tokensAfter.toLocaleString()} tokens).`);
+      if (prep.compactError) toast.warning(prep.compactError);
+      const history = prep.history;
+      let answer: string; let bestOf: BestOfInfo | undefined;
       if (mode === "orchestrator") {
         const onEvent = (e: OrchestratorEvent) => {
           if (e.type === "text") { acc = e.text; setLive({ text: acc, steps }); }
@@ -159,30 +187,84 @@ export default function ChatPage() {
           else if (e.type === "tool_result") upd((s) => s.map((x) => (x.id === e.id && x.agent === e.agent && x.kind === "tool" ? { ...x, status: e.ok ? "ok" : "failed", detail: e.summary || x.detail } : x)));
           else if (e.type === "subagent") upd((s) => s.some((x) => x.kind === "subagent" && x.id === e.id) ? s.map((x) => (x.kind === "subagent" && x.id === e.id ? { ...x, status: e.status === "running" ? "running" : e.status === "done" ? "ok" : "failed" } : x)) : [...s, { kind: "subagent", id: e.id, label: `${e.id} · ${e.role}`, status: "running", detail: e.objective.slice(0, 140) }]);
         };
-        const r = await runOrchestrator({ provider, model, history, message: q, images: imgs, host: chatHost(fl), onEvent, signal: ctrl.signal });
-        answer = r.text;
+        const r = await runOrchestrator({ provider, model, history, message: q, images: imgs, host: chatHost(fl), onEvent, signal: ctrl.signal, extraTools: tools, systemAppend: prep.systemAppend });
+        answer = r.text; if (r.usage) { usage.input = r.usage.input; usage.output = r.usage.output; }
         if (r.investigations.length) answer += `\n\nInvestigations used: ${r.investigations.join(", ")}`;
+      } else if (mode === "quick") {
+        // fast path: no tools, no plan, tight prompt; optional Best of N with a judge
+        const n = prefs.bestOf > 1 ? prefs.bestOf : 1;
+        const req = (i: number) => ({ ...oneShotRequest({ model: model.id, message: q, history, system: prep.systemAppend || undefined, temperature: n > 1 ? Math.min(1.2, 0.3 + i * 0.3) : undefined }), signal: ctrl.signal });
+        if (n > 1) {
+          const judge = await judgeFor(model, raw);
+          setLive({ text: `Writing ${n} drafts…`, steps });
+          const r = await bestOfN({ n, task: q, judge, signal: ctrl.signal, draft: async (i, sig) => { const c = await collect(provider.chat({ ...req(i), signal: sig ?? ctrl.signal })); usage.input += c.usage.input; usage.output += c.usage.output; return c.text; } });
+          answer = r.winner.text; acc = answer;
+          bestOf = { drafts: r.drafts, winner: r.winner.id, why: r.result?.why, scores: r.result?.scores, reasons: r.result?.reasons, note: r.note, judge: r.result?.judge };
+        } else {
+          for await (const e of provider.chat(req(0))) { if (e.type === "text") { acc += e.text; setLive({ text: acc, steps }); } else if (e.type === "usage") { usage.input += e.input; usage.output += e.output; } }
+          answer = acc;
+        }
       } else {
         const texts: { name: string; text: string }[] = []; let budget = 400_000;
         for (const f of others) { if (!TEXT_EXT.test(f.path) || f.file.size > 200_000 || f.file.size > budget) continue; texts.push({ name: f.path, text: await f.file.text() }); budget -= f.file.size; }
         const req = singleChatRequest({ model: model.id, history, message: q, attachments: texts, images: imgs });
-        for await (const e of provider.chat({ ...req, signal: ctrl.signal, maxTokens: Math.min(model.maxOutput ?? 8192, 16_384) })) if (e.type === "text") { acc += e.text; setLive({ text: acc, steps }); }
+        if (prep.systemAppend) req.system = `${req.system}\n\n${prep.systemAppend}`;
+        if (tools) {
+          const last = req.messages.at(-1)!.content;
+          const r = await runToolTurn({ provider, model, system: req.system!, history, message: typeof last === "string" ? last : q, tools, signal: ctrl.signal, onText: (t) => { acc = t; setLive({ text: acc, steps }); },
+            onTool: (call, out, ok) => upd((s) => [...s, { kind: "tool", id: call.id, label: call.name, status: ok ? "ok" : "failed", detail: out.split("\n")[0]!.slice(0, 160) }]) });
+          acc = r.text; usage.input = r.input; usage.output = r.output;
+        } else {
+          for await (const e of provider.chat({ ...req, signal: ctrl.signal, maxTokens: Math.min(model.maxOutput ?? 8192, 16_384) })) { if (e.type === "text") { acc += e.text; setLive({ text: acc, steps }); } else if (e.type === "usage") { usage.input += e.input; usage.output += e.output; } }
+        }
         answer = acc + (others.length > texts.length ? `\n\n_(${others.length - texts.length} attached file(s) were not text or too large to include; switch to Orchestrator to analyse them)_` : "");
       }
-      save(id, (c) => ({ ...c, messages: [...c.messages, { id: uid("m"), role: "assistant", content: answer || "(no answer)", model: `${model.provider}/${model.id}`, at: new Date().toISOString(), trace: steps, mode }] }));
+      let checks: AnswerChecks | undefined;
+      const sc2 = scopeOf(id);
+      if (prep.cited.length || sc2.verify) {
+        setLive({ text: acc || answer, steps: [...steps, { kind: "tool", id: "checks", label: sc2.verify && !o.auto ? "Checking citations and verifying" : "Checking citations", status: "running" }] });
+        if (o.auto) patchScope(id, (x) => ({ ...x, verify: false }));
+        try { checks = await checkAnswer({ scope: id, question: q, answer, cited: prep.cited, model, provider: raw, signal: ctrl.signal }); }
+        finally { if (o.auto) patchScope(id, (x) => ({ ...x, verify: sc2.verify })); }
+      }
+      save(id, (c) => ({ ...c, messages: [...c.messages, { id: uid("m"), role: "assistant", content: answer || "(no answer)", model: `${model.provider}/${model.id}`, at: new Date().toISOString(), trace: steps, mode, ...(checks && (checks.citations || checks.verify || checks.cited) ? { checks } : {}), ...(bestOf ? { bestOf } : {}) }] }));
       persistFiles(id, answer, q.slice(0, 60));
       if (!base) setFiles([]);
+      return { text: answer, ...usage };
     } catch (e) {
       const stopped = (e as Error).name === "AbortError"; const note = stopped ? steerRef.current : null; steerRef.current = null;
       if (!stopped) toast.error((e as Error).message);
       const partial: Msg = { id: uid("m"), role: "assistant", content: `${acc}${acc ? "\n\n" : ""}_(${note ? "steered" : stopped ? "stopped" : `error: ${(e as Error).message}`})_`, model: `${model.provider}/${model.id}`, at: new Date().toISOString(), trace: steps.map((s) => (s.status === "running" ? { ...s, status: "failed" as const } : s)), mode };
       save(id, (c) => ({ ...c, messages: [...c.messages, partial] }));
       persistFiles(id, acc, q.slice(0, 60)); // the finished files of a partial answer are kept too
+      if (note && o.auto) { patchScope(id, (x) => ({ ...x, feedback: `The user steered: ${note}` })); return { text: acc, ...usage }; } // the mission's next turn picks it up
       // steering: continue from the partial answer with the note as a new user turn
       if (note) next = () => void send(note, [...prior, userMsg, partial], id);
-    } finally { setLive(null); abort.current = null; }
+      if (!stopped && o.auto) throw e;
+    } finally { setLive(null); abort.current = null; busy.current = false; }
     next?.();
+    return null;
   };
+  /** Mission "Run until done": automatic turns through `send` until every criterion is verified, it is blocked, or the budget runs out. */
+  const runMissionAuto = async () => {
+    const model = selected; if (!model || missionRunning) return;
+    if (mode === "quick") { toast.error("Run until done needs Single model or Orchestrator mode (Quick has no tools)."); return; }
+    if (!model.capabilities.includes("tools")) { toast.error(`${model.name ?? model.id} can't call tools, which mission runs need.`); return; }
+    const id = isNew ? activeId! : active?.id ?? `${PREFIX}${uid("c")}`; setActiveId(id);
+    const ctrl = new AbortController(); missionAbort.current = ctrl; setMissionRunning(true);
+    try {
+      const { providers } = await loadProviders(); const raw = providers.find((p) => p.id === model.provider);
+      if (!raw) throw new Error(`${model.provider} isn't available (is it enabled and unlocked?)`);
+      const judge = await judgeFor(model, raw);
+      const first = text.trim(); if (first) setText("");
+      const done = await runMission({ get: () => missionOf(id), set: (m) => setMission(id, m), judge, model, signal: ctrl.signal, firstMessage: first || undefined,
+        references: () => (lastCited.current ?? []).map((c) => ({ id: c.cite, label: c.label, text: c.text })),
+        turn: async (t) => { const r = await send(t.message, undefined, id, { tools: t.tools, auto: true }); if (!r) throw new DOMException("Stopped", "AbortError"); return r; } });
+      (done.status === "done" ? toast.success : toast.warning)(`Mission ${done.status}: ${done.stopReason ?? ""}`);
+    } catch (e) { toast.error((e as Error).message); }
+    finally { setMissionRunning(false); missionAbort.current = null; }
+  };
+  const stopMission = () => { missionAbort.current?.abort(); abort.current?.abort(); };
   /** Save an answer's files into the project workspace under chat/<slug>/ (checkpointing first when they'd overwrite). */
   const persistFiles = (id: string, text: string, title: string) => {
     const found = extractFiles(text); if (!found.length) return;
@@ -207,6 +289,10 @@ export default function ChatPage() {
     return errs.length ? `Fix these errors from the preview console:\n${errs.slice(-20).join("\n")}` : "Check the code for errors and fix them (the preview console showed none).";
   };
   const submit = (q: string, base?: Msg[]) => (mode === "orchestrator" ? guard(() => void send(q, base)) : void send(q, base));
+  const scopeId = active?.id ?? activeId ?? undefined;
+  const scope = useScope(scopeId);
+  const compaction = scope.compactions.at(-1);
+  const compactAfter = compaction ? shown.reduce((at, m, i) => (compaction.removed.includes(m.id) ? i : at), -1) : -1;
   const resend = (i: number, q: string) => { if (!q.trim()) return; setEditing(null); submit(q, shown.slice(0, i)); };
   const regenerate = () => { const j = shown.findLastIndex((m) => m.role === "user"); if (j >= 0) submit(stripNote(shown[j]!.content), shown.slice(0, j)); };
   const pick = (item: SlashItem) => { setText(expandSlash(text, item)); setMenuIdx(0); input.current?.focus(); };
@@ -262,16 +348,20 @@ export default function ChatPage() {
           </Card>
           <Card className={cn("h-[72dvh] min-h-[30rem] flex-col lg:flex lg:h-auto", pvOpen && mobileTab === "preview" ? "hidden" : "flex")} onDragOver={(e) => e.preventDefault()} onDrop={async (e) => { e.preventDefault(); attach(await collectFiles(e.dataTransfer.items.length ? e.dataTransfer.items : e.dataTransfer.files)); }}>
             <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
-              <div role="group" aria-label="Chat mode"><Segmented size="sm" value={mode} onChange={(v) => setMode(v)} options={[{ value: "single", label: "Single model", title: "Plain conversation with one model" }, { value: "orchestrator", label: "Orchestrator", title: "Tools + subagents: analyse, compare, rebuild" }]} /></div>
+              <div role="group" aria-label="Chat mode"><Segmented size="sm" value={mode} onChange={(v) => setMode(v)} options={[{ value: "single", label: "Single model", title: "Plain conversation with one model" }, { value: "orchestrator", label: "Orchestrator", title: "Tools + subagents: analyse, compare, rebuild" }, { value: "quick", label: "Quick", title: "Fast one-shot: no tools, no plan, tight prompt, your fastest model; optional Best of N" }]} /></div>
               <div className="w-full min-w-48 flex-1 sm:w-auto"><Select label="Model" value={modelId} onValueChange={setModelId} options={usable.map((m) => ({ value: modelKey(m), label: m.name ?? m.id, hint: m.local ? "local" : m.provider.replace(/^cli:/, "") }))} placeholder={mode === "orchestrator" ? "No tool-calling model connected" : "No chat model"} /></div>
               <SteeringPanel scopeId={active?.id ?? activeId ?? undefined} />
+              {scopeId && <MissionPanel scope={scopeId} models={usable} running={missionRunning} onRun={() => void runMissionAuto()} onStop={stopMission} contextInfo={ctxInfo && selected ? { ...ctxInfo, modelKey: modelKey(selected) } : selected ? { used: 0, budget: 0, window: 0, modelKey: modelKey(selected) } : undefined} />}
+              {scopeId && <ReferencesDrawer scope={scopeId} />}
+              {mode === "quick" && selected && <Button size="sm" variant={prefs.fast.includes(modelKey(selected)) ? "soft" : "ghost"} icon={<Zap className="size-3.5" />} aria-pressed={prefs.fast.includes(modelKey(selected))} title="Mark this model as fast: Quick mode picks your fastest marked model" onClick={() => { const k = modelKey(selected); setPrefs({ fast: prefs.fast.includes(k) ? prefs.fast.filter((x) => x !== k) : [...prefs.fast, k] }); }}>{prefs.fast.includes(modelKey(selected)) ? "Fast" : "Mark fast"}</Button>}
+              {mode === "quick" && <div className="w-36"><Select label="Best of N" value={String(prefs.bestOf)} onValueChange={(v) => setPrefs({ bestOf: Number(v) })} options={[{ value: "1", label: "One answer" }, { value: "3", label: "Best of 3" }, { value: "5", label: "Best of 5" }]} /></div>}
               {active && active.messages.length > 0 && <Button size="sm" variant="ghost" className="lg:hidden" icon={<Download className="size-4" />} onClick={() => exportChat(active)}>Export</Button>}
               <Button size="sm" variant="ghost" className="lg:hidden" icon={<MessageSquarePlus className="size-4" />} onClick={newChat}>New</Button>
               {pvFiles.length > 0 && pvHidden && <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => setPvHidden(false)}>Show preview</Button>}
             </div>
             {mode === "orchestrator" && !usable.length && <p role="status" className="border-b border-line bg-warn/10 px-3 py-2 text-[13px] text-warn">The orchestrator needs a model that supports tool calling (most current Anthropic, OpenAI, Gemini, OpenRouter and many local models). Use Single model, or connect one in AI Studio.</p>}
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite" data-testid="chat-log">
-              {!shown.length && !live && <div className="grid h-full place-items-center text-center"><div className="max-w-xl space-y-3">{mode === "orchestrator" ? <Network className="mx-auto size-6 text-accent" /> : <Bot className="mx-auto size-6 text-accent" />}<p className="text-sm text-muted">{mode === "orchestrator" ? "Paste a website or GitHub link, or attach files — the orchestrator analyses them, delegates to subagents and answers from the evidence." : "Chat with any connected model. Attached text files are included as context; screenshots and images go to vision-capable models."}</p><div className="grid gap-2 sm:grid-cols-2" data-testid="chat-starters">{SUGGEST[mode].map((s, i) => <button key={s.text} onClick={() => { setText(s.text); input.current?.focus(); }} style={{ animationDelay: `${i * 70}ms` }} className="starter-card group flex items-start gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 text-left transition hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md focus-visible:-translate-y-0.5"><span aria-hidden="true" className="starter-emoji text-xl leading-none">{s.emoji}</span><span className="min-w-0"><span className="block text-[13px] font-medium text-fg">{s.text}</span><span className="block text-xs text-faint">{s.desc}</span></span></button>)}</div><p className="text-xs text-faint">Tip: type <kbd className="rounded border border-line px-1 font-mono">/</kbd> for commands and saved prompts.</p></div></div>}
+              {!shown.length && !live && <div className="grid h-full place-items-center text-center"><div className="max-w-xl space-y-3">{mode === "orchestrator" ? <Network className="mx-auto size-6 text-accent" /> : mode === "quick" ? <Gauge className="mx-auto size-6 text-accent" /> : <Bot className="mx-auto size-6 text-accent" />}<p className="text-sm text-muted">{mode === "quick" ? "Quick answers: one tight request to the fastest model you marked, without tools or a plan. Pick Best of 3 or 5 when one excellent answer matters — a judge picks the best draft and says why." : mode === "orchestrator" ? "Paste a website or GitHub link, or attach files — the orchestrator analyses them, delegates to subagents and answers from the evidence." : "Chat with any connected model. Attached text files are included as context; screenshots and images go to vision-capable models."}</p><div className="grid gap-2 sm:grid-cols-2" data-testid="chat-starters">{SUGGEST[mode].map((s, i) => <button key={s.text} onClick={() => { setText(s.text); input.current?.focus(); }} style={{ animationDelay: `${i * 70}ms` }} className="starter-card group flex items-start gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 text-left transition hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md focus-visible:-translate-y-0.5"><span aria-hidden="true" className="starter-emoji text-xl leading-none">{s.emoji}</span><span className="min-w-0"><span className="block text-[13px] font-medium text-fg">{s.text}</span><span className="block text-xs text-faint">{s.desc}</span></span></button>)}</div><p className="text-xs text-faint">Tip: type <kbd className="rounded border border-line px-1 font-mono">/</kbd> for commands and saved prompts.</p></div></div>}
               {shown.map((m, i) => <div key={m.id} className={cn("group flex gap-3", m.role === "user" && "flex-row-reverse")} data-testid="chat-message" data-role={m.role}>
                 <div className={cn("grid size-7 shrink-0 place-items-center rounded-full", m.role === "user" ? "bg-overlay" : "bg-accent-soft text-accent")}>{m.role === "user" ? <User className="size-4" /> : m.mode === "orchestrator" ? <Network className="size-4" /> : <Bot className="size-4" />}</div>
                 {editing?.id === m.id ? <div className="min-w-0 flex-1 space-y-2">
@@ -288,6 +378,9 @@ export default function ChatPage() {
                     <Button size="xs" variant="ghost" icon={<Download className="size-3.5" />} onClick={() => zipFiles(fs, dir.split("/").pop())}>Download</Button>
                     {web && <Button size="xs" variant="ghost" icon={<ExternalLink className="size-3.5" />} onClick={() => { if (!openInNewTab(buildHtmlDocument(fs))) toast.error("The browser blocked the new tab"); }}>Open in new tab</Button>}
                   </div>; })()}
+                  {m.bestOf && <BestOfView info={m.bestOf} />}
+                  {m.checks?.citations && <CitationReportView report={m.checks.citations} cited={m.checks.cited ?? []} />}
+                  {m.checks?.verify && <VerifyReportView report={m.checks.verify} />}
                   {m.model && <div className="border-t border-line pt-1 text-[11px] text-faint">AI-generated · {m.model}</div>}
                 </div>
                 <div role="toolbar" aria-label="Actions" className="flex shrink-0 flex-col gap-0.5 self-end opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 sm:flex-row">
@@ -295,7 +388,8 @@ export default function ChatPage() {
                   {m.role === "user" && <Button size="icon-sm" variant="ghost" aria-label="Edit and resend" title="Edit & resend" disabled={!!live} onClick={() => setEditing({ id: m.id, text: stripNote(m.content) })}><Pencil className="size-3.5" /></Button>}
                   {m.id === lastAssistant && <Button size="icon-sm" variant="ghost" aria-label="Regenerate answer" title="Regenerate" disabled={!!live || !modelId} onClick={regenerate}><RefreshCw className="size-3.5" /></Button>}
                 </div></>}
-              </div>)}
+              </div>).flatMap((el, i) => (i === compactAfter && compaction && scopeId ? [el, <CompactionNotice key={`cmp-${compaction.id}`} c={compaction} count={compaction.removed.length} onUndo={() => patchScope(scopeId, (x) => ({ ...x, compactions: revertCompaction(x.compactions, compaction.id) }))} />] : [el]))}
+              {missionRunning && <p role="status" className="text-xs text-muted" data-testid="mission-running"><Loader2 className="mr-1 inline size-3.5 animate-spin" />Mission running — turn {(scope.mission?.usage.turns ?? 0) + 1} of up to {scope.mission?.budget.maxTurns}. Open Mission to watch or edit the plan, or Stop.</p>}
               {live && <div className="flex gap-3"><div className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">{mode === "orchestrator" ? <Network className="size-4" /> : <Bot className="size-4" />}</div><div className="min-w-0 max-w-[85%] space-y-2 rounded-2xl border border-line bg-bg px-3.5 py-2.5 text-sm leading-relaxed"><Trace steps={live.steps} open />{live.text ? <Markdown text={live.text} /> : <span className="text-faint">{live.steps.length ? "Working…" : "Thinking…"}</span>}</div></div>}
               <div ref={end} />
             </div>
@@ -315,7 +409,7 @@ export default function ChatPage() {
                   {it.kind === "prompt" && <><Badge>saved</Badge><button type="button" tabIndex={-1} aria-label={`Delete saved prompt ${it.name}`} className="self-center text-faint hover:text-danger" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); dropPrompt(it.name); }}><X className="size-3.5" /></button></>}
                 </li>)}
               </ul>}
-              <Textarea ref={input} value={text} onChange={(e) => { setText(e.target.value); setMenuIdx(0); }} rows={1} className="min-h-11 flex-1 resize-none text-base sm:text-sm" placeholder={mode === "orchestrator" ? "Ask, paste a URL / GitHub repo, or type / for commands…" : "Message, or type / for commands…"} aria-label="Message" aria-controls={menuOpen ? "chat-slash-menu" : undefined} aria-activedescendant={menuOpen ? `chat-slash-${idx}` : undefined} aria-autocomplete="list" onKeyDown={(e) => {
+              <Textarea ref={input} value={text} onChange={(e) => { setText(e.target.value); setMenuIdx(0); }} rows={1} className="min-h-11 flex-1 resize-none text-base sm:text-sm" placeholder={mode === "orchestrator" ? "Ask, paste a URL / GitHub repo, or type / for commands…" : mode === "quick" ? "Quick question…" : "Message, or type / for commands…"} aria-label="Message" aria-controls={menuOpen ? "chat-slash-menu" : undefined} aria-activedescendant={menuOpen ? `chat-slash-${idx}` : undefined} aria-autocomplete="list" onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
                 if (menuOpen) {
                   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setMenuIdx((idx + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length); return; }

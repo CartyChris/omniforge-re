@@ -32,7 +32,7 @@ export interface MissionPrefs { fast: string[]; judgeModel?: string; ctx: Record
 
 const KEY = "omniforge.mission.v1"; const PREFS = "omniforge.mission.prefs";
 const empty = (): ScopeState => ({ refs: [], compactions: [] });
-const loadPrefs = (): MissionPrefs => ({ fast: [], ctx: {}, bestOf: 3, autoCompact: true, ...ls.get<Partial<MissionPrefs>>(PREFS, {}) });
+const loadPrefs = (): MissionPrefs => ({ fast: [], ctx: {}, bestOf: 1, autoCompact: true, ...ls.get<Partial<MissionPrefs>>(PREFS, {}) });
 
 interface Store {
   ready: boolean;
