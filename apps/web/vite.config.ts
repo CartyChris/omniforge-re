@@ -4,6 +4,7 @@ import tailwind from "@tailwindcss/vite";
 import path from "node:path";
 import fs from "node:fs";
 import { ASSET_FILES, assembleAssets } from "../../packages/structure/assets.mjs";
+import { runtimeAssets } from "./scripts/runtime-assets.mjs";
 
 /** Serves (dev) and emits (build) the tree-sitter runtime + grammars under /tree-sitter/, fetched by the analysis worker only when a repo has Python/Go/Java/Rust/C# source. */
 function treeSitterAssets(): Plugin {
@@ -24,8 +25,26 @@ function treeSitterAssets(): Plugin {
   };
 }
 
+/** Serves (dev) and emits (build) the Code Runners' engines (Pyodide, esbuild-wasm, sql.js, wasmoon) under /runtimes/<engine>/<version>/ — see scripts/runtime-assets.mjs. */
+const RUNTIMES = runtimeAssets();
+function codeRunnerAssets(): Plugin {
+  return {
+    name: "omniforge-runtime-assets",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = decodeURIComponent((req.url ?? "").split("?")[0]!).replace(/^\//, "");
+        const f = RUNTIMES.files.find((x) => x.url === url); if (!f) return next();
+        res.setHeader("content-type", f.type); res.setHeader("cache-control", "no-cache");
+        fs.createReadStream(f.from).pipe(res);
+      });
+    },
+    generateBundle() { for (const f of RUNTIMES.files) this.emitFile({ type: "asset", fileName: f.url, source: fs.readFileSync(f.from) }); },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwind(), treeSitterAssets()],
+  plugins: [react(), tailwind(), treeSitterAssets(), codeRunnerAssets()],
+  define: { __RUNTIME_VERSIONS__: JSON.stringify(RUNTIMES.versions) },
   resolve: { alias: { "@codesandbox/nodebox": path.resolve(__dirname, "src/lib/nodebox-stub.ts"), "@": path.resolve(__dirname, "src") } }, // Nodebox: licence forbids our use; see nodebox-stub.ts
   server: { host: "0.0.0.0", port: 5173, strictPort: true, allowedHosts: ["workspace-ijwhnkin.v0.build"], proxy: { "/api": { target: "http://127.0.0.1:8787", changeOrigin: false } } },
   preview: { port: 5173, strictPort: true, proxy: { "/api": { target: "http://127.0.0.1:8787", changeOrigin: false } } },
