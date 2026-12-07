@@ -1,0 +1,4 @@
+machdep.cpu.brand_string: Intel(R) Core(TM) i9-9880H CPU @ 2.30GHz
+hw.physicalcpu: 8
+hw.logicalcpu: 16
+hw.memsize: 17179869184

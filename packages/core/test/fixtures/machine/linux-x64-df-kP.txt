@@ -1,0 +1,8 @@
+Filesystem              1024-blocks     Used Available Capacity Mounted on
+tmpfs                      16473424        0  16473424       0% /dev/shm
+/dev/vda                  264212084 11699424  60450588      17% /
+/dev/vdc                     454488   416192     29188      94% /opt/claude-code
+/dev/vdd                      50060    33000     16040      68% /opt/env-runner
+model_tools_unavailable           4        0         4       0% /mnt/sandboxing/model_tools_env/v1/python
+tmpfs                       8236712        0   8236712       0% /sys/fs/cgroup
+tmpfs                          1024        0      1024       0% /run/sandbox-telemetry

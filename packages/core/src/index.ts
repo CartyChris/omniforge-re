@@ -68,3 +68,6 @@ export * from "./preview/files.js";
 export * from "./run/runtimes.js";
 export * from "./linux/sandbox.js";
 export * from "./devtools/tools.js";
+export * from "./machine/hardware.js";
+export * from "./machine/envkeys.js";
+export * from "./machine/containers.js";
