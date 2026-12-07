@@ -13,6 +13,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@alexaltea/capstone-js": "5.0.9",
     "@codesandbox/sandpack-react": "^2.20.0",
     "@dagrejs/dagre": "^1.1.5",
     "@fontsource-variable/inter": "^5.2.8",
@@ -47,6 +48,7 @@
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.3.1",
     "v86": "0.5.494",
+    "wabt": "1.0.39",
     "zustand": "^5.0.8"
   },
   "devDependencies": {
