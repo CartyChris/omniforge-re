@@ -73,7 +73,7 @@ export function spawnPty(o: PtyOptions): Pty {
     backend, pid: child.pid,
     write: (d) => { if (!exited) child.stdin!.write(d); },
     resize: (c, r) => { pending = [clampSize(c, 2, 1000), clampSize(r, 1, 500)]; applySize(); },
-    kill: (s = "SIGHUP") => { if (exited || !child.pid) return; try { process.kill(-child.pid, s); } catch { try { child.kill(s); } catch { /* gone */ } } const pid = child.pid; setTimeout(() => { try { process.kill(-pid, "SIGKILL"); } catch { /* gone */ } }, 3000).unref(); },
+    kill: (s = "SIGHUP") => { if (exited || !child.pid) return; try { process.kill(-child.pid, s); } catch { try { child.kill(s); } catch { /* gone */ } } const pid = child.pid; setTimeout(() => { try { process.kill(-pid, "SIGKILL"); } catch { /* gone */ } }, 1000).unref(); },
     onData: (cb) => void dataCbs.push(cb), onExit: (cb) => { if (exited) cb(exitCode); else exitCbs.push(cb); },
   };
 }
