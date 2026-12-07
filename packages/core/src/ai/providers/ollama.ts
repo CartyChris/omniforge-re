@@ -20,6 +20,18 @@ export function toOllamaMessages(req: ChatRequest) {
   return out;
 }
 
+/** True when this config talks to Ollama's hosted API (ollama.com) instead of a local server. */
+export const isOllamaCloud = (cfg: Pick<ProviderConfig, "preset" | "baseUrl">) => cfg.preset === "ollama-cloud" || /^https:\/\/(?:www\.)?ollama\.com(?:\/|$)/i.test(cfg.baseUrl);
+
+/**
+ * Direct ollama.com calls use the names /api/tags returns (gpt-oss:120b); a local Ollama signed in to the cloud lists the same
+ * models with a "-cloud" tag suffix (gpt-oss:120b-cloud). Strip that suffix so a name copied from local Ollama works directly.
+ * A bare ":cloud" tag (gemma4:cloud) has no fixed direct equivalent, so it is left for the server to reject with its own message.
+ */
+export function ollamaDirectModelName(id: string): string {
+  return id.replace(/^([^:]+:[^:]+?)-cloud$/i, "$1");
+}
+
 const CAP_MAP: Record<string, Capability> = { completion: "chat", tools: "tools", vision: "vision", embedding: "embeddings", thinking: "reasoning", insert: "code" };
 
 export class OllamaProvider implements Provider {
@@ -27,13 +39,16 @@ export class OllamaProvider implements Provider {
   constructor(readonly cfg: ProviderConfig, private fetchImpl: typeof fetch = globalThis.fetch) {}
   get id() { return this.cfg.id; }
   get label() { return this.cfg.label; }
-  get local() { return true; }
+  /** Local unless the config says otherwise (Ollama Cloud). */
+  get local() { return this.cfg.local !== false; }
+  /** Ollama Cloud (and an Ollama behind an authenticating proxy) takes the key as a bearer token. */
+  private auth(): Record<string, string> { return this.cfg.apiKey ? { authorization: `Bearer ${this.cfg.apiKey}` } : {}; }
 
   async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
-    const tags: any = await (await http(this.cfg, "api/tags", { method: "GET", signal }, this.fetchImpl)).json();
+    const tags: any = await (await http(this.cfg, "api/tags", { method: "GET", headers: this.auth(), signal }, this.fetchImpl)).json();
     let running = new Set<string>();
     try {
-      const ps: any = await (await http(this.cfg, "api/ps", { method: "GET", signal }, this.fetchImpl)).json();
+      const ps: any = await (await http(this.cfg, "api/ps", { method: "GET", headers: this.auth(), signal }, this.fetchImpl)).json();
       running = new Set((ps.models ?? []).map((m: any) => m.name));
     } catch { /* /api/ps is optional on older servers */ }
     const out: ModelInfo[] = [];
@@ -42,7 +57,7 @@ export class OllamaProvider implements Provider {
       let caps: Capability[] | undefined;
       let paramsB = m.details?.parameter_size ? parseParamsB(String(m.details.parameter_size).toLowerCase()) : undefined;
       try {
-        const show: any = await (await http(this.cfg, "api/show", { method: "POST", json: { model: m.name }, signal }, this.fetchImpl)).json();
+        const show: any = await (await http(this.cfg, "api/show", { method: "POST", json: { model: m.name }, headers: this.auth(), signal }, this.fetchImpl)).json();
         const info = show.model_info ?? {};
         const key = Object.keys(info).find((k) => k.endsWith(".context_length"));
         if (key) ctx = Number(info[key]);
@@ -53,15 +68,15 @@ export class OllamaProvider implements Provider {
         }
       } catch { /* show is best-effort per model */ }
       out.push(finalize({
-        id: m.name, name: m.name, provider: this.id, local: true, contextWindow: ctx, paramsB, quantization: m.details?.quantization_level,
+        id: m.name, name: m.name, provider: this.id, local: this.local, contextWindow: ctx, paramsB, quantization: m.details?.quantization_level,
         sizeBytes: m.size, capabilities: caps, family: m.details?.family, loaded: running.has(m.name), modified: m.modified_at,
       }));
     }
-    return mergeManual(this.cfg, out, true);
+    return mergeManual(this.cfg, out, this.local);
   }
 
   async *chat(req: ChatRequest): AsyncGenerator<ChatEvent> {
-    const body: any = { model: req.model, messages: toOllamaMessages(req), stream: true };
+    const body: any = { model: isOllamaCloud(this.cfg) ? ollamaDirectModelName(req.model) : req.model, messages: toOllamaMessages(req), stream: true };
     const options: Record<string, unknown> = {};
     if (req.temperature !== undefined) options.temperature = req.temperature;
     if (req.maxTokens) options.num_predict = req.maxTokens;
@@ -70,7 +85,7 @@ export class OllamaProvider implements Provider {
     if (req.tools?.length) body.tools = req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
     if (req.json) body.format = typeof req.json === "object" ? req.json : "json";
     if (req.reasoning) body.think = req.reasoning === "off" ? false : req.reasoning;
-    const res = await http(this.cfg, "api/chat", { method: "POST", json: body, signal: req.signal }, this.fetchImpl);
+    const res = await http(this.cfg, "api/chat", { method: "POST", json: body, headers: this.auth(), signal: req.signal }, this.fetchImpl);
     let sawTool = false;
     let n = 0;
     for await (const j of ndjson(res, req.signal)) {
@@ -93,16 +108,17 @@ export class OllamaProvider implements Provider {
   }
 
   async embed(model: string, input: string[], signal?: AbortSignal): Promise<number[][]> {
-    const j: any = await (await http(this.cfg, "api/embed", { method: "POST", json: { model, input }, signal }, this.fetchImpl)).json();
+    const j: any = await (await http(this.cfg, "api/embed", { method: "POST", json: { model, input }, headers: this.auth(), signal }, this.fetchImpl)).json();
     return j.embeddings ?? [];
   }
 
   async health(signal?: AbortSignal): Promise<ProviderStatus> {
     const t = Date.now();
     try {
-      const v: any = await (await http(this.cfg, "api/version", { method: "GET", signal }, this.fetchImpl)).json();
-      const tags: any = await (await http(this.cfg, "api/tags", { method: "GET", signal }, this.fetchImpl)).json();
-      return { ok: true, latencyMs: Date.now() - t, version: v.version, models: (tags.models ?? []).length };
+      // /api/tags proves the server answers and (for Ollama Cloud) that the key is accepted; /api/version is optional (not every host serves it).
+      const tags: any = await (await http(this.cfg, "api/tags", { method: "GET", headers: this.auth(), signal }, this.fetchImpl)).json();
+      const v: any = await http(this.cfg, "api/version", { method: "GET", headers: this.auth(), signal }, this.fetchImpl).then((r) => r.json(), () => ({}));
+      return { ok: true, latencyMs: Date.now() - t, version: v?.version, models: (tags.models ?? []).length };
     } catch (e) {
       return { ok: false, latencyMs: Date.now() - t, error: (e as Error).message };
     }
