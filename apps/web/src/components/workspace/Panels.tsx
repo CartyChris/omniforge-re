@@ -5,7 +5,9 @@ import { createSnapshot, diffSnapshots, restoreSnapshot } from "@omniforge/core"
 import { useApp } from "@/lib/store";
 import { readSSE } from "@/lib/bridge";
 import { ago, cn } from "@/lib/utils";
-import { Badge, Button, EmptyState, Input, Spinner } from "@/components/ui/primitives";
+import { Badge, Button, EmptyState, Input, Segmented, Spinner } from "@/components/ui/primitives";
+import { ContainerSandbox, HostTerminal } from "@/components/terminal";
+import { canUseHostTerminal } from "@/lib/hostterm";
 import type { WorkspaceApi } from "@/lib/workspace";
 
 export interface Marker { path: string; line: number; col: number; severity: "error" | "warning" | "info"; message: string }
@@ -46,7 +48,25 @@ export function useRunner(rootId?: string, onDevUrl?: (u: string) => void) {
   return { runs, run, cancel };
 }
 
-export function TerminalPanel({ runner, disabled }: { runner: ReturnType<typeof useRunner>; disabled?: string }) {
+/** Workspace terminal: an interactive shell (PTY), a disposable container, or the one-shot command runner (the original mode). */
+export function TerminalPanel({ runner, disabled, rootId }: { runner: ReturnType<typeof useRunner>; disabled?: string; rootId?: string }) {
+  const bridge = useApp((s) => s.bridge);
+  const [mode, setMode] = useState<"shell" | "container" | "run">(() => { try { return (localStorage.getItem("omniforge.terminal.mode") as "shell" | "container" | "run") || "shell"; } catch { return "shell"; } });
+  const pick = (m: "shell" | "container" | "run") => { setMode(m); try { localStorage.setItem("omniforge.terminal.mode", m); } catch { /* storage blocked */ } };
+  if (!canUseHostTerminal(bridge)) return <CommandRunner runner={runner} disabled={disabled} />;
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-center gap-2 border-b border-line px-2 py-1"><Segmented size="sm" value={mode} onChange={pick} options={[{ value: "shell", label: "Shell", title: "Interactive terminal on this Mac" }, { value: "container", label: "Container", title: "Disposable Linux container" }, { value: "run", label: "Run command", title: "One-shot commands in the approved folder" }]} /></div>
+      <div className="min-h-0 flex-1">
+        {mode === "shell" && <HostTerminal key={rootId ?? "home"} root={rootId} autoStart />}
+        {mode === "container" && <ContainerSandbox root={rootId} />}
+        {mode === "run" && <CommandRunner runner={runner} disabled={disabled} />}
+      </div>
+    </div>
+  );
+}
+
+function CommandRunner({ runner, disabled }: { runner: ReturnType<typeof useRunner>; disabled?: string }) {
   const [cmd, setCmd] = useState(""); const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [runner.runs[0]?.out]);
   if (disabled) return <EmptyState icon={<SquareTerminal className="size-5" />} title="Terminal needs the desktop app" body={disabled} />;

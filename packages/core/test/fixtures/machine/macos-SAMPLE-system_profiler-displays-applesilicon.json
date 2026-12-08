@@ -1,0 +1,23 @@
+{
+  "SPDisplaysDataType": [
+    {
+      "_name": "Apple M2 Pro",
+      "spdisplays_mtlgpufamilysupport": "spdisplays_metal3",
+      "spdisplays_ndrvs": [
+        {
+          "_name": "Color LCD",
+          "_spdisplays_display-product-id": "a050",
+          "_spdisplays_pixels": "3456 x 2234",
+          "spdisplays_main": "spdisplays_yes",
+          "spdisplays_mirror": "spdisplays_off",
+          "spdisplays_online": "spdisplays_yes"
+        }
+      ],
+      "spdisplays_vendor": "sppci_vendor_Apple",
+      "sppci_bus": "spdisplays_builtin",
+      "sppci_cores": "19",
+      "sppci_device_type": "spdisplays_gpu",
+      "sppci_model": "Apple M2 Pro"
+    }
+  ]
+}

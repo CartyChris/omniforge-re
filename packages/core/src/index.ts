@@ -89,3 +89,6 @@ export * from "./hardware/modelfit.js";
 export * from "./hardware/matmul.js";
 export * from "./hardware/serial.js";
 export * from "./binary/index.js";
+export * from "./machine/hardware.js";
+export * from "./machine/envkeys.js";
+export * from "./machine/containers.js";

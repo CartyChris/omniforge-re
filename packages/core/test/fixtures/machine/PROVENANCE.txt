@@ -1,0 +1,13 @@
+Provenance of the hardware / container fixtures.
+
+REAL captures (this Linux build machine, 2026-12-07, Ubuntu 24.04 x86_64 VM, Docker Engine 29.10.0):
+  linux-x64-cpuinfo.txt        cat /proc/cpuinfo
+  linux-x64-meminfo.txt        cat /proc/meminfo
+  linux-x64-df-kP.txt          df -kP
+  linux-x64-lscpu.txt          lscpu
+  linux-ubuntu-os-release.txt  cat /etc/os-release
+  docker-29.10-*               docker images|ps --format '{{json .}}', docker version --format json (with and without a running daemon), docker context show
+
+DOCUMENTED SAMPLES (files named *-SAMPLE-*): no Mac, NVIDIA GPU or lspci was available here. They follow the documented output
+formats of macOS sysctl(8), sw_vers(1), pmset(1) -g batt, system_profiler SPDisplaysDataType -json (key names as emitted on macOS 13-15),
+df -kP on APFS, pciutils lspci(8) default format and nvidia-smi --query-gpu CSV. They are NOT recordings; re-capture on real hardware.

@@ -1,0 +1,12 @@
+Filesystem     1024-blocks      Used Available Capacity  Mounted on
+/dev/disk3s1s1   971350180  10487728 512145304     3%    /
+devfs                  211       211         0   100%    /dev
+/dev/disk3s6     971350180   3145748 512145304     1%    /System/Volumes/VM
+/dev/disk3s2     971350180   6512140 512145304     2%    /System/Volumes/Preboot
+/dev/disk3s4     971350180      5244 512145304     1%    /System/Volumes/Update
+/dev/disk1s2        512000      6012    490576     2%    /System/Volumes/xarts
+/dev/disk1s1        512000      5508    490576     2%    /System/Volumes/iSCPreboot
+/dev/disk1s3        512000      1556    490576     1%    /System/Volumes/Hardware
+/dev/disk3s5     971350180 434398392 512145304    46%    /System/Volumes/Data
+map auto_home            0         0         0   100%    /System/Volumes/Data/home
+/dev/disk5s1     976284128 120394872 855889256    13%    /Volumes/Backup Drive
