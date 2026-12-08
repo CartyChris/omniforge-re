@@ -9,10 +9,10 @@ import { scan } from "../../../scripts/check-bundle.mjs";
 
 describe("licence policy", () => {
   it("accepts permissive licences and OR-expressions with at least one allowed side", () => {
-    for (const l of ["MIT", "ISC", "Apache-2.0", "(MIT OR GPL-3.0)", "Apache-2.0 OR MIT", "(MPL-2.0 OR Apache-2.0)", "BSD-3-Clause AND MIT"]) expect(acceptable(l, policy.allowed), l).toBe(true);
+    for (const l of ["MIT", "ISC", "Apache-2.0", "(MIT OR GPL-3.0)", "Apache-2.0 OR MIT", "(MPL-2.0 OR Apache-2.0)", "BSD-3-Clause AND MIT", "MPL-2.0", "MIT AND Zlib"]) expect(acceptable(l, policy.allowed), l).toBe(true);
   });
   it("rejects copyleft, source-available, non-commercial, unknown and unparsable licences", () => {
-    for (const l of ["GPL-3.0", "AGPL-3.0-only", "LGPL-3.0-or-later", "MPL-2.0", "FSL-1.1-MIT", "BUSL-1.1", "SSPL-1.0", "CC-BY-NC-4.0", "Unknown", "SEE LICENSE IN LICENSE.md", "(GPL-3.0 AND MIT)", "MIT/Apache-2.0", ""]) expect(acceptable(l, policy.allowed), l).toBe(false);
+    for (const l of ["GPL-3.0", "AGPL-3.0-only", "LGPL-3.0-or-later", "FSL-1.1-MIT", "BUSL-1.1", "SSPL-1.0", "CC-BY-NC-4.0", "Unknown", "SEE LICENSE IN LICENSE.md", "(GPL-3.0 AND MIT)", "MIT/Apache-2.0", ""]) expect(acceptable(l, policy.allowed), l).toBe(false);
   });
 });
 
