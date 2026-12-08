@@ -14,3 +14,9 @@ linux.iso
   SHA-256 b311d065b9acc17e5bf1dd4d12f06e70efaf2f0d8b2c7be3bbbb25076f494885
 
 The emulator itself (v86, https://github.com/copy/v86) is BSD-2-Clause and comes from the npm package "v86".
+
+bzImage (1.6 guest: networking, 9p host folder, large files)
+  Linux 6.8 (i386, built from Ubuntu's linux-source-6.8.0 with scripts/linux-image/kernel.config) with an embedded
+  initramfs holding the Buildroot root filesystem from linux.iso above plus scripts/linux-image/overlay.
+  Licence: GPL v2 (Linux, BusyBox), MIT (Lua). Corresponding source: https://www.kernel.org/ (v6.8), Ubuntu
+  linux-source-6.8.0, and the build script scripts/linux-image/build.sh in the OmniForge RE repository.
