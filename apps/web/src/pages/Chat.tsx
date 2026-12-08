@@ -90,6 +90,8 @@ export default function ChatPage() {
   const { guard, dialog } = useAuthorization();
   const chats = useMemo(() => ((project?.conversations ?? []) as Chat[]).filter((c) => c.id.startsWith(PREFIX)).reverse(), [project?.conversations]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  /** id for the first chat when there are none yet, so Mission/References can be set up before the first message */
+  const [draftId] = useState(() => `${PREFIX}${uid("c")}`);
   // activeId of a chat not saved yet = a fresh conversation; otherwise show the chosen (or latest) one
   const isNew = activeId !== null && !chats.some((c) => c.id === activeId);
   const active = isNew ? undefined : chats.find((c) => c.id === activeId) ?? chats[0];
@@ -152,7 +154,7 @@ export default function ChatPage() {
     if (!q || busy.current || !model) return null;
     const fl = base ? [] : files; const images = fl.filter(isImage); const others = fl.filter((f) => !isImage(f));
     if (images.length && !model.capabilities.includes("vision")) { toast.error(`${model.name ?? model.id} can't read images. Pick a vision-capable model or remove the images.`); return null; }
-    const id = chatId ?? (isNew ? activeId! : active?.id ?? `${PREFIX}${uid("c")}`); setActiveId(id);
+    const id = chatId ?? (isNew ? activeId! : active?.id ?? draftId); setActiveId(id);
     // read the conversation fresh from the store: automatic mission turns run back to back
     const prior = base ?? ((useApp.getState().project?.conversations ?? []) as Chat[]).find((c) => c.id === id)?.messages ?? [];
     busy.current = true;
@@ -174,7 +176,7 @@ export default function ChatPage() {
       const withMission = mode !== "quick" && !!sc.missionOn && !!sc.mission?.goal.trim();
       const tools = withMission ? o.tools ?? missionTools(() => missionOf(id), (m) => setMission(id, m)) : undefined;
       if (tools && !model.capabilities.includes("tools")) throw new Error(`Mission mode needs a tool-calling model; ${model.name ?? model.id} can't call tools. Pick another model or turn the mission off.`);
-      const prep = await prepareTurn({ scope: id, query: q, prior, model, provider: raw, signal: ctrl.signal, withMission: mode !== "quick" });
+      const prep = await prepareTurn({ scope: id, query: q, prior, model, provider: raw, signal: ctrl.signal, withMission: mode !== "quick", baseSystemTokens: mode === "orchestrator" ? 1_100 : 350 });
       setCtxInfo(prep.tokens); lastCited.current = prep.cited;
       if (prep.compacted) toast.info(`Context compacted: ${prep.compacted.removed.length} earlier messages summarised (~${prep.compacted.tokensBefore.toLocaleString()} → ~${prep.compacted.tokensAfter.toLocaleString()} tokens).`);
       if (prep.compactError) toast.warning(prep.compactError);
@@ -250,7 +252,7 @@ export default function ChatPage() {
     const model = selected; if (!model || missionRunning) return;
     if (mode === "quick") { toast.error("Run until done needs Single model or Orchestrator mode (Quick has no tools)."); return; }
     if (!model.capabilities.includes("tools")) { toast.error(`${model.name ?? model.id} can't call tools, which mission runs need.`); return; }
-    const id = isNew ? activeId! : active?.id ?? `${PREFIX}${uid("c")}`; setActiveId(id);
+    const id = isNew ? activeId! : active?.id ?? draftId; setActiveId(id);
     const ctrl = new AbortController(); missionAbort.current = ctrl; setMissionRunning(true);
     try {
       const { providers } = await loadProviders(); const raw = providers.find((p) => p.id === model.provider);
@@ -289,7 +291,7 @@ export default function ChatPage() {
     return errs.length ? `Fix these errors from the preview console:\n${errs.slice(-20).join("\n")}` : "Check the code for errors and fix them (the preview console showed none).";
   };
   const submit = (q: string, base?: Msg[]) => (mode === "orchestrator" ? guard(() => void send(q, base)) : void send(q, base));
-  const scopeId = active?.id ?? activeId ?? undefined;
+  const scopeId = active?.id ?? activeId ?? draftId;
   const scope = useScope(scopeId);
   const compaction = scope.compactions.at(-1);
   const compactAfter = compaction ? shown.reduce((at, m, i) => (compaction.removed.includes(m.id) ? i : at), -1) : -1;

@@ -151,7 +151,7 @@ export async function prepareTurn(o: { scope: string; query: string; prior: Chat
   }
   if (s.feedback) parts.push(s.feedback);
   const { budget, window } = promptBudget(o.model, { override: ctxOverride(o.model) });
-  const fixed = (o.baseSystemTokens ?? 1_200) + estimateTokens(parts.join("\n\n")) + estimateTokens(o.query) + 16;
+  const fixed = (o.baseSystemTokens ?? 400) + estimateTokens(parts.join("\n\n")) + estimateTokens(o.query) + 16;
   let { history, note } = effectiveHistory(msgs, s.compactions);
   let compacted: Compaction | undefined; let compactError: string | undefined;
   const check = checkBudget({ fixedTokens: fixed + estimateTokens(compactionSystemText(note)), history, budget });
