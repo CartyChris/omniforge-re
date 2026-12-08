@@ -134,8 +134,9 @@ export class BridgeDemux {
   private capturing: { id: string; lines: string[]; partial: string } | null = null;
   private atLineStart = true;
   /** Requests larger than this are dropped (and reported) rather than buffered forever. */
-  constructor(private maxRequestBytes = 64 * 1024 * 1024) {}
+  private maxRequestBytes: number;
   private captured = 0;
+  constructor(maxRequestBytes = 64 * 1024 * 1024) { this.maxRequestBytes = maxRequestBytes; }
 
   feed(chunk: string): { display: string; requests: BridgeRequest[]; errors: string[] } {
     let display = ""; const requests: BridgeRequest[] = []; const errors: string[] = [];
