@@ -149,3 +149,16 @@ describe("browser JS module helpers", () => {
     expect(resolveVirtual(files, "src/main.ts", "./missing")).toBeUndefined();
   });
 });
+
+// Opt-in: calls the real Compiler Explorer API (OMNIFORGE_LIVE_GODBOLT=1; behind a proxy also NODE_USE_ENV_PROXY=1).
+describe.skipIf(!process.env.OMNIFORGE_LIVE_GODBOLT)("Compiler Explorer, live", () => {
+  it("picks a Rust compiler from the live list and runs a program through it", async () => {
+    const h = { accept: "application/json" };
+    const langs = (await (await fetch("https://godbolt.org/api/languages?fields=id,defaultCompiler", { headers: h })).json()) as { id: string; defaultCompiler: string }[];
+    const list = await (await fetch("https://godbolt.org/api/compilers/rust?fields=id,name,lang,supportsExecute,semver,instructionSet", { headers: h })).json();
+    const c = pickCompiler(list, langs.find((l) => l.id === "rust")?.defaultCompiler)!;
+    expect(c.supportsExecute).toBe(true);
+    const r = await fetch(`https://godbolt.org/api/compiler/${c.id}/compile`, { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify(godboltRequest("rust", 'fn main(){println!("hi {}", 6*7);}')) });
+    expect(godboltResult(await r.json(), c.name, 0)).toMatchObject({ stdout: "hi 42\n", code: 0 });
+  }, 60_000);
+});
