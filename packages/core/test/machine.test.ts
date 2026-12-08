@@ -4,7 +4,7 @@ import {
   cpuFromSysctl, parseDf, parseLinuxBattery, parseLspci, parseNvidiaSmi, parseOllamaTags, parseOsRelease, parsePmsetBatt, parseProcCpuinfo, parseProcMeminfo,
   parseSizeText, parseSwVers, parseSysctl, parseSystemProfilerDisplays, usableModelMemoryBytes,
 } from "../src/machine/hardware";
-import { ENV_END, ENV_START, KNOWN_ENV_KEYS, envKeyStatuses, maskSecret, parseLoginEnv } from "../src/machine/envkeys";
+import { ENV_END, ENV_START, KNOWN_ENV_KEYS, envKeyStatuses, maskEnvSecret as maskSecret, parseLoginEnv } from "../src/machine/envkeys";
 import { CONTAINER_LABEL, CONTAINER_PRESETS, containerExecArgs, containerRunArgs, containerStopArgs, dockerFlavor, imageProblem, parseContainers, parseHumanSize, parseImages } from "../src/machine/containers";
 
 const fx = (f: string) => fs.readFileSync(new URL(`./fixtures/machine/${f}`, import.meta.url), "utf8");

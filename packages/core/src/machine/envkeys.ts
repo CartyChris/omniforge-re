@@ -66,7 +66,7 @@ export function parseLoginEnv(out: string, names: Set<string> = KNOWN_ENV_NAMES)
 const PREFIXES = /^(sk-ant-(?:api\d+-)?|sk-or-v1-|sk-proj-|sk-svcacct-|sk-|gsk_|xai-|hf_|ghp_|gho_|ghu_|github_pat_|nvapi-|AIza|fw_|csk-|pplx-|vck_)/;
 
 /** "sk-proj-abc…wxyz": a known vendor prefix plus the last 4 characters, only when the key is long enough that this reveals little. */
-export function maskSecret(v: string): string {
+export function maskEnvSecret(v: string): string {
   const t = v.trim();
   if (t.length < 12) return "…";
   const prefix = PREFIXES.exec(t)?.[1] ?? "";
@@ -76,5 +76,5 @@ export function maskSecret(v: string): string {
 
 export interface EnvKeyStatus { name: string; provider: string; present: boolean; masked?: string }
 export function envKeyStatuses(found: Map<string, string>): EnvKeyStatus[] {
-  return KNOWN_ENV_KEYS.map((k) => { const v = found.get(k.name); return v ? { name: k.name, provider: k.provider, present: true, masked: maskSecret(v) } : { name: k.name, provider: k.provider, present: false }; });
+  return KNOWN_ENV_KEYS.map((k) => { const v = found.get(k.name); return v ? { name: k.name, provider: k.provider, present: true, masked: maskEnvSecret(v) } : { name: k.name, provider: k.provider, present: false }; });
 }

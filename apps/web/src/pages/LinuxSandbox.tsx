@@ -71,7 +71,7 @@ export default function LinuxSandbox() {
   const line = useRef("");
 
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, []);
-  useEffect(() => { onVmFile((name, bytes) => { downloadBlob(name, bytes, "application/octet-stream"); toast.success(`${name} saved from the VM (${fmtBytes(bytes.length)}, sha256 verified)`); }); return () => onVmFile(null); }, []);
+  useEffect(() => { onVmFile((name, bytes) => { downloadBlob(name, bytes as Uint8Array<ArrayBuffer>, "application/octet-stream"); toast.success(`${name} saved from the VM (${fmtBytes(bytes.length)}, sha256 verified)`); }); return () => onVmFile(null); }, []);
 
   // the terminal mirrors the VM's serial port; keystrokes go straight to the shell
   useEffect(() => {
@@ -125,7 +125,7 @@ export default function LinuxSandbox() {
   };
   const download = async () => {
     const p = dlPath.trim(); if (!p) return; setBusy(true);
-    try { const f = await downloadFile(p); downloadBlob(f.name, f.bytes, "application/octet-stream"); toast.success(`${f.name} downloaded (${fmtBytes(f.bytes.length)}, sha256 ${f.sha256.slice(0, 12)}… verified)`); }
+    try { const f = await downloadFile(p); downloadBlob(f.name, f.bytes as Uint8Array<ArrayBuffer>, "application/octet-stream"); toast.success(`${f.name} downloaded (${fmtBytes(f.bytes.length)}, sha256 ${f.sha256.slice(0, 12)}… verified)`); }
     catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
   const wsFiles = Object.entries(project?.workspace.files ?? {}).filter(([, c]) => typeof c === "string" && c.length < 512 * 1024);
@@ -226,7 +226,7 @@ export default function LinuxSandbox() {
               <span className="mr-2 text-faint">{c.recent ? "↺" : "›"}</span>{c.label}</button>))}
         </div>}
         <CardBody className={cn("grid gap-0 p-0", full && "flex-1")}>
-          <div className={cn("relative min-h-[22rem] p-2", full ? "h-full" : "h-[60dvh]", dragging && "ring-2 ring-inset ring-accent")} style={{ background: (THEMES[prefs.theme] ?? THEMES.Midnight).background }} data-testid="linux-terminal"
+          <div className={cn("relative min-h-[22rem] p-2", full ? "h-full" : "h-[60dvh]", dragging && "ring-2 ring-inset ring-accent")} style={{ background: (THEMES[prefs.theme] ?? THEMES.Midnight)!.background }} data-testid="linux-terminal"
             onDragOver={(e) => { if (ready && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); if (ready) void uploadFiles(Array.from(e.dataTransfer.files)); }}>
