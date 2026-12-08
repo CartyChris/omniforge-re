@@ -71,7 +71,7 @@ export function BestOfView({ info }: { info: BestOfInfo }) {
 /** Shown in the chat log where older messages were compacted; the summary can be read and the compaction undone. */
 export function CompactionNotice({ c, count, onUndo }: { c: Compaction; count: number; onUndo: () => void }) {
   return (
-    <div className="rounded-lg border border-dashed border-line bg-elevated/60 px-3 py-2 text-xs text-muted" role="note" data-testid="compaction-notice">
+    <div className="rounded-lg border border-dashed border-line bg-elevated/60 px-3 py-2 text-xs text-muted" role="note" data-testid="compaction-notice" data-compaction-id={c.id}>
       <div className="flex flex-wrap items-center gap-2"><span>Context compacted: {count} earlier message{count === 1 ? "" : "s"} summarised into a mission-state note (~{c.tokensBefore.toLocaleString()} → ~{c.tokensAfter.toLocaleString()} tokens, {c.method === "model" ? "model summary" : "extractive summary"}). Pins and the plan were kept.</span><Button size="xs" variant="ghost" onClick={onUndo}>Undo compaction</Button></div>
       <details className="mt-1"><summary className="cursor-pointer">View summary</summary><div className="mt-1 whitespace-pre-wrap text-fg" data-testid="compaction-summary">{c.summary}</div></details>
     </div>

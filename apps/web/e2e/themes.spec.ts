@@ -65,12 +65,13 @@ test("every theme × accent meets the WCAG contrast minimums, measured on the re
 test("axe finds no colour-contrast (or other serious) violations in any theme", async ({ page }) => {
   test.setTimeout(240_000);
   const errors = await prepare(page);
+  await page.emulateMedia({ reducedMotion: "reduce" }); // measure the settled page, not text midway through the page-enter fade
   const bad: string[] = [];
   for (const t of THEMES) {
     await page.goto("/#/settings");
     await page.getByRole("radio", { name: `${t.label} theme` }).click();
     for (const route of ["", "settings", "chat"]) {
-      await page.goto(`/#/${route}`); await page.waitForTimeout(300);
+      await page.goto(`/#/${route}`); await page.locator("main h1").first().waitFor(); await page.waitForTimeout(300);
       const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
       for (const v of r.violations.filter((x) => x.impact === "serious" || x.impact === "critical")) bad.push(`${t.id} /${route}: ${v.id} × ${v.nodes.length} (${v.nodes[0]?.html.slice(0, 90)})`);
     }

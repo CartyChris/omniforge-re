@@ -35,7 +35,7 @@ test("Python runs in Pyodide under the production CSP: output, exit codes, trace
   await runAndWait(page);
   console.log(`[runtimes] Python first run (cold Pyodide load) ${Date.now() - t0} ms`);
   await expect(out(page)).toHaveText("45\n");
-  await expect(page.getByText("exit 0")).toBeVisible();
+  await expect(page.getByText("exit 0", { exact: true })).toBeVisible();
   await expect(page.getByTestId("runner-status")).toContainText(/Pyodide 314\.\d+\.\d+/);
   await expect(page.getByTestId("runner-status")).toContainText("runs on this device");
 
@@ -45,14 +45,14 @@ test("Python runs in Pyodide under the production CSP: output, exit codes, trace
   await expect(out(page)).toContainText("Traceback (most recent call last)");
   await expect(out(page)).toContainText('helper.py", line 2, in boom');
   await expect(out(page)).toContainText("ZeroDivisionError: division by zero");
-  await expect(page.getByText("exit 1")).toBeVisible();
+  await expect(page.getByText("exit 1", { exact: true })).toBeVisible();
 
   await open(page, { "main.py": "import sys\nname = input()\nprint('hi', name, sys.argv[1:])\nsys.exit(3)\n" });
   await page.getByLabel("Standard input").fill("Ada\n");
   await page.getByLabel("Program arguments").fill('--x "two words"');
   await runAndWait(page);
   await expect(out(page)).toHaveText("hi Ada ['--x', 'two words']\n");
-  await expect(page.getByText("exit 3")).toBeVisible();
+  await expect(page.getByText("exit 3", { exact: true })).toBeVisible();
   noErrors(errors);
 });
 
@@ -63,18 +63,18 @@ test("TypeScript is bundled by esbuild-wasm and runs in the sandboxed runner; JS
   await runAndWait(page);
   await expect(out(page)).toContainText("total: 6");
   await expect(out(page)).toContainText("to stderr");
-  await expect(page.getByText("exit 0")).toBeVisible();
+  await expect(page.getByText("exit 0", { exact: true })).toBeVisible();
   await expect(page.getByTestId("runner-status")).toContainText("esbuild");
 
   await open(page, { "main.ts": "const n: number = 1;\nthrow new TypeError(`bad ${n}`);\n" });
   await runAndWait(page);
   await expect(out(page)).toContainText("TypeError: bad 1");
-  await expect(page.getByText("exit 1")).toBeVisible();
+  await expect(page.getByText("exit 1", { exact: true })).toBeVisible();
 
   await open(page, { "main.ts": "const x: number = ;\n" });
   await runAndWait(page);
   await expect(out(page)).toContainText("main.ts:1:");
-  await expect(page.getByText("exit 1")).toBeVisible();
+  await expect(page.getByText("exit 1", { exact: true })).toBeVisible();
   noErrors(errors);
 });
 
@@ -99,7 +99,7 @@ test("a React component renders in the preview (React from esm.sh, mocked with t
   await expect(frame.getByRole("heading", { name: "Rendered by React" })).toBeVisible();
   await frame.getByRole("button", { name: "count 41" }).click();
   await expect(frame.getByRole("button", { name: "count 42" })).toBeVisible();
-  await expect(page.getByText("exit 0")).toBeVisible();
+  await expect(page.getByText("exit 0", { exact: true })).toBeVisible();
   noErrors(errors);
 });
 
@@ -116,19 +116,19 @@ test("SQL runs in SQLite (sql.js) and Lua in wasmoon, with errors as exit 1", as
   await open(page, { "main.sql": "SELECT * FROM missing;\n" });
   await runAndWait(page);
   await expect(out(page)).toContainText("no such table: missing");
-  await expect(page.getByText("exit 1")).toBeVisible();
+  await expect(page.getByText("exit 1", { exact: true })).toBeVisible();
 
   await open(page, { "main.lua": 'local u = require("util")\nprint("lua", u.answer(), _VERSION)\nio.write("name=", io.read(), "\\n")\n', "util.lua": "return { answer = function() return 6 * 7 end }\n" });
   await page.getByLabel("Standard input").fill("Ada\n");
   await runAndWait(page);
   await expect(out(page)).toContainText("lua\t42\tLua 5.4");
   await expect(out(page)).toContainText("name=Ada");
-  await expect(page.getByText("exit 0")).toBeVisible();
+  await expect(page.getByText("exit 0", { exact: true })).toBeVisible();
 
   await open(page, { "main.lua": 'error("kaput")\n' });
   await runAndWait(page);
   await expect(out(page)).toContainText("kaput");
-  await expect(page.getByText("exit 1")).toBeVisible();
+  await expect(page.getByText("exit 1", { exact: true })).toBeVisible();
   noErrors(errors);
 });
 
@@ -145,7 +145,7 @@ test("Rust runs on Compiler Explorer only after consent; the exact request is se
     }
     if (u.pathname === "/api/compiler/r11000/compile" && route.request().method() === "POST") {
       bodies.push(route.request().postDataJSON());
-      if (mode === "429") return route.fulfill({ status: 429, headers: { ...cors, "retry-after": "17" }, body: "slow down" });
+      if (mode === "429") return route.fulfill({ status: 429, headers: { ...cors, "retry-after": "17", "access-control-expose-headers": "retry-after" } /* not CORS-safelisted: hidden unless exposed */, body: "slow down" });
       if (mode === "build-error") return route.fulfill({ headers: cors, json: { code: -1, didExecute: false, stdout: [], stderr: [{ text: "Build failed" }], buildResult: { code: 1, stdout: [], stderr: [{ text: "\u001b[1m\u001b[91merror[E0308]\u001b[0m: mismatched types" }] } } });
       return route.fulfill({ headers: cors, json: { code: 0, stdout: [{ text: "hi 42" }], stderr: [], didExecute: true, buildResult: { code: 0, stdout: [], stderr: [] } } });
     }
@@ -160,7 +160,7 @@ test("Rust runs on Compiler Explorer only after consent; the exact request is se
   expect(bodies).toHaveLength(0);
   await page.getByTestId("runner-consent").click();
   await expect(out(page)).toHaveText("hi 42\n", { timeout: 30_000 });
-  await expect(page.getByText("exit 0")).toBeVisible();
+  await expect(page.getByText("exit 0", { exact: true })).toBeVisible();
   expect(bodies).toEqual([{ source: src, options: { userArguments: "", executeParameters: { args: [], stdin: "" }, compilerOptions: { executorRequest: true }, filters: { execute: true }, tools: [] }, lang: "rust", allowStoreCodeDebug: false }]);
   await expect(page.getByTestId("runner-status")).toContainText("rustc 1.100.0");
 
@@ -170,13 +170,13 @@ test("Rust runs on Compiler Explorer only after consent; the exact request is se
   await expect(out(page)).toContainText("error[E0308]: mismatched types");
   await expect(out(page)).not.toContainText("\u001b");
   await expect(out(page)).toContainText("Build failed (exit 1).");
-  await expect(page.getByText("exit 1")).toBeVisible();
+  await expect(page.getByText("exit 1", { exact: true })).toBeVisible();
 
   mode = "429";
   await page.getByTestId("runner-run").click();
   await expect(out(page)).toContainText("godbolt.org is rate-limiting requests (HTTP 429) — try again in 17 s.");
   expect(bodies).toHaveLength(3);
-  noErrors(errors);
+  noErrors(errors.filter((e) => !/status of 429 \(Too Many Requests\) @ https:\/\/godbolt\.org/.test(e))); // the browser logs the deliberate 429
 });
 
 test("the engine files ship with the app (same origin)", async ({ request }) => {

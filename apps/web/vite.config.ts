@@ -5,6 +5,22 @@ import path from "node:path";
 import fs from "node:fs";
 import { ASSET_FILES, assembleAssets } from "../../packages/structure/assets.mjs";
 import { runtimeAssets } from "./scripts/runtime-assets.mjs";
+import { CSP, PREVIEW_CSP, PREVIEW_PATH } from "./scripts/csp.mjs";
+
+/**
+ * `OMNIFORGE_PREVIEW_CSP=1 vite preview` sends the production Content-Security-Policy as a real response header (the policy
+ * vercel.json applies). Used by e2e checks that cannot inject the policy through request interception — e.g. a WebSocket to the
+ * desktop engine on loopback, which Chromium only allows from a document actually served from a loopback address.
+ */
+function productionCspPreview(): Plugin {
+  return {
+    name: "omniforge-production-csp-preview",
+    configurePreviewServer(server) {
+      if (process.env.OMNIFORGE_PREVIEW_CSP !== "1") return;
+      server.middlewares.use((req, res, next) => { res.setHeader("content-security-policy", (req.url ?? "").split("?")[0] === PREVIEW_PATH ? PREVIEW_CSP : CSP); next(); });
+    },
+  };
+}
 
 /** Serves (dev) and emits (build) the tree-sitter runtime + grammars under /tree-sitter/, fetched by the analysis worker only when a repo has Python/Go/Java/Rust/C# source. */
 function treeSitterAssets(): Plugin {
@@ -43,7 +59,7 @@ function codeRunnerAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwind(), treeSitterAssets(), codeRunnerAssets()],
+  plugins: [react(), tailwind(), treeSitterAssets(), codeRunnerAssets(), productionCspPreview()],
   define: { __RUNTIME_VERSIONS__: JSON.stringify(RUNTIMES.versions) },
   resolve: { alias: { "@codesandbox/nodebox": path.resolve(__dirname, "src/lib/nodebox-stub.ts"), "@": path.resolve(__dirname, "src") } }, // Nodebox: licence forbids our use; see nodebox-stub.ts
   server: { host: "0.0.0.0", port: 5173, strictPort: true, allowedHosts: ["workspace-ijwhnkin.v0.build"], proxy: { "/api": { target: "http://127.0.0.1:8787", changeOrigin: false } } },

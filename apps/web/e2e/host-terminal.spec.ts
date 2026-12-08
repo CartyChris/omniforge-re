@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { noErrors, mockModelSettings, mockProvider, prepare, underProductionCsp } from "./helpers";
+import { noErrors, mockModelSettings, mockProvider, prepare } from "./helpers";
+
+const CSP_ORIGIN = "http://127.0.0.1:5174";
 
 const UI_TOKEN = "ui-token-for-e2e-0123456789abcdef";
 
@@ -20,8 +22,10 @@ async function asDesktop(page: import("@playwright/test").Page) {
 
 test("desktop: Workspace Shell — full-access approval once, real PTY over WebSocket (42, Ctrl-C, exit), under the production CSP", async ({ page }) => {
   const errors = await asDesktop(page);
-  await underProductionCsp(page); // ws://127.0.0.1 must be allowed by the app's connect-src
-  await page.goto("/#/workspace");
+  // ws://127.0.0.1 must be allowed by the app's connect-src. The policy comes as a real header from the CSP preview server (:5174):
+  // Chromium refuses a loopback WebSocket from a document whose response was injected by request interception.
+  await page.goto(`${CSP_ORIGIN}/#/workspace`);
+  expect((await page.evaluate(() => fetch(location.href).then((r) => r.headers.get("content-security-policy")))) ?? "").toContain("ws://127.0.0.1:*");
   await expect(page.getByText("Desktop connected")).toBeVisible({ timeout: 20_000 }).catch(() => {});
   await page.getByRole("tab", { name: /Terminal/ }).click();
   await expect(page.getByRole("radio", { name: "Shell" })).toBeChecked();

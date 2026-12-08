@@ -57,7 +57,9 @@ function frameHtml(kind: "worker" | "react", code: string, css: string, opts: Fr
     return `<!doctype html><html><head><meta charset="utf-8"></head><body><script type="module">
 ${relay}
 const src = ${JSON.stringify(workerSource(code, opts))};
-const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })), { type: "module" });
+// a classic worker: Chromium refuses a *module* worker from a blob: URL in this opaque-origin (sandboxed) frame, while a classic
+// one may still import() the user's ES module bundle from a blob: URL
+const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
 w.onmessage = (e) => __send(e.data);
 w.onerror = (e) => { e.preventDefault(); __send({ t: "out", stream: "stderr", text: (e.message || "Worker failed to start") + "\\n" }); __send({ t: "done", code: 1 }); };
 </script></body></html>`;

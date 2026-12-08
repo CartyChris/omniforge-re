@@ -41,6 +41,8 @@ import sys, os, shutil, traceback, base64, io
 from pyodide.code import eval_code_async
 WORK = "/home/pyodide/work"
 async def __omni_run(entry, argv, files):
+    # step out first: the previous run left WORK as the cwd, and Emscripten's FS will not remove the cwd ("Resource busy")
+    os.chdir(os.path.dirname(WORK))
     if os.path.isdir(WORK): shutil.rmtree(WORK)
     for path, text in files.items():
         full = os.path.join(WORK, path); os.makedirs(os.path.dirname(full), exist_ok=True)

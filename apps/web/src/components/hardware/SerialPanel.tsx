@@ -14,7 +14,7 @@ interface LogEntry { t: number; dir: "rx" | "tx"; bytes: Uint8Array }
 const selectCls = "h-9 rounded-lg border border-line bg-bg px-2 text-sm text-fg";
 
 export function SerialPanel() {
-  const serial = (navigator as any).serial;
+  const [serial] = useState(() => (navigator as any).serial); // read once: effects key on it
   const termEl = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const [port, setPort] = useState<Port | null>(null);

@@ -11,7 +11,7 @@ const cancelled = (e: unknown) => (e as Error).name === "NotFoundError"; // the 
 
 /* ---------------- WebUSB ---------------- */
 export function UsbPanel() {
-  const usb = (navigator as any).usb;
+  const [usb] = useState(() => (navigator as any).usb); // read once: the API object is a per-page singleton
   const [devices, setDevices] = useState<any[]>([]);
   const [sel, setSel] = useState<any | null>(null);
   useEffect(() => { if (usb?.getDevices) void usb.getDevices().then(setDevices).catch(() => {}); }, [usb]);
@@ -56,7 +56,7 @@ function UsbDescriptor({ d }: { d: any }) {
 
 /* ---------------- WebHID ---------------- */
 export function HidPanel() {
-  const hid = (navigator as any).hid;
+  const [hid] = useState(() => (navigator as any).hid);
   const [devices, setDevices] = useState<any[]>([]);
   const [mon, setMon] = useState<any | null>(null);
   const [reports, setReports] = useState<{ t: number; id: number; bytes: Uint8Array }[]>([]);
@@ -95,7 +95,7 @@ interface Char { uuid: string; props: string[]; c: any; value?: Uint8Array; noti
 interface Svc { uuid: string; chars: Char[] }
 
 export function BluetoothPanel() {
-  const bt = (navigator as any).bluetooth;
+  const [bt] = useState(() => (navigator as any).bluetooth);
   const [avail, setAvail] = useState<boolean | null>(null);
   const [extra, setExtra] = useState("");
   const [dev, setDev] = useState<any | null>(null);

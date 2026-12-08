@@ -20,7 +20,11 @@ export const mockProvider = [{ id: "mock", label: "Scripted mock model", kind: "
 export async function underProductionCsp(page: Page) {
   const { CSP, PREVIEW_CSP, PREVIEW_PATH } = await import("../scripts/csp.mjs");
   await page.route("**/*", async (route) => {
-    const res = await route.fetch();
+    // Every response is re-served (a fulfilled document has no address space, so Chromium's Local Network Access would refuse any
+    // loopback call that is not fulfilled the same way). route.fetch() drops the browser's Origin header unless it is passed on —
+    // and the desktop bridge binds terminal tickets to the requesting origin, so it must arrive exactly as the browser sent it.
+    const origin = (await route.request().allHeaders())["origin"];
+    const res = await route.fetch(origin && origin !== "null" ? { headers: { ...route.request().headers(), origin } } : undefined); // not the sandboxed runner's opaque origin
     const csp = new URL(route.request().url()).pathname === PREVIEW_PATH ? PREVIEW_CSP : CSP; // the sandboxed preview runner has its own policy
     await route.fulfill({ response: res, headers: { ...res.headers(), "content-security-policy": csp } });
   });

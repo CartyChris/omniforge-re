@@ -86,8 +86,10 @@ test("Compaction: a long chat near a small context window is summarised into a n
   await expect(notice).toContainText("model summary");
   await notice.getByText("View summary").click();
   await expect(notice.getByTestId("compaction-summary")).toContainText("compacted by the scripted summariser");
+  // compactions stack (each one folds in the previous summary); Undo takes back the latest layer only
+  const undone = await notice.getAttribute("data-compaction-id");
   await notice.getByRole("button", { name: "Undo compaction" }).click();
-  await expect(notice).toHaveCount(0);
+  await expect(page.locator(`[data-compaction-id="${undone}"]`)).toHaveCount(0);
   noErrors(errors);
 });
 

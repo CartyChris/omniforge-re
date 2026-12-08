@@ -33,21 +33,21 @@ async function withFakeDevices(page: Page) {
       async close() { this.readable = null; this.writable = null; },
       async setSignals(s: unknown) { this.signals.push(s); },
     };
-    Object.defineProperty(Navigator.prototype, "serial", { configurable: true, get: () => ({ requestPort: async () => port, getPorts: async () => [] }) });
+    const serialApi = { requestPort: async () => port, getPorts: async () => [] }; Object.defineProperty(Navigator.prototype, "serial", { configurable: true, get: () => serialApi }); // a singleton, like the real API
 
     const usbDev = { vendorId: 0x2e8a, productId: 0x000a, productName: "Pico", manufacturerName: "Raspberry Pi", serialNumber: "E66138935F", usbVersionMajor: 2, usbVersionMinor: 1, usbVersionSubminor: 0, deviceClass: 0xef, deviceSubclass: 2, deviceProtocol: 1, deviceVersionMajor: 1, deviceVersionMinor: 0, deviceVersionSubminor: 0,
       configurations: [{ configurationValue: 1, configurationName: "", interfaces: [{ interfaceNumber: 0, claimed: false, alternates: [{ alternateSetting: 0, interfaceClass: 2, interfaceSubclass: 2, interfaceProtocol: 0, interfaceName: "Board CDC", endpoints: [{ endpointNumber: 1, direction: "in", type: "interrupt", packetSize: 8 }] }] }, { interfaceNumber: 2, claimed: false, alternates: [{ alternateSetting: 0, interfaceClass: 0xff, interfaceSubclass: 0, interfaceProtocol: 0, endpoints: [] }] }] }] };
-    Object.defineProperty(Navigator.prototype, "usb", { configurable: true, get: () => ({ requestDevice: async () => usbDev, getDevices: async () => [] }) });
+    const usbApi = { requestDevice: async () => usbDev, getDevices: async () => [] }; Object.defineProperty(Navigator.prototype, "usb", { configurable: true, get: () => usbApi }); // a singleton, like the real API
 
     const hidDev = Object.assign(new EventTarget(), { productName: "Macro Pad", vendorId: 0x1209, productId: 0x0001, opened: false, collections: [{ usagePage: 0x0c, usage: 0x01 }],
       async open() { this.opened = true; setTimeout(() => { const e = new Event("inputreport") as any; e.reportId = 1; e.data = new DataView(new Uint8Array([0x01, 0x2a, 0xff]).buffer); hidDev.dispatchEvent(e); }, 50); } });
-    Object.defineProperty(Navigator.prototype, "hid", { configurable: true, get: () => ({ requestDevice: async () => [hidDev], getDevices: async () => [] }) });
+    const hidApi = { requestDevice: async () => [hidDev], getDevices: async () => [] }; Object.defineProperty(Navigator.prototype, "hid", { configurable: true, get: () => hidApi }); // a singleton, like the real API
 
     const battery = { uuid: "00002a19-0000-1000-8000-00805f9b34fb", properties: { read: true, notify: true }, readValue: async () => new DataView(new Uint8Array([87]).buffer), addEventListener() {}, startNotifications: async () => {}, stopNotifications: async () => {} };
     const name = { uuid: "00002a29-0000-1000-8000-00805f9b34fb", properties: { read: true }, readValue: async () => new DataView(new TextEncoder().encode("Acme").buffer) };
     const svcs = [{ uuid: "0000180f-0000-1000-8000-00805f9b34fb", getCharacteristics: async () => [battery] }, { uuid: "0000180a-0000-1000-8000-00805f9b34fb", getCharacteristics: async () => [name] }];
     const btDev = { id: "dev1", name: "Fake Sensor", gatt: { connected: true, connect: async () => ({ getPrimaryServices: async () => svcs }), disconnect() {} } };
-    Object.defineProperty(Navigator.prototype, "bluetooth", { configurable: true, get: () => ({ getAvailability: async () => true, requestDevice: async (o: unknown) => { w.__btOptions = o; return btDev; } }) });
+    const bluetoothApi = { getAvailability: async () => true, requestDevice: async (o: unknown) => { w.__btOptions = o; return btDev; } }; Object.defineProperty(Navigator.prototype, "bluetooth", { configurable: true, get: () => bluetoothApi }); // a singleton, like the real API
   });
 }
 
