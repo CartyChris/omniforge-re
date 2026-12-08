@@ -1,4 +1,4 @@
-import { Bot, Boxes, CodeXml, Cpu, GitFork, LayoutDashboard, MessagesSquare, Microscope, Play, Plug, Puzzle, Rocket, ScanSearch, Settings, SquareTerminal, UsersRound, Wand2, Wrench, type LucideIcon } from "lucide-react";;
+import { Bot, Boxes, Cable, CodeXml, Cpu, GitFork, LayoutDashboard, MessagesSquare, Microscope, Play, Plug, Puzzle, Rocket, ScanSearch, Settings, SquareTerminal, UsersRound, Wand2, Wrench, type LucideIcon } from "lucide-react";
 
 export interface NavItem { id: string; to: string; label: string; short?: string; icon: LucideIcon; chord: string; desc: string; mobile?: boolean }
 export const NAV: NavItem[] = [
@@ -17,6 +17,7 @@ export const NAV: NavItem[] = [
   { id: "runtimes", to: "/runtimes", label: "Code Runners", short: "Run", icon: Play, chord: "u", desc: "Run Python, JS/TS, React, SQL, Lua, Ruby in the browser; Rust, Go, C/C++, Java … via Compiler Explorer" },
   { id: "tools", to: "/tools", label: "Dev Tools", short: "Tools", icon: Wrench, chord: "t", desc: "JSON, JWT, regex, diff, hashes, colours, cron, HTTP client and more" },
   { id: "models", to: "/models", label: "Local Models", short: "Models", icon: Cpu, chord: "m", desc: "Ollama, LM Studio, llama.cpp, MLX, Unsloth" },
+  { id: "connect", to: "/connect", label: "Connect", icon: Cable, chord: "k", desc: "Connect everything: API keys, local servers, subscription CLIs, OpenRouter, shell keys — one Sync" },
   { id: "integrations", to: "/integrations", label: "Integrations", icon: Plug, chord: "n", desc: "GitHub, Vercel, REA, AI CLIs, desktop companion" },
   { id: "deployments", to: "/deployments", label: "Deployments", icon: Rocket, chord: "y", desc: "Ship to Vercel/GitHub with verified URLs" },
   { id: "settings", to: "/settings", label: "Settings", icon: Settings, chord: "e", desc: "Theme, privacy, security, data" },

@@ -115,6 +115,8 @@ export interface ProviderConfig {
   reasoning?: ChatRequest["reasoning"];
   /** Use max_completion_tokens instead of max_tokens (newer OpenAI models). */
   maxTokensParam?: "max_tokens" | "max_completion_tokens";
+  /** Override how the key is sent: "bearer" = Authorization: Bearer (default for OpenAI-compatible and Ollama), "x-api-key" (Anthropic default). */
+  authScheme?: "bearer" | "x-api-key";
   enabled?: boolean;
 }
 

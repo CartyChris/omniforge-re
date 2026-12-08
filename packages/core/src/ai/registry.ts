@@ -18,6 +18,10 @@ export interface Preset {
   headers?: Record<string, string>;
   /** Where users create a key. */
   keyUrl?: string;
+  /** How the key is sent when the API differs from its protocol's default (e.g. Z.ai's Anthropic-compatible endpoint takes a bearer token). */
+  authScheme?: ProviderConfig["authScheme"];
+  /** Shown in the model field when the endpoint cannot list its models (add them by hand). */
+  modelHint?: string;
 }
 
 const KEY_URLS: Record<string, string> = {
@@ -33,6 +37,9 @@ const KEY_URLS: Record<string, string> = {
   nvidia: "https://build.nvidia.com/",
   "vercel-gateway": "https://vercel.com/ai-gateway",
   zai: "https://z.ai/manage-apikey/apikey-list",
+  "zai-coding": "https://z.ai/manage-apikey/apikey-list",
+  "zai-coding-anthropic": "https://z.ai/manage-apikey/apikey-list",
+  "ollama-cloud": "https://ollama.com/settings/keys",
   dashscope: "https://modelstudio.console.alibabacloud.com/",
 };
 
@@ -54,9 +61,12 @@ export const PRESETS: Preset[] = [
   { id: "huggingface", label: "Hugging Face Inference Providers", kind: "openai-compat", baseUrl: "https://router.huggingface.co/v1", local: false, needsKey: true, keyUrl: "https://huggingface.co/settings/tokens" },
   { id: "nvidia", label: "NVIDIA NIM (build.nvidia.com)", kind: "openai-compat", baseUrl: "https://integrate.api.nvidia.com/v1", local: false, needsKey: true },
   { id: "vercel-gateway", label: "Vercel AI Gateway", kind: "openai-compat", baseUrl: "https://ai-gateway.vercel.sh/v1", local: false, needsKey: true },
-  { id: "zai", label: "Z.ai (GLM)", kind: "openai-compat", baseUrl: "https://api.z.ai/api/paas/v4", local: false, needsKey: true },
+  { id: "zai", label: "Z.ai (GLM)", kind: "openai-compat", baseUrl: "https://api.z.ai/api/paas/v4", local: false, needsKey: true, note: "Pay-as-you-go API. For a GLM Coding Plan subscription use the “Z.ai GLM Coding Plan” preset instead." },
+  { id: "zai-coding", label: "Z.ai GLM Coding Plan", kind: "openai-compat", baseUrl: "https://api.z.ai/api/coding/paas/v4", local: false, needsKey: true, docs: "https://docs.z.ai/devpack/tool/others", modelHint: "glm-5.4", note: "Coding Plan subscription: Z.ai requires this dedicated coding endpoint (not the general /api/paas/v4). Z.ai's FAQ says plan benefits may only be used in its officially supported tools (Claude Code, Codex, OpenCode, Cline, Cursor…); OmniForge is not on that list, so check Z.ai's usage policy before using your plan here — running Claude Code with the plan from Agent CLI is a supported route. Plan keys are managed separately from pay-as-you-go keys. If the model list is empty, add the GLM model code (e.g. glm-5.4) by hand." },
+  { id: "zai-coding-anthropic", label: "Z.ai GLM Coding Plan (Anthropic protocol)", kind: "anthropic", baseUrl: "https://api.z.ai/api/anthropic/v1", local: false, needsKey: true, authScheme: "bearer", docs: "https://docs.z.ai/devpack/tool/others", modelHint: "glm-5.4", note: "The Coding Plan's Anthropic-compatible endpoint (the one Claude Code uses). Same plan rules as the OpenAI-protocol preset. If the model list is empty, add the GLM model code by hand." },
   { id: "dashscope", label: "Alibaba Qwen (DashScope, international)", kind: "openai-compat", baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", local: false, needsKey: true },
   { id: "ollama", label: "Ollama", kind: "ollama", baseUrl: "http://localhost:11434", local: true, needsKey: false },
+  { id: "ollama-cloud", label: "Ollama Cloud", kind: "ollama", baseUrl: "https://ollama.com", local: false, needsKey: true, docs: "https://docs.ollama.com/cloud", note: "Ollama's hosted models called directly at ollama.com/api with an API key (Authorization: Bearer). Model names are the direct ones from the list (e.g. gpt-oss:120b), not the local “-cloud” names; a “-cloud” suffix is removed automatically. Your local Ollama stays a separate provider." },
   { id: "lmstudio", label: "LM Studio", kind: "openai-compat", baseUrl: "http://localhost:1234/v1", local: true, needsKey: false },
   { id: "llamacpp", label: "llama.cpp server", kind: "openai-compat", baseUrl: "http://localhost:8080/v1", local: true, needsKey: false },
   { id: "mlx", label: "MLX (mlx_lm.server)", kind: "openai-compat", baseUrl: "http://localhost:8080/v1", local: true, needsKey: false, note: "Same default port as llama.cpp; run one at a time or change the port" },
@@ -70,7 +80,7 @@ export const PRESETS: Preset[] = [
 
 export function configFromPreset(presetId: string, o: Partial<ProviderConfig> = {}): ProviderConfig {
   const p = PRESETS.find((x) => x.id === presetId) ?? PRESETS[PRESETS.length - 1]!;
-  return { id: o.id ?? `${p.id}-${uid("p").slice(-4)}`, label: p.label, kind: p.kind, preset: p.id, baseUrl: p.baseUrl, local: p.local, maxTokensParam: p.maxTokensParam, enabled: true, ...(p.headers ? { headers: { ...p.headers } } : {}), ...o };
+  return { id: o.id ?? `${p.id}-${uid("p").slice(-4)}`, label: p.label, kind: p.kind, preset: p.id, baseUrl: p.baseUrl, local: p.local, maxTokensParam: p.maxTokensParam, enabled: true, ...(p.headers ? { headers: { ...p.headers } } : {}), ...(p.authScheme ? { authScheme: p.authScheme } : {}), ...o };
 }
 
 export function createProvider(cfg: ProviderConfig, fetchImpl: typeof fetch = globalThis.fetch): Provider {

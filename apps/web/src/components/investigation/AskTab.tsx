@@ -8,6 +8,8 @@ import { ask, pickModel } from "@/lib/ai";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, EmptyState, Textarea } from "@/components/ui/primitives";
 import { useEvidence } from "./EvidenceLink";
+import { useComposerAttachments } from "@/components/ai/useComposerAttachments";
+import { AttachmentTray } from "@/components/ai/AttachmentTray";
 
 const QUICK = ["Summarise this app's architecture in plain English.", "Which features would be hardest to rebuild, and why?", "What are the biggest risks or quality problems?", "Draft a step-by-step plan to re-create this in a modern stack."];
 
@@ -26,12 +28,17 @@ export function AskTab({ inv }: { inv: Investigation }) {
   const [text, setText] = useState(""); const [streaming, setStreaming] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const abort = useRef<AbortController | null>(null); const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs.length, streaming]);
-  const pick = pickModel("research");
+  const routed = pickModel("research"); const visionPick = pickModel("vision");
+  const att = useComposerAttachments(); const [override, setOverride] = useState<typeof routed>(null);
+  const pick = override ?? routed;
+  useEffect(() => { if (!att.items.some((i) => i.kind === "image")) setOverride(null); }, [att.items]);
   const push = (m: ChatMessage) => mutate((p) => ({ ...p, conversations: p.conversations.some((c) => c.id === convId) ? p.conversations.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, m] } : c)) : [...p.conversations, { id: convId, title: `Q&A · ${inv.name}`, agent: "investigator", messages: [m] }] }));
 
   const send = async (q: string) => {
-    q = q.trim(); if (!q || busy) return;
-    setText(""); setBusy(true); setStreaming(""); push({ id: uid("m"), role: "user", content: q, at: new Date().toISOString() });
+    q = q.trim(); if (!q || busy || att.busy) return;
+    const v = att.vision(pick?.model); if (v.blocked) { toast.error(`${v.message} Choose “Include images anyway”, switch model, or remove the images.`); return; }
+    const composed = att.compose(q); const sent = att.items.length; att.clear();
+    setText(""); setBusy(true); setStreaming(""); push({ id: uid("m"), role: "user", content: sent ? `${q}\n\n📎 ${sent} attachment${sent > 1 ? "s" : ""}` : q, at: new Date().toISOString() });
     const ctrl = new AbortController(); abort.current = ctrl;
     const history = msgs.slice(-6).map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n");
     // Overview + the passages that match this question (BM25 over evidence, page copy, source, endpoints, features), then a short ledger for citations.
@@ -39,7 +46,8 @@ export function AskTab({ inv }: { inv: Investigation }) {
     const cited = new Set(found.hits.filter((h) => h.kind === "evidence").map((h) => h.id));
     const evList = inv.evidence.filter((e) => !cited.has(e.id)).slice(0, 60).map((e) => `${e.id} [${e.kind}] ${e.summary}`).join("\n");
     try {
-      const r = await ask("research", `${siteBrief(inv, 12_000)}\n\n${found.text ? `Passages retrieved for this question:\n${found.text}\n\n` : ""}${untrusted("evidence-ledger", evList, 8_000)}\n\n${history ? `Earlier conversation:\n${history}\n\n` : ""}Question: ${q}`, {
+      const r = await ask("research", `${siteBrief(inv, 12_000)}\n\n${found.text ? `Passages retrieved for this question:\n${found.text}\n\n` : ""}${untrusted("evidence-ledger", evList, 8_000)}\n\n${history ? `Earlier conversation:\n${history}\n\n` : ""}Question: ${composed.text}`, {
+        images: composed.images, model: override?.model,
         system: `${SECURITY_PREAMBLE}\n\nYou are the OmniForge investigator. Answer ONLY from the analysis provided. Cite supporting evidence ids (like ev_abc123) inline. Separate what was observed/recovered from what you infer, and say plainly when the evidence doesn't answer the question. Be concise.`,
         signal: ctrl.signal, onText: setStreaming,
       });
@@ -59,8 +67,9 @@ export function AskTab({ inv }: { inv: Investigation }) {
           {streaming !== null && <div className="flex gap-3"><div className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-accent"><Bot className="size-4" /></div><div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl border border-line bg-bg px-3.5 py-2.5 text-sm leading-relaxed">{streaming || <span className="text-faint">Thinking…</span>}</div></div>}
           <div ref={end} />
         </div>
-        <form className="flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
-          <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} className="min-h-10 flex-1 resize-none" placeholder="Ask about pages, features, risks, how to rebuild…" aria-label="Question" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
+        <AttachmentTray att={att} model={pick?.model} switchTo={visionPick && visionPick.model !== pick?.model ? visionPick.model : undefined} onSwitch={(m) => setOverride({ model: m, reasons: ["chosen for images"] })} prefix="ask" className="border-t border-line px-3 pt-2" />
+        <form className="flex items-end gap-2 border-t border-line p-3" {...att.dropProps} onSubmit={(e) => { e.preventDefault(); void send(text); }}>
+          <Textarea value={text} onChange={(e) => setText(e.target.value)} onPaste={att.onPaste} rows={1} className="min-h-10 flex-1 resize-none" placeholder="Ask about pages, features, risks, how to rebuild…" aria-label="Question" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
           {busy ? <Button type="button" variant="danger" size="icon" aria-label="Stop" onClick={() => abort.current?.abort()}><StopCircle className="size-4" /></Button> : <Button type="submit" variant="primary" size="icon" aria-label="Send" disabled={!text.trim()}><Send className="size-4" /></Button>}
         </form>
       </Card>

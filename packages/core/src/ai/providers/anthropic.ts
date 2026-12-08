@@ -35,7 +35,9 @@ export class AnthropicProvider implements Provider {
   get label() { return this.cfg.label; }
   get local() { return false; }
   private headers() {
-    return { "x-api-key": this.cfg.apiKey ?? "", "anthropic-version": VERSION, "anthropic-dangerous-direct-browser-access": "true" };
+    // Anthropic-compatible endpoints that take a bearer token (Z.ai's Coding Plan) get Authorization instead of x-api-key.
+    const auth: Record<string, string> = this.cfg.authScheme === "bearer" ? { authorization: `Bearer ${this.cfg.apiKey ?? ""}` } : { "x-api-key": this.cfg.apiKey ?? "" };
+    return { ...auth, "anthropic-version": VERSION, "anthropic-dangerous-direct-browser-access": "true" };
   }
 
   async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {

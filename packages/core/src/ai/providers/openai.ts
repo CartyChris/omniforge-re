@@ -25,6 +25,20 @@ export function toOpenAIMessages(req: ChatRequest) {
   return out;
 }
 
+/**
+ * api.openai.com's /models lists every model the key can use, including speech, image, moderation and realtime models and
+ * models served only by the Responses API. None of those work with /chat/completions, so they are left out of the chat list
+ * (embedding models are kept for retrieval).
+ */
+const OPENAI_NOT_CHAT = /^(?:tts-|whisper|dall-e|gpt-image|chatgpt-image|omni-moderation|text-moderation|babbage|davinci|sora|gpt-realtime|gpt-audio|computer-use)|-(?:realtime|audio|transcribe|tts|search-api)(?:-|$)/i;
+const OPENAI_RESPONSES_ONLY = /^(?:o1-pro|o3-pro|gpt-5(?:\.\d+)?-pro)(?:-|$)|codex|deep-research/i;
+export const isOpenAIOfficial = (cfg: Pick<ProviderConfig, "preset" | "baseUrl">) => cfg.preset === "openai" || /^https:\/\/api\.openai\.com(?:\/|$)/i.test(cfg.baseUrl);
+/** Whether an api.openai.com model id can be used with /chat/completions (embeddings count: they are used for retrieval). */
+export function openAIChatUsable(id: string): boolean {
+  if (/embedding/i.test(id)) return true;
+  return !OPENAI_NOT_CHAT.test(id) && !OPENAI_RESPONSES_ONLY.test(id);
+}
+
 export class OpenAICompatProvider implements Provider {
   readonly kind = "openai-compat" as const;
   constructor(readonly cfg: ProviderConfig, private fetchImpl: typeof fetch = globalThis.fetch) {}
@@ -35,7 +49,8 @@ export class OpenAICompatProvider implements Provider {
   async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
     const res = await http(this.cfg, "models", { method: "GET", headers: authHeaders(this.cfg), signal }, this.fetchImpl);
     const j: any = await res.json();
-    const rows: any[] = Array.isArray(j) ? j : (j.data ?? j.models ?? []);
+    let rows: any[] = Array.isArray(j) ? j : (j.data ?? j.models ?? []);
+    if (isOpenAIOfficial(this.cfg)) rows = rows.filter((r) => openAIChatUsable(String(r.id ?? r.name ?? r)));
     const out = rows.map((r) => {
       const id: string = r.id ?? r.name ?? String(r);
       const arch = r.architecture; // OpenRouter

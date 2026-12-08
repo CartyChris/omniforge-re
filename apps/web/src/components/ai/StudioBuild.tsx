@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { ArrowRight, Hammer, Loader2, Sparkles, SquareTerminal, TriangleAlert } from "lucide-react";
+import { ArrowRight, Hammer, Loader2, Paperclip, Sparkles, SquareTerminal, TriangleAlert } from "lucide-react";
 import { DEV_MODES, REBUILD_MODES, STACKS, buildDevPlan, buildFeatureExtractionPlan, buildRebuildPlan, type AgentTask, type DevMode, type Investigation, type RebuildMode } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { runPlan } from "@/lib/ai";
@@ -19,6 +19,9 @@ import { ReferencesDrawer } from "./ReferencesDrawer";
 import { VerifyReportView } from "./AnswerChecks";
 import { buildGrounding, verifyBuild } from "@/lib/mission";
 import type { VerifyReport } from "@omniforge/core";
+import { useComposerAttachments } from "./useComposerAttachments";
+import { AttachmentTray } from "./AttachmentTray";
+import { textParts } from "@omniforge/core";
 
 type Kind = "dev" | "rebuild" | "extract";
 const stackOptions = STACKS.map((s) => ({ value: s.id, label: s.label, hint: s.kind }));
@@ -41,6 +44,7 @@ export function BuildPanel() {
   const [fresh, setFresh] = useState(true);
   const [tasks, setTasks] = useState<AgentTask[]>([]); const [skip, setSkip] = useState<Set<string>>(new Set()); const [running, setRunning] = useState(false); const [loading, setLoading] = useState<string | null>(null);
   const [verify, setVerify] = useState<VerifyReport | null>(null);
+  const att = useComposerAttachments();
   const abort = useRef<AbortController | null>(null); const created = useRef(false); const local = useRef<LocalWorkspace | null>(null);
   const desktop = bridgeState === "connected" && !!bridge && bridge.conn.kind === "ui";
   useEffect(() => { if (inv && !featureId) setFeatureId(inv.features[0]?.id ?? ""); }, [inv, featureId]);
@@ -71,7 +75,8 @@ export function BuildPanel() {
       if (where === "local" && !local.current) { setLoading("Reading folder…"); local.current = await openLocalWorkspace(rootId); setLoading(null); }
       const brief = kind === "dev" ? prompt : `${kind === "rebuild" ? REBUILD_MODES.find((m) => m.id === rebuildMode)?.label : "Feature extraction"} of ${inv?.name ?? "the analysed app"}`;
       setVerify(null);
-      const done = await runPlan(tasks, { onUpdate: setTasks, signal: ctrl.signal, skip, local: local.current ?? undefined, brief, steering: steeringFor(BUILD_SCOPE), grounding: buildGrounding(BUILD_SCOPE, `${brief} ${tasks.map((t) => t.objective).join(" ")}`) || undefined });
+      // attached screenshots/mock-ups go to every task model (vision models see them; others are told they exist); text files are fenced references
+      const done = await runPlan(tasks, { onUpdate: setTasks, signal: ctrl.signal, skip, local: local.current ?? undefined, brief, steering: steeringFor(BUILD_SCOPE), grounding: buildGrounding(BUILD_SCOPE, `${brief} ${tasks.map((t) => t.objective).join(" ")}`) || undefined, images: att.images, references: textParts(att.items).files });
       setTasks(done);
       // 1.6: check the result against the mission's done-criteria (when a mission is on) or on request
       const v = await verifyBuild(BUILD_SCOPE, done, ctrl.signal).catch((e) => { toast.error(`Verification failed: ${(e as Error).message}`); return null; });
@@ -99,8 +104,9 @@ export function BuildPanel() {
             <Field label={kind === "dev" && devMode === "convert" ? "Convert from (current project) to" : "Target stack"}>{kind === "dev" && devMode === "convert" ? <Select value={targetStackId} onValueChange={setTargetStackId} options={stackOptions} /> : <Select value={stackId} onValueChange={setStackId} options={stackOptions} />}</Field>
           </div>
           {kind === "rebuild" && ["feature-only", "synthesis"].includes(rebuildMode) && inv && <div><p className="mb-2 text-xs font-medium text-muted">Features to include</p><div className="flex flex-wrap gap-2">{inv.features.map((f) => <label key={f.id} className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13px]", featureIds.includes(f.id) ? "border-accent bg-accent-soft" : "border-line")}><input type="checkbox" checked={featureIds.includes(f.id)} onChange={(e) => setFeatureIds(e.target.checked ? [...featureIds, f.id] : featureIds.filter((x) => x !== f.id))} />{f.name}</label>)}</div></div>}
-          {kind === "rebuild" && rebuildMode === "enhanced" && <Field label="Improvements to add"><Textarea rows={2} value={improvements} onChange={(e) => setImprovements(e.target.value)} placeholder="e.g. add dark mode, make it accessible, add offline support" /></Field>}
-          {kind === "dev" && <Field label={devMode === "scratch" || devMode === "autonomous" ? "Describe the app" : devMode === "debug" ? "What's broken?" : "Instructions"} hint={devMode === "autonomous" ? "Autonomous mode still pauses for approval before any command, and never deploys by itself." : undefined}><Textarea rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={devMode === "scratch" ? "A habit tracker with streaks, a calendar heat-map, and CSV export" : devMode === "debug" ? "npm run build fails with a type error in src/App.tsx" : "What should change?"} /></Field>}
+          {kind === "rebuild" && rebuildMode === "enhanced" && <Field label="Improvements to add"><Textarea rows={2} value={improvements} onChange={(e) => setImprovements(e.target.value)} onPaste={att.onPaste} placeholder="e.g. add dark mode, make it accessible, add offline support" /></Field>}
+          {kind === "dev" && <Field label={devMode === "scratch" || devMode === "autonomous" ? "Describe the app" : devMode === "debug" ? "What's broken?" : "Instructions"} hint={devMode === "autonomous" ? "Autonomous mode still pauses for approval before any command, and never deploys by itself." : undefined}><Textarea rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} onPaste={att.onPaste} placeholder={devMode === "scratch" ? "A habit tracker with streaks, a calendar heat-map, and CSV export" : devMode === "debug" ? "npm run build fails with a type error in src/App.tsx" : "What should change?"} /></Field>}
+          <div className="space-y-1.5" {...att.dropProps}><label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted hover:text-fg"><Paperclip className="size-3.5" />Attach screenshots, mock-ups or reference files (or paste / drop them into the description)<input type="file" multiple hidden aria-label="Attach reference files" onChange={async (e) => { if (e.target.files) await att.pick(e.target.files); e.target.value = ""; }} /></label><AttachmentTray att={att} prefix="build" note={att.items.some((i) => i.kind === "image") ? (models.some((m) => m.capabilities.includes("vision")) ? "Images go to the vision-capable models that run each task; other models are told the images exist but cannot see them." : "None of your connected models can read images — tasks will be told the images exist but cannot see them.") : undefined} /></div>
           {kind !== "dev" && <Field label={stackId === "any" ? "Describe the target stack (required)" : "Notes (optional)"}><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. keep the same routes; use Tailwind; backend on Supabase" /></Field>}
           {stackId === "any" && kind === "dev" && <Field label="Describe the target stack"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Flutter + Firebase" /></Field>}
 
