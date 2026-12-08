@@ -68,7 +68,8 @@ function parseThin(bytes: Uint8Array, fileOffset: number): BinaryInfo {
           const addr = s64 ? r.u64(so + 32) : r.u32(so + 32), ssize = s64 ? r.u64(so + 40) : r.u32(so + 36); const sb = so + (s64 ? 48 : 40);
           const offset = r.u32(sb), sflags = r.u32(sb + 16), r1 = r.u32(sb + 20), r2 = r.u32(sb + 24); const type = sflags & 0xff, attrs = sflags & 0xffffff00;
           const zerofill = type === 1 || type === 0xc || type === 0x12;
-          sections.push({ name: `${seg},${sname}`, addr, size: ssize, offset, fileSize: zerofill ? 0 : ssize, perms: p, segment: seg, type: SECT_TYPES[type] ?? hex(type), flags: [attrs & 0x80000000 && "PURE_INSTRUCTIONS", attrs & 0x400 && "SOME_INSTRUCTIONS"].filter(Boolean) as string[] });
+          const code = !!(attrs & 0x80000000) || !!(attrs & 0x400) || type === 8; // only sections holding instructions are executable
+          sections.push({ name: `${seg},${sname}`, addr, size: ssize, offset, fileSize: zerofill ? 0 : ssize, perms: perms(p.r, p.w, p.x && code), segment: seg, type: SECT_TYPES[type] ?? hex(type), flags: [attrs & 0x80000000 && "PURE_INSTRUCTIONS", attrs & 0x400 && "SOME_INSTRUCTIONS"].filter(Boolean) as string[] });
           rawSects.push({ name: `${seg},${sname}`, addr, size: ssize, type, attrs, r1, r2 });
           so += s64 ? 80 : 68;
         }

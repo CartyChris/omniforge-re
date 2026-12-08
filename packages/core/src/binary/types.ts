@@ -25,12 +25,12 @@ export interface BinSection {
 
 export interface BinSegment { name: string; addr: number; size: number; offset: number; fileSize: number; perms: Perms; type?: string }
 
-export type SymbolKind = "function" | "object" | "section" | "file" | "import" | "export" | "label" | "other";
+export type BinSymbolKind = "function" | "object" | "section" | "file" | "import" | "export" | "label" | "other";
 export interface BinSymbol {
   name: string;
   addr: number;
   size?: number;
-  kind: SymbolKind;
+  kind: BinSymbolKind;
   bind?: "local" | "global" | "weak";
   /** e.g. "symtab", "dynsym", "export-table", "nlist", "name-section" */
   source: string;

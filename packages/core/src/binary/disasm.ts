@@ -129,16 +129,17 @@ export function classify(arch: Arch, i: Insn): Flow {
   }
 }
 const hasDelaySlot = (arch: Arch) => arch === "mips" || arch === "mips64" || arch === "sparc" || arch === "sparc64";
+export const isNoReturn = (name: string) => NORETURN.test(name) || (name.startsWith("_") && NORETURN.test(name.slice(1)));
 const NORETURN = /^(?:_*exit|_Exit|abort|__stack_chk_fail|__assert_fail|__assert_rtn|__libc_start_main|ExitProcess|ExitThread|TerminateProcess|longjmp|_longjmp|siglongjmp|__cxa_throw|_CxxThrowException|__chk_fail|err|errx|pthread_exit|__fortify_fail|objc_terminate|std::terminate|_ZSt9terminatev|__builtin_trap|RaiseException)$/;
 
 /* ---------------- program model ---------------- */
 
 export type RefKind = "string" | "import" | "function" | "data";
 export interface Ref { from: number; to: number; kind: RefKind; label: string }
-export interface Block { start: number; end: number; insns: Insn[]; succ: { to: number; kind: "taken" | "fall" | "jump" }[]; exit?: "ret" | "halt" | "tail" | "indirect" | "noreturn" }
+export interface BasicBlock { start: number; end: number; insns: Insn[]; succ: { to: number; kind: "taken" | "fall" | "jump" }[]; exit?: "ret" | "halt" | "tail" | "indirect" | "noreturn" }
 export interface DiscoveredFunction {
   addr: number; name: string; size: number; source: "symbol" | "entry" | "export" | "call" | "function-starts" | "stub";
-  thumb?: boolean; blocks: Block[]; calls: { from: number; to?: number; name: string }[]; callers: number[]; refs: Ref[]; thunk?: string; truncated?: boolean;
+  thumb?: boolean; blocks: BasicBlock[]; calls: { from: number; to?: number; name: string }[]; callers: number[]; refs: Ref[]; thunk?: string; truncated?: boolean;
 }
 export interface Program { arch: Arch; functions: DiscoveredFunction[]; byAddr: Map<number, DiscoveredFunction>; stringsByVa: Map<number, string>; importBySlot: Map<number, string>; importByStub: Map<number, string>; warnings: string[] }
 
@@ -155,7 +156,7 @@ export function analyzeProgram(bytes: Uint8Array, info: BinaryInfo, engine: Disa
   const importBySlot = new Map<number, string>(); const importByStub = new Map<number, string>();
   for (const im of info.imports) { if (im.addr !== undefined) importBySlot.set(im.addr, im.name); if (im.stub !== undefined) importByStub.set(im.stub, im.name); }
   const stringsByVa = new Map<number, string>();
-  for (const s of extractStrings(bytes.subarray(info.fileOffset, info.fileOffset + sliceLen(bytes, info)), { min: 3, limit: 200_000, info: { ...info, fileOffset: 0 } })) if (s.va !== undefined) stringsByVa.set(s.va, s.text);
+  for (const s of extractStrings(bytes.subarray(info.fileOffset, info.fileOffset + sliceLen(bytes, info)), { min: 4, limit: 200_000, info: { ...info, fileOffset: 0 } })) if (s.va !== undefined && !inExec(s.va)) stringsByVa.set(s.va, s.text);
 
   // symbol names (functions only) and seeds
   const names = new Map<number, string>(); const sizes = new Map<number, number>(); const thumbAt = new Set<number>(); const seeds: { addr: number; source: DiscoveredFunction["source"] }[] = [];
@@ -199,7 +200,7 @@ export function analyzeProgram(bytes: Uint8Array, info: BinaryInfo, engine: Disa
         const dst = op.split(",")[0]!.trim();
         if (m === "adrp" || m === "adr") { const v = lastImm(op); if (v !== undefined) { regs.set(dst, v); if (m === "adr") add(i.address, v); } continue; }
         const addm = op.match(/^(\w+), (\w+), #(0x[0-9a-f]+|\d+)$/); if (m === "add" && addm && regs.has(addm[2]!)) { const v = regs.get(addm[2]!)! + num(addm[3]!); regs.set(addm[1]!, v); add(i.address, v); continue; }
-        const ld = op.match(/^(\w+), \[(\w+)(?:, #(0x[0-9a-f]+|\d+))?\]$/); if (/^ldr/.test(m) && ld && regs.has(ld[2]!)) { add(i.address, regs.get(ld[2]!)! + (ld[3] ? num(ld[3]) : 0)); regs.delete(ld[1]!); continue; }
+        const ld = op.match(/^(\w+), \[(\w+)(?:, #(0x[0-9a-f]+|\d+))?\]$/); if (/^(ldr|str)/.test(m) && ld && regs.has(ld[2]!)) { add(i.address, regs.get(ld[2]!)! + (ld[3] ? num(ld[3]) : 0)); regs.delete(ld[1]!); continue; }
         continue;
       }
       if (info.arch === "mips" || info.arch === "mips64") {
@@ -215,6 +216,12 @@ export function analyzeProgram(bytes: Uint8Array, info: BinaryInfo, engine: Disa
     return refs;
   };
 
+  /** Import called through a memory slot: `call [rip+X]` (x86-64) or `call [0x…]` (x86). */
+  const slotCallee = (i: Insn): string | undefined => {
+    const rip = i.opStr.match(/\[rip ([+-]) (0x[0-9a-f]+)\]/); const abs = i.opStr.match(/^(?:dword|qword) ptr (?:ds:)?\[(0x[0-9a-f]+)\]$/);
+    const slot = rip ? i.address + i.size + (rip[1] === "+" ? 1 : -1) * num(rip[2]!) : abs ? num(abs[1]!) : undefined;
+    return slot !== undefined ? importBySlot.get(slot) : undefined;
+  };
   const functions = new Map<number, DiscoveredFunction>();
   const queue = [...seeds];
   while (queue.length && functions.size < maxFns) {
@@ -235,10 +242,11 @@ export function analyzeProgram(bytes: Uint8Array, info: BinaryInfo, engine: Disa
         const ins = decode(pc, thumb); if (!ins) break; seen.set(pc, ins);
         const f = classify(info.arch, ins); let next = pc + ins.size;
         if (hasDelaySlot(info.arch) && f.kind !== "normal" && f.kind !== "halt") { const ds = decode(next, thumb); if (ds) { seen.set(next, ds); next += ds.size; } }
-        if (f.kind === "call") {
+        if (f.kind === "call" && f.target === next) { pc = next; continue; } // call-next-instruction: get-PC idiom, not a call
+        if (f.kind === "call" || f.kind === "icall") {
           if (f.target !== undefined && inExec(f.target) && !known.has(f.target)) { known.add(f.target); queue.push({ addr: f.target, source: "call" }); }
-          const callee = f.target !== undefined ? importByStub.get(f.target) ?? names.get(f.target) : undefined;
-          if (callee && NORETURN.test(callee.replace(/^_+(?=[A-Z_a-z])/, (s) => (s.length > 1 ? s.slice(1) : s)))) break;
+          const callee = f.target !== undefined ? importByStub.get(f.target) ?? names.get(f.target) : slotCallee(ins);
+          if (callee && isNoReturn(callee)) break;
           pc = next; continue;
         }
         if (f.kind === "normal") { pc = next; continue; }
@@ -249,8 +257,8 @@ export function analyzeProgram(bytes: Uint8Array, info: BinaryInfo, engine: Disa
     }
     // pass 2: split into basic blocks
     const insns = [...seen.values()].sort((a, b) => a.address - b.address);
-    const blocks: Block[] = []; let cur: Block | null = null;
-    const finish = (b: Block) => {
+    const blocks: BasicBlock[] = []; let cur: BasicBlock | null = null;
+    const finish = (b: BasicBlock) => {
       const last = b.insns[b.insns.length - 1]!; const branch = hasDelaySlot(info.arch) && b.insns.length > 1 && classify(info.arch, b.insns[b.insns.length - 2]!).kind !== "normal" ? b.insns[b.insns.length - 2]! : last;
       const f = classify(info.arch, branch); const after = last.address + last.size;
       if (f.kind === "ret") b.exit = "ret"; else if (f.kind === "halt") b.exit = "halt";
@@ -258,7 +266,7 @@ export function analyzeProgram(bytes: Uint8Array, info: BinaryInfo, engine: Disa
       else if (f.kind === "ijump") b.exit = "indirect";
       else if (f.kind === "cjump") { if (f.target !== undefined && seen.has(f.target)) b.succ.push({ to: f.target, kind: "taken" }); if (seen.has(after)) b.succ.push({ to: after, kind: "fall" }); }
       else if (seen.has(after)) b.succ.push({ to: after, kind: "fall" });
-      else if (f.kind === "call") b.exit = "noreturn";
+      else if (f.kind === "call" || f.kind === "icall") b.exit = "noreturn";
       b.end = after; blocks.push(b);
     };
     for (let k = 0; k < insns.length; k++) {
@@ -266,20 +274,23 @@ export function analyzeProgram(bytes: Uint8Array, info: BinaryInfo, engine: Disa
       if (cur && (leaders.has(i.address) || cur.end !== i.address)) { finish(cur); cur = null; }
       if (!cur) cur = { start: i.address, end: i.address, insns: [], succ: [] };
       cur.insns.push(i); cur.end = i.address + i.size;
-      const f = classify(info.arch, i); const prevBranch = k > 0 && hasDelaySlot(info.arch) && cur.insns.length > 1 && classify(info.arch, cur.insns[cur.insns.length - 2]!).kind !== "normal" && classify(info.arch, cur.insns[cur.insns.length - 2]!).kind !== "call";
-      const ends = hasDelaySlot(info.arch) ? prevBranch : f.kind !== "normal" && f.kind !== "call";
-      const noret = f.kind === "call" && !seen.has(i.address + i.size + (hasDelaySlot(info.arch) ? 4 : 0));
+      const f = classify(info.arch, i); const prevBranch = k > 0 && hasDelaySlot(info.arch) && cur.insns.length > 1 && classify(info.arch, cur.insns[cur.insns.length - 2]!).kind !== "normal" && !["call", "icall"].includes(classify(info.arch, cur.insns[cur.insns.length - 2]!).kind);
+      const ends = hasDelaySlot(info.arch) ? prevBranch : f.kind !== "normal" && f.kind !== "call" && f.kind !== "icall";
+      const noret = (f.kind === "call" || f.kind === "icall") && !seen.has(i.address + i.size + (hasDelaySlot(info.arch) ? 4 : 0));
       if (ends || noret) { finish(cur); cur = null; }
     }
     if (cur) finish(cur);
     const calls: DiscoveredFunction["calls"] = [];
     for (const i of insns) {
       const f = classify(info.arch, i);
+      if (f.kind === "call" && f.target === i.address + i.size) continue;
       if (f.kind === "call") calls.push({ from: i.address, to: f.target, name: f.target !== undefined ? importByStub.get(f.target) ?? names.get(f.target) ?? `sub_${f.target.toString(16)}` : `indirect (${i.opStr})` });
-      else if (f.kind === "icall") { const rip = i.opStr.match(/\[rip ([+-]) (0x[0-9a-f]+)\]/); const slot = rip ? i.address + i.size + (rip[1] === "+" ? 1 : -1) * num(rip[2]!) : (i.opStr.match(/^(?:dword|qword) ptr \[(0x[0-9a-f]+)\]$/) ? num(i.opStr.match(/\[(0x[0-9a-f]+)\]/)![1]!) : undefined); calls.push({ from: i.address, name: slot !== undefined && importBySlot.has(slot) ? importBySlot.get(slot)! : `indirect (${i.opStr})` }); }
+      else if (f.kind === "icall") calls.push({ from: i.address, name: slotCallee(i) ?? `indirect (${i.opStr})` });
       else if (f.kind === "jump" && f.target !== undefined && !seen.has(f.target)) calls.push({ from: i.address, to: f.target, name: `${names.get(f.target) ?? `sub_${f.target.toString(16)}`} (tail call)` });
     }
     const refs = resolveRefs(addr, insns);
+    // code pointers (e.g. `lea rdi, [rip + main]` before __libc_start_main) are function starts too
+    for (const r of refs) if (r.kind === "data" && inExec(r.to) && !known.has(r.to) && !seen.has(r.to)) { known.add(r.to); queue.push({ addr: r.to, source: "call" }); }
     // thunks: a function that is just an indirect jump through an import slot
     let thunk: string | undefined;
     const first = insns[0];
