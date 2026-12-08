@@ -16,7 +16,7 @@ function headersFor(routes: VercelRoute[], path: string): Record<string, string>
 
 describe("Vercel config.json (Build Output API v3)", () => {
   const config = vercelConfig(CSP);
-  const security = { "content-security-policy": CSP, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "permissions-policy": "camera=(), microphone=(), geolocation=()", "strict-transport-security": "max-age=63072000; includeSubDomains" };
+  const security = { "content-security-policy": CSP, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "permissions-policy": "camera=(self), microphone=(self), geolocation=()", "strict-transport-security": "max-age=63072000; includeSubDomains" };
 
   it("is version 3 with only header-adding routes before the filesystem handler, and the API 404 after it", () => {
     expect(config.version).toBe(3);

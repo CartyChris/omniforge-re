@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Download, Gpu, Plus, Trash2, TriangleAlert } from "lucide-react";
-import { browserBudget, browserModelAdvice, webLLMIncompatibility, type WebLLMCatalogEntry } from "@omniforge/core";
+import { Download, Gpu, Play, Plus, Square, Trash2, TriangleAlert } from "lucide-react";
+import { browserBudget, browserModelAdvice, createProvider, webLLMIncompatibility, type WebLLMCatalogEntry } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { newProviderConfig, refreshModels } from "@/lib/ai";
 import { webllmClient, useWebLLM } from "@/lib/webllm";
@@ -23,6 +23,7 @@ export function BrowserModels({ deviceMemoryGB }: { deviceMemoryGB?: number }) {
   const [confirm, setConfirm] = useState<{ id: string; bytes?: number } | null>(null);
   const [sizes, setSizes] = useState<Record<string, number | undefined>>({});
   const { busy, progress, error } = useWebLLM();
+  const [tryId, setTry] = useState<string | null>(null);
 
   useEffect(() => { void gpuSupport().then(setGpu); }, []);
   const loadCatalogue = async () => {
@@ -74,6 +75,7 @@ export function BrowserModels({ deviceMemoryGB }: { deviceMemoryGB?: number }) {
         {catErr && <p role="alert" className="text-[13px] text-bad">Could not load the WebLLM catalogue: {catErr}</p>}
         {busy && <div className="space-y-1.5 rounded-lg border border-line bg-bg p-3" data-testid="webllm-progress"><div className="flex justify-between text-xs"><span className="font-medium">Downloading {busy}</span><span className="tabular-nums text-muted">{Math.round((progress?.progress ?? 0) * 100)}%{sizes[busy] ? ` · ≈${fmtBytes((progress?.progress ?? 0) * sizes[busy]!)} of ${fmtBytes(sizes[busy])}` : ""}</span></div><Progress value={progress?.progress ?? 0} /><p className="truncate text-[11px] text-faint">{progress?.text}</p></div>}
         {error && !busy && <p role="alert" className="text-[13px] text-bad">{error}</p>}
+        {tryId && <TryModel id={tryId} onClose={() => setTry(null)} />}
         {cat && <>
           <Input aria-label="Filter in-browser models" placeholder={`Filter ${cat.length} models…`} value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
           <p className="text-xs text-faint">Fit uses {budget.note}</p>
@@ -86,7 +88,7 @@ export function BrowserModels({ deviceMemoryGB }: { deviceMemoryGB?: number }) {
                   <td className="px-2 py-1.5 tabular-nums text-muted">{m.vramMB ? `${(m.vramMB / 1024).toFixed(1)} GB` : "—"}</td>
                   <td className="hidden px-2 py-1.5 sm:table-cell">{a && <Badge tone={TONE[a.verdict]} title={a.reason}>{a.verdict === "too-large" ? "too large" : a.verdict}</Badge>}</td>
                   <td className="px-2 py-1.5 text-right">{have
-                    ? <span className="inline-flex items-center gap-1"><Badge tone="ok">downloaded</Badge><Button size="icon-sm" variant="ghost" aria-label={`Delete ${m.id}`} onClick={() => remove(m.id)} disabled={!!busy}><Trash2 className="size-3.5" /></Button></span>
+                    ? <span className="inline-flex items-center gap-1"><Badge tone="ok">downloaded</Badge><Button size="xs" variant="ghost" icon={<Play className="size-3.5" />} onClick={() => setTry(m.id)} disabled={!!busy}>Try</Button><Button size="icon-sm" variant="ghost" aria-label={`Delete ${m.id}`} onClick={() => remove(m.id)} disabled={!!busy}><Trash2 className="size-3.5" /></Button></span>
                     : confirm?.id === m.id
                       ? <span className="inline-flex items-center gap-1"><Button size="xs" variant="primary" onClick={() => download(m.id)}>Download {confirm.bytes ? fmtBytes(confirm.bytes) : "(size unknown)"}</Button><Button size="xs" variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button></span>
                       : <Button size="xs" variant="secondary" icon={<Download className="size-3.5" />} disabled={!!why || !!busy} title={why ?? `Download ${m.id}`} aria-label={`Download ${m.id}`} onClick={() => askDownload(m)}>{why ? "Can't run" : "Download"}</Button>}</td>
@@ -96,5 +98,37 @@ export function BrowserModels({ deviceMemoryGB }: { deviceMemoryGB?: number }) {
         </>}
       </div>
     </Card>
+  );
+}
+
+/** Stream a reply from a downloaded model through the same Provider the router uses (no account, no network once cached). */
+function TryModel({ id, onClose }: { id: string; onClose: () => void }) {
+  const [prompt, setPrompt] = useState("In one sentence, what is a GPU?");
+  const [out, setOut] = useState(""); const [stat, setStat] = useState<string | null>(null);
+  const [ctrl, setCtrl] = useState<AbortController | null>(null);
+  const run = async () => {
+    const c = new AbortController(); setCtrl(c); setOut(""); setStat("Loading the model onto the GPU…");
+    const p = createProvider(newProviderConfig("webllm", { id: "webllm-try" }));
+    const t0 = performance.now(); let first = 0; let text = ""; let toks = 0;
+    try {
+      for await (const e of p.chat({ model: id, messages: [{ role: "user", content: prompt }], maxTokens: 128, temperature: 0.7, signal: c.signal })) {
+        if (e.type === "text") { if (!first) { first = performance.now(); setStat("Generating…"); } text += e.text; setOut(text); }
+        if (e.type === "usage") toks = e.output;
+      }
+      const genS = (performance.now() - (first || t0)) / 1000;
+      setStat(`Done · ${toks || "?"} tokens${toks && genS > 0 ? ` · ${(toks / genS).toFixed(1)} tokens/s` : ""} · first token after ${((first - t0) / 1000).toFixed(1)} s`);
+    } catch (e) { setStat((e as Error).name === "AbortError" ? "Stopped" : `Failed: ${(e as Error).message}`); }
+    finally { setCtrl(null); }
+  };
+  return (
+    <div className="space-y-2 rounded-lg border border-line bg-bg p-3" data-testid="webllm-try">
+      <div className="flex items-center justify-between text-xs"><span className="font-medium">Try {id}</span><Button size="xs" variant="ghost" onClick={() => { ctrl?.abort(); onClose(); }}>Close</Button></div>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!ctrl) void run(); }}>
+        <Input aria-label="Prompt for the in-browser model" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+        {ctrl ? <Button type="button" variant="secondary" icon={<Square className="size-3.5" />} onClick={() => ctrl.abort()}>Stop</Button> : <Button type="submit" variant="primary">Run</Button>}
+      </form>
+      {out && <p className="whitespace-pre-wrap text-[13px]" data-testid="webllm-output">{out}</p>}
+      {stat && <p className="text-[11px] text-faint" data-testid="webllm-stat">{stat}</p>}
+    </div>
   );
 }
