@@ -23,8 +23,8 @@ test("AI Chat orchestrator: analyses a site, delegates to a subagent, answers fr
 
   await page.goto("/#/chat");
   await expect(page.getByRole("radio", { name: "Orchestrator" })).toHaveAttribute("aria-checked", "true");
-  await page.getByLabel("Message").fill("What does http://127.0.0.1:4010/ sell?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("What does http://127.0.0.1:4010/ sell?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText(/The site sells Widget and Gadget \(investigation /)).toBeVisible({ timeout: 90_000 });
   expect(invId).toMatch(/\S/);
   // Markdown renders as elements; HTML in a reply stays text
@@ -60,7 +60,7 @@ test("AI Chat single model: attached text is sent fenced as untrusted, without t
   await page.getByRole("radio", { name: "Single model" }).click();
   await page.locator('input[type="file"][aria-label="Attach files"]').setInputFiles({ name: "app.js", mimeType: "text/javascript", buffer: Buffer.from("fetch('/api/cart')") });
   await expect(page.getByLabel("Attached files")).toContainText("app.js");
-  await page.getByLabel("Message").fill("What does this do?"); await page.getByLabel("Message").press("Enter");
+  await page.getByLabel("Message", { exact: true }).fill("What does this do?"); await page.getByLabel("Message", { exact: true }).press("Enter");
   await expect(page.getByText("It calls the cart API.")).toBeVisible({ timeout: 30_000 });
   const last = String(body!.messages.at(-1)!.content);
   expect(last).toMatch(/^<<<UNTRUSTED_DATA label="attachment:app.js"/); expect(last).toContain("fetch('/api/cart')"); expect(last.endsWith("What does this do?")).toBe(true);
@@ -82,10 +82,10 @@ test("AI Chat single model: attached screenshot shows a thumbnail and is sent as
   await expect(page.getByTestId("chat-image-thumb")).toHaveCount(1);
   await page.getByRole("combobox", { name: "Model" }).click(); await page.getByRole("option", { name: /mock-scripted-coder/ }).click();
   await expect(page.getByTestId("chat-vision-notice")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await page.getByRole("combobox", { name: "Model" }).click(); await page.getByRole("option", { name: /Mock Vision/ }).click();
   await expect(page.getByTestId("chat-vision-notice")).toHaveCount(0);
-  await page.getByLabel("Message").fill("What is on screen?"); await page.getByLabel("Message").press("Enter");
+  await page.getByLabel("Message", { exact: true }).fill("What is on screen?"); await page.getByLabel("Message", { exact: true }).press("Enter");
   await expect(page.getByText("A login form.")).toBeVisible({ timeout: 30_000 });
   const content = body!.messages.at(-1)!.content as { type: string; text?: string; image_url?: { url: string } }[];
   expect(Array.isArray(content)).toBe(true);

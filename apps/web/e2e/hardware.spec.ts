@@ -141,14 +141,14 @@ test("serial terminal (stubbed port): connect at the chosen baud, receive, send 
   expect(await page.evaluate(() => (window as any).__serialBaud)).toBe(9600);
   await page.getByLabel("Line ending").selectOption("crlf");
   await page.getByLabel("Data to send").fill("ping");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(term).toContainText("echo:ping");
   expect(await page.evaluate(() => (window as any).__serialWritten)).toEqual([112, 105, 110, 103, 13, 10]);
   await expect(page.getByTestId("serial-counters")).toContainText("TX 6 B");
   await page.getByRole("radio", { name: "Hex" }).click();
   await page.getByLabel("hex", { exact: true }).check();
   await page.getByLabel("Data to send").fill("41 42");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(term).toContainText("65 63 68 6F 3A 41 42"); // "echo:AB" shown as a hex dump
   await page.getByRole("button", { name: "Reset board" }).click();
   await expect(term).toContainText("reset pulse sent");

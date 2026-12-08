@@ -86,7 +86,8 @@ test("Connect: Sync tests saved providers (enabling a working disabled one), sca
   // Settings links here
   await page.goto("/#/settings"); await page.getByTestId("settings-connect-link").click();
   await expect(page.getByRole("heading", { name: "Connect everything" })).toBeVisible();
-  noErrors(errors.filter((e) => !/401 \(Unauthorized\)/.test(e))); // the failing key's 401 is logged by the browser
+  // the failing key's 401, and the bridge's 502 "nothing is listening" answers from the local-server scan, are logged by the browser
+  noErrors(errors.filter((e) => !/401 \(Unauthorized\)/.test(e) && !/502 \(Bad Gateway\) @ http:\/\/127\.0\.0\.1:4466\/bridge\/forward/.test(e)));
 });
 
 test("Connect without the desktop app says what is missing; an older engine without env-key support is reported, not hidden", async ({ page }) => {
@@ -121,7 +122,7 @@ test("AI Chat can use a subscription CLI as its model: the turn goes through the
   await page.goto("/#/chat");
   await page.getByRole("radio", { name: "Single model" }).click();
   await page.getByRole("combobox", { name: "Model" }).click(); await page.getByRole("option", { name: /Claude Code \(agentic CLI\)/ }).click();
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("hello cli"); await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("hello cli"); await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("Hello from your Claude subscription.")).toBeVisible({ timeout: 30_000 });
   expect(runBody!.id).toBe("claude-code"); expect(runBody!.prompt).toContain("[user]\nhello cli");
   noErrors(errors);

@@ -66,7 +66,7 @@ test("desktop: Container mode shows the real runtime state (a running engine, or
   await expect(box).toBeVisible({ timeout: 30_000 });
   // whichever is true on this machine is shown — never a fake "running"
   await expect(box.getByText(/No container runtime is running|Disposable: removed when stopped/)).toBeVisible();
-  if (await box.getByText("No container runtime is running").isVisible()) await expect(box.getByText(/OrbStack/)).toBeVisible();
+  if (await box.getByText("No container runtime is running").isVisible()) await expect(box.getByRole("link", { name: /OrbStack/ })).toBeVisible();
   else await expect(box.getByRole("button", { name: "Start container" })).toBeVisible();
   noErrors(errors);
 });

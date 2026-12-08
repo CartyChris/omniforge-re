@@ -84,7 +84,7 @@ test("AI Chat: drag-drop an image and a code file; a model without vision warns,
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await notice.getByRole("button", { name: "Include images anyway" }).click();
   await expect(notice).toContainText("sent anyway");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("answer 1")).toBeVisible({ timeout: 30_000 });
   expect(bodies[0]!.model).toBe("mock-scripted-coder");
   const content = bodies[0]!.messages.at(-1)!.content as { type: string; text?: string }[];
@@ -94,7 +94,7 @@ test("AI Chat: drag-drop an image and a code file; a model without vision warns,
   await paste(page.getByRole("textbox", { name: "Message", exact: true }), { files: [{ name: "image.png", type: "image/png", b64: PNG_1x1 }] });
   await page.getByTestId("chat-vision-notice").getByRole("button", { name: "Switch to Mock Vision" }).click();
   await expect(page.getByTestId("chat-vision-notice")).toHaveCount(0);
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("And now?"); await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("And now?"); await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("answer 2")).toBeVisible({ timeout: 30_000 });
   expect(bodies[1]!.model).toBe("mock-vision"); expect(imageUrls(bodies[1])).toHaveLength(1);
   noErrors(errors);
@@ -111,7 +111,7 @@ test("AI Chat Steer box: a screenshot pasted mid-stream goes with the steering n
   await page.goto("/#/chat");
   await page.getByRole("radio", { name: "Single model" }).click();
   await page.getByRole("combobox", { name: "Model" }).click(); await page.getByRole("option", { name: /Mock Vision/ }).click();
-  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Build a page"); await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Build a page"); await page.getByRole("button", { name: "Send", exact: true }).click();
   const steer = page.getByTestId("chat-steer");
   await expect(steer).toBeVisible();
   await paste(steer.getByLabel("Steer", { exact: true }), { files: [{ name: "image.png", type: "image/png", b64: PNG_1x1 }] });

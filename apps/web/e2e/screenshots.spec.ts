@@ -22,8 +22,8 @@ test("screenshots", async ({ page }) => {
     return say(route, `**What the site is:** a small shop (React) with a product catalogue, a contact form and a sign-in page.\n\n**Observed features**\n- Product catalogue: Widget and Gadget, each with its own page\n- Sign-in: a login form that posts to /api/login\n- Site navigation and a sitemap-only page\n\n**Rebuild plan (Next.js):** app router pages for /, /products, /products/[slug], /about, /contact, /login; a server action for the login form; design tokens taken from the analysis.\n\nEvidence: investigation ${inv}. Say “rebuild it” and I'll plan it with the build agents — you approve before anything is written.`);
   });
   await page.goto("/#/chat");
-  await page.getByLabel("Message").fill("Analyse http://127.0.0.1:4010/ — what is it, what features does it have, and how would you rebuild it in Next.js?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("Analyse http://127.0.0.1:4010/ — what is it, what features does it have, and how would you rebuild it in Next.js?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText(/What the site is:/)).toBeVisible({ timeout: 120_000 });
   await page.getByTestId("chat-trace").last().locator("summary").click();
   const clean = async () => { await page.evaluate(() => document.querySelectorAll("[data-sonner-toaster]").forEach((t) => ((t as HTMLElement).style.display = "none"))); };

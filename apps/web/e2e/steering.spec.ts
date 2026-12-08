@@ -30,8 +30,8 @@ test("Model steering: temperature, persona and a note set in AI Studio → Chat 
   await expect(panel).toBeHidden();
   await expect(steer).toHaveAttribute("title", /T 0\.7 · Game developer · 1 note/);
 
-  await page.getByLabel("Message").fill("How should I structure the main loop?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("How should I structure the main loop?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("Steered reply.")).toBeVisible();
 
   const req = seen.at(-1)!;

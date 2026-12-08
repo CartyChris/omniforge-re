@@ -28,6 +28,7 @@ export function SerialPanel() {
   const log = useRef<LogEntry[]>([]);
   const reader = useRef<any>(null); const offset = useRef(0); const viewRef = useRef(view); viewRef.current = view;
   const dec = useRef(new TextDecoder());
+  const openRef = useRef(false); // declared before any early return: the unmount cleanup (close) reads it
 
   useEffect(() => {
     if (!termEl.current) return;
@@ -57,7 +58,6 @@ export function SerialPanel() {
       if (!openRef.current) break;
     }
   };
-  const openRef = useRef(false);
   const choose = async () => {
     try { const p = await serial.requestPort(); setPort(p); setInfo(p.getInfo?.() ?? null); await connect(p); }
     catch (e) { if ((e as Error).name !== "NotFoundError") toast.error((e as Error).message); }

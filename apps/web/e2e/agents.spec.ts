@@ -168,7 +168,7 @@ test("Design with Juice-1: disclosed, approved, created with an Idempotency-Key,
   await page.getByRole("button", { name: "Design with Juice-1" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Allow once" }).click();
   await expect(page.getByTestId("juice-status")).toContainText("out of credits — nothing was created. Add credits at https://tryjuice.ai/platform/dashboard/billing");
-  noErrors(errors);
+  noErrors(errors.filter((e) => !/402 \(Payment Required\)/.test(e))); // the deliberate out-of-credits reply is logged by the browser
 });
 
 test("AI Chat orchestrator defines an agent on a chosen model, delegates to it after approval, and shows the run in the trace", async ({ page }) => {
@@ -182,8 +182,8 @@ test("AI Chat orchestrator defines an agent on a chosen model, delegates to it a
     return say(route, "The Builder agent wrote site/index.html.");
   });
   await page.goto("/#/chat");
-  await page.getByLabel("Message").fill("Make an agent that builds a hello page");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("Make an agent that builds a hello page");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Run 1 agent task(s)?", { timeout: 30_000 }); await expect(dialog).toContainText(`Builder (${MODEL}) writes site/**`);
   await dialog.getByRole("button", { name: "Allow once" }).click();
@@ -191,6 +191,6 @@ test("AI Chat orchestrator defines an agent on a chosen model, delegates to it a
   expect(toolMsgs(seen.at(-1)!)[0]).toMatch(/^Defined agent Builder .* on mock::mock-scripted-coder/);
   expect(toolMsgs(seen.at(-1)!)[1]).toMatch(/^Team run done: 1\/1 tasks done/);
   const trace = page.getByTestId("chat-trace").last(); await trace.locator("summary").click();
-  await expect(trace).toContainText(`Builder · ${MODEL}`); await expect(trace.getByLabel("failed")).toHaveCount(0);
+  await expect(trace).toContainText(new RegExp(`Builder · (mock::)?${MODEL.split("::").pop()}`)); await expect(trace.getByLabel("failed")).toHaveCount(0);
   noErrors(errors);
 });

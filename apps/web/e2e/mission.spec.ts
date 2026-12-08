@@ -58,8 +58,8 @@ test("References + Cite sources: a pinned text is cited; the real quote verifies
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("references-button")).toContainText("References (1)");
 
-  await page.getByLabel("Message").fill("When does the shop open?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("When does the shop open?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   const report = page.getByTestId("citation-report");
   await expect(report).toBeVisible({ timeout: 30_000 });
   await expect(report).toHaveAttribute("data-flagged", "1");
@@ -77,8 +77,8 @@ test("Compaction: a long chat near a small context window is summarised into a n
   const errors = await open(page, { ctx: { "mock::mock-scripted-coder": 3000 }, autoCompact: true });
   const long = (i: number) => `Message ${i} about the checkout flow. ${Array.from({ length: 300 }, (_, k) => `word${(k * 7 + i) % 97}`).join(" ")}`;
   for (let i = 1; i <= 6; i++) {
-    await page.getByLabel("Message").fill(long(i));
-    await page.getByRole("button", { name: "Send" }).click();
+    await page.getByLabel("Message", { exact: true }).fill(long(i));
+    await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(assistant(page)).toHaveCount(i, { timeout: 30_000 });
   }
   const notice = page.getByTestId("compaction-notice");
@@ -94,15 +94,15 @@ test("Compaction: a long chat near a small context window is summarised into a n
 test("Quick mode answers in one shot; Best of 3 runs three drafts and the judge picks one and says why", async ({ page }) => {
   const errors = await open(page);
   await page.getByRole("radio", { name: "Quick" }).click();
-  await page.getByLabel("Message").fill("PUT vs PATCH?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("PUT vs PATCH?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(assistant(page).last()).toContainText("Quick answer from the fast model.");
   await page.getByRole("button", { name: "Mark fast" }).click();
   await expect(page.getByRole("button", { name: "Fast", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("combobox", { name: "Best of N" }).click(); await page.getByRole("option", { name: "Best of 3" }).click();
-  await page.getByLabel("Message").fill("PUT vs PATCH, precisely?");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("PUT vs PATCH, precisely?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   const best = page.getByTestId("bestof-report");
   await expect(best).toBeVisible({ timeout: 30_000 });
   await expect(best).toContainText("Best of 3: D2 chosen");

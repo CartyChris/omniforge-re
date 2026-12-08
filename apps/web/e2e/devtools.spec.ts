@@ -77,7 +77,7 @@ test("Dev Tools: JSON, JWT, encoders, hashes, regex, time, colour, bases, case, 
   await page.getByLabel("Method", { exact: true }).selectOption("POST");
   await page.getByLabel("Request URL", { exact: true }).fill("https://api.example.test/echo");
   await page.getByLabel("Request body", { exact: true }).fill("ping");
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByTestId("http-status")).toContainText("201");
   await expect(page.getByTestId("http-out")).toContainText('"got": "POST"');
   await expect(page.getByTestId("http-out")).toContainText('"body": "ping"');

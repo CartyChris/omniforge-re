@@ -165,7 +165,7 @@ export default function AgentTeams() {
                 {run.agents.map((r) => <RunCard key={r.taskId} r={r} />)}
               </div>
             )}
-            <Card><CardHeader><CardTitle><Bot className="mr-1 inline size-4" />QA live preview</CardTitle></CardHeader><div ref={qaRef} className="h-72 bg-white" aria-label="QA live preview" /></Card>
+            <Card><CardHeader><CardTitle><Bot className="mr-1 inline size-4" />QA live preview</CardTitle></CardHeader><div ref={qaRef} className="h-72 bg-white" role="region" aria-label="QA live preview" /></Card>
           </section>
         </div>
       )}
