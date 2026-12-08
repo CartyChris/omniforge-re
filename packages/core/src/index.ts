@@ -69,3 +69,7 @@ export * from "./run/runtimes.js";
 export * from "./run/polyglot.js";
 export * from "./linux/sandbox.js";
 export * from "./devtools/tools.js";
+export * from "./ai/compaction.js";
+export * from "./ai/grounding.js";
+export * from "./ai/judge.js";
+export * from "./ai/mission.js";

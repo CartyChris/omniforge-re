@@ -16,6 +16,53 @@ const content = (p, objective) => {
   return `generated\n`;
 };
 
+/**
+ * Scripted flows for the 1.6 mission/grounding e2e (mission.spec.ts). Each is keyed on a marker only those requests carry, so
+ * other specs never reach them. Stateless: the next action is derived from the mission state the app injects every turn.
+ */
+const text = (t) => [{ choices: [{ delta: { content: t }, index: 0 }] }, { choices: [{ delta: {}, finish_reason: "stop", index: 0 }], usage: { prompt_tokens: 40, completion_tokens: 12 } }];
+const toolChunks = (calls) => [{ choices: [{ delta: { tool_calls: calls }, index: 0 }] }, { choices: [{ delta: {}, finish_reason: "tool_calls", index: 0 }], usage: { prompt_tokens: 60, completion_tokens: 20 } }];
+function e2Script(j, tools, user, call) {
+  const sys = String(j.messages.find((m) => m.role === "system")?.content ?? "");
+  const last = j.messages.at(-1);
+  // verifier (LLM judge): pass every criterion id it was asked about
+  if (/You are a strict verifier/.test(sys)) {
+    const ids = [...user.matchAll(/^- ([A-Z]\d+): /gm)].map((m) => m[1]);
+    return text(JSON.stringify({ items: ids.map((id) => ({ id, pass: true, reason: `scripted verifier: ${id} is shown in the output` })), summary: `All ${ids.length} criteria met (scripted verifier).` }));
+  }
+  // Best-of-N judge: pick the draft that says BEST
+  if (/choosing the best of several drafts/.test(sys)) {
+    const drafts = [...user.matchAll(/^DRAFT (D\d+):\n[\s\S]*?(?=^DRAFT D\d+:|(?![\s\S]))/gm)].map((m) => ({ id: m[1], best: /BEST/.test(m[0]) }));
+    const win = drafts.find((d) => d.best) ?? drafts.at(-1);
+    return text(JSON.stringify({ winner: win?.id, why: `${win?.id} is the most complete and correct draft (scripted judge).`, drafts: drafts.map((d) => ({ id: d.id, score: d.best ? 9 : 5, reason: d.best ? "complete" : "thin" })) }));
+  }
+  // compaction summariser
+  if (/You compress conversations/.test(sys)) return text("- Goal: a long chat about the checkout flow (compacted by the scripted summariser)\n- Decided: keep pins and the plan");
+  // quick one-shot drafts: the second draft (temperature 0.6) is the best one
+  if (/Answer the user's request directly and correctly in one reply/.test(sys) && !tools.length) {
+    if (typeof j.temperature !== "number") return text("Quick answer from the fast model.");
+    return text(Math.abs(j.temperature - 0.6) < 0.01 ? "BEST draft: PUT replaces the resource; PATCH changes part of it." : `Draft at temperature ${j.temperature}: PUT and PATCH both update things.`);
+  }
+  // cite sources: one real quote from [R1] and one fabricated quote cited to [R1]
+  if (/CITE SOURCES/.test(sys) && /\[R1\]/.test(sys) && !tools.length) {
+    const passage = (/\[R1\] [^\n]*\n([\s\S]*?)(?:\n\n\[R\d+\]|\n<<<END_UNTRUSTED_DATA)/.exec(sys) ?? [])[1] ?? "";
+    const sentence = (passage.split(/(?<=\.)\s+/).find((s) => s.split(/\s+/).length >= 4) ?? passage).trim().replace(/\.$/, "");
+    return text(`According to the pinned spec, "${sentence}" [R1]. It also says "the moon is made of green cheese" [R1].`);
+  }
+  // mission turns: write a plan, then finish one step and one criterion per turn
+  if (tools.some((t) => t.function?.name === "update_plan") && /MISSION \(from the user, trusted\)/.test(sys)) {
+    if (last?.role === "tool") return text(`Progress noted after ${String(last.content).split("\n")[0]}`);
+    if (/\(no plan yet/.test(sys)) return toolChunks([call("update_plan", { steps: [{ text: "Outline the page" }, { text: "Write the hero" }, { text: "Write the menu" }] })]);
+    const step = /\[(S\d+)\] \((?:todo|doing)\)/.exec(sys)?.[1];
+    const crit = /\[(C\d+)\] \((?:open|failed)\)/.exec(sys)?.[1];
+    const calls = [];
+    if (step) calls.push(call("update_plan", { updates: [{ id: step, status: "done" }] }, 0));
+    if (crit) calls.push(call("mark_criterion", { id: crit, status: "done", evidence: `scripted evidence for ${crit}` }, calls.length));
+    return calls.length ? toolChunks(calls) : text("All criteria are marked done; waiting for verification.");
+  }
+  return null;
+}
+
 export function createMockLlm({ model = "mock-scripted-coder" } = {}) {
   const calls = [];
   const server = http.createServer((req, res) => {
@@ -30,6 +77,8 @@ export function createMockLlm({ model = "mock-scripted-coder" } = {}) {
         const next = wants.find((w) => !written.includes(w));
         const tools = j.tools ?? [];
         const call = (name, args, i = 0) => ({ index: i, id: `call_${calls.length}_${i}`, type: "function", function: { name, arguments: JSON.stringify(args) } });
+        const scripted = e2Script(j, tools, user, call);
+        if (scripted) return sse(res, scripted);
         if (!tools.length && /editing ONE file/.test(String(j.messages.find((m) => m.role === "system")?.content ?? ""))) {
           // Scripted file edit (plumbing test for the workspace's propose → diff → accept flow): prepends a marker line; keywords force the two failure shapes.
           const instr = (user.match(/Instruction from the user \(trusted\): (.*)/) ?? [])[1] ?? "";

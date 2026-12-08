@@ -72,3 +72,31 @@ export function finalize(m: Partial<ModelInfo> & { id: string; provider: string;
     memoryGB: m.local ? (m.memoryGB ?? estimateMemoryGB(paramsB, m.quantization, m.sizeBytes)) : undefined,
   };
 }
+
+/**
+ * Context window (tokens) for a model id when the runtime does not report one. Published limits of the common families;
+ * unknown cloud models get a conservative 128k, unknown local models 8k (Ollama's default num_ctx is lower still, so the
+ * provider's own `contextLimit` should be passed when the user set one).
+ */
+const CONTEXT_TABLE: [RegExp, number][] = [
+  [/gpt-4\.1|gemini-(?:1\.5|2|2\.5|3)|llama-?4/i, 1_000_000],
+  [/gpt-5/i, 400_000],
+  [/claude/i, 200_000],
+  [/\bo[134](?:-|$)|o3-mini|o4-mini/i, 200_000],
+  [/gpt-4o|gpt-4-turbo|grok|deepseek|kimi|moonshot|mistral-large|codestral|qwen3|llama-?3\.[123]|command-r|phi-?4|gemma-?3/i, 128_000],
+  [/mixtral|mistral|qwen2\.5|qwen2|yi-/i, 32_000],
+  [/gpt-3\.5/i, 16_000],
+  [/gpt-4(?!o|\.|-turbo)/i, 8_000],
+  [/llama-?3(?!\.)|llama-?2|gemma(?!-?3)/i, 8_000],
+];
+export function guessContextWindow(id: string, local = false): number {
+  for (const [re, n] of CONTEXT_TABLE) if (re.test(id)) return n;
+  return local ? 8_000 : 128_000;
+}
+
+/** The context window to plan against: an explicit override, then what the runtime reported, then the family table. */
+export function contextWindowOf(m: Pick<ModelInfo, "id" | "contextWindow" | "local">, override?: number): number {
+  if (override && override > 0) return Math.round(override);
+  if (m.contextWindow && m.contextWindow > 0) return m.contextWindow;
+  return guessContextWindow(m.id, m.local);
+}

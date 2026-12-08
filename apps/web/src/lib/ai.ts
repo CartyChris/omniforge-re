@@ -127,14 +127,14 @@ export function bridgeRunner(rootId: string): CommandRunner | undefined {
   };
 }
 
-export async function runPlan(tasks: AgentTask[], o: { onUpdate: (t: AgentTask[]) => void; signal?: AbortSignal; rootId?: string; local?: LocalWorkspace; brief?: string; concurrency?: number; skip?: Set<string>; steering?: Steering }) {
+export async function runPlan(tasks: AgentTask[], o: { onUpdate: (t: AgentTask[]) => void; signal?: AbortSignal; rootId?: string; local?: LocalWorkspace; brief?: string; concurrency?: number; skip?: Set<string>; steering?: Steering; /** mission state + pinned references (1.6) */ grounding?: string }) {
   const { providers } = await loadProviders();
   const fs = o.local?.fs ?? projectFS();
   const ctx: RunContext = {
     tools: { fs, writes: [], deletes: [], extra: await mcpAgentTools(), runner: o.local?.runner ?? (o.rootId ? bridgeRunner(o.rootId) : undefined), approve: (cmd) => requestApproval({ kind: "command", title: "Run this command?", detail: "An AI agent wants to run a command in your project folder.", command: cmd, danger: /rm\s|sudo|curl[^|]*\|\s*(ba)?sh|chmod|mkfs|dd\s/.test(cmd) }) },
     providerFor: (m) => providers.find((p) => p.id === m.provider),
     models: useApp.getState().models, prefs: { privacy: useApp.getState().settings.localOnly ? "local-only" : "any", optimise: useApp.getState().settings.optimise, assignments: useApp.getState().settings.assignments },
-    projectBrief: o.brief, signal: o.signal, skills: await enabledSkills(), steering: o.steering,
+    projectBrief: o.brief, grounding: o.grounding, signal: o.signal, skills: await enabledSkills(), steering: o.steering,
   };
   const res = await executeGraph(tasks, ctx, { onUpdate: o.onUpdate, signal: o.signal, concurrency: o.concurrency ?? 3, skip: o.skip });
   await (fs as { flush(): void | Promise<void> }).flush();
