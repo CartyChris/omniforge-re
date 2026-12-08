@@ -43,7 +43,7 @@ Prompt boxes **not wired**, and why:
   - Streaming, tool calls, `max_completion_tokens` and image parts are covered by a unit test.
   - "Test connection" makes a real `GET /models` call.
 - **Forwarders:** `ollama.com` was added to the hosted and bridge `FORWARD_ALLOW` (`packages/server/src/handlers.ts`). `ollama.com`, Unaligned, Venice and Chutes were added to the web `FORWARDABLE` set (`apps/web/src/lib/net.ts`).
-- **Connect everything page** (route `/connect`, nav entry "Connect", shortcut `g k`, link from Settings): one matrix, one **Sync** button.
+- **Connect everything page** (route `/connect`, nav entry "Connect", shortcut `g o`, link from Settings): one matrix, one **Sync** button.
   - *Saved API keys:* each provider is tested with a real model-list call. A disabled provider that works is enabled. The exact error is shown when a call fails, and "No API key saved" when the key is missing.
   - *Local servers:* the existing `discoverLocalServices` probe. Reachable servers are added as providers, servers that need a key are flagged, and servers that don't answer show the reason.
   - *Subscription CLIs:* `GET /bridge/cli`. Each CLI shows as ready (chat model), not signed in (with a **Sign in** button that calls `/bridge/cli/login`), not installed (with the install command), or another state with its detail. Without the desktop app this row says what is needed.
@@ -66,7 +66,7 @@ Prompt boxes **not wired**, and why:
 - Core edits: `ai/registry.ts` (presets, `authScheme`, `modelHint`), `ai/types.ts` (`ProviderConfig.authScheme`), `ai/providers/ollama.ts`, `ai/providers/openai.ts`, `ai/providers/anthropic.ts`, `ai/agents.ts` (`RunContext.images` / `references`), `index.ts` (3 exports).
 - New in web: `apps/web/src/lib/attachments.ts` (canvas downscale), `components/ai/useComposerAttachments.ts`, `components/ai/AttachmentTray.tsx`, `pages/Connect.tsx`, e2e `e2e/composer.spec.ts`, `e2e/connect.spec.ts`.
 - Web edits: `pages/Chat.tsx` (old `files` state replaced by the hook; test ids `chat-image-thumb`, `chat-vision-notice`, "Attached files" and "Remove <name>" kept), `components/ai/StudioChat.tsx`, `StudioBuild.tsx`, `components/workspace/AIPanel.tsx`, `components/investigation/AskTab.tsx`, `lib/ai.ts` (`ask`/`proposeEdit` take `images`, `model`, `context`; `runPlan` takes `images` and `references`; CLI provider uses `cliChatPrompt`), `lib/net.ts`.
-- Shared files edited (for the merge): `App.tsx` (lazy `Connect` + route), `nav.ts` (entry `connect`, chord `k`, icon `Cable`), `pages/Settings.tsx` (header link), `packages/core/src/index.ts`, `registry.ts`, `Chat.tsx`, `packages/server/src/handlers.ts` (`FORWARD_ALLOW` += `ollama.com`).
+- Shared files edited (for the merge): `App.tsx` (lazy `Connect` + route), `nav.ts` (entry `connect`, chord `o` (integrator: `k` clashed with Remake), icon `Cable`), `pages/Settings.tsx` (header link), `packages/core/src/index.ts`, `registry.ts`, `Chat.tsx`, `packages/server/src/handlers.ts` (`FORWARD_ALLOW` += `ollama.com`).
 
 ## Verification
 - **Unit:** `packages/core/test/composer-sync.test.ts`, 20 tests:

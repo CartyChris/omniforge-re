@@ -5,7 +5,7 @@ Branch: `worktree-agent-acc822d26dfe66748`
 ## What was built (user-facing)
 
 ### Remake page (`#/remake`)
-The page has a nav entry ("Remake", chord `g k`) and is linked from:
+The page has a nav entry ("Remake", chord `g x`) and is linked from:
 - the **Remake** button on an investigation;
 - "Remake in another stack →" on Analyze;
 - "Advanced build options in AI Studio" on the page itself, which goes to the existing Studio build tab.
@@ -117,7 +117,7 @@ Shared files edited (merge notes):
 - `packages/core/src/integrations/github.ts`: `pushBranch` added. Nothing else changed.
 - `apps/web/src/lib/github.ts`: `publishBranch` added.
 - `apps/web/src/App.tsx`: lazy `Remake` and the `remake` route.
-- `apps/web/src/nav.ts`: a `remake` entry (Wand2, chord `k`) before AI Studio.
+- `apps/web/src/nav.ts`: a `remake` entry (Wand2, chord `x`; integrator: `k` clashed with Connect) before AI Studio.
 - `apps/web/src/pages/Deployments.tsx`: `VercelPanel` and `StaticPanel` are now exported. No behaviour change.
 - `apps/web/src/pages/InvestigationDetail.tsx`: Remake button.
 - `apps/web/src/pages/Analyze.tsx`: SectionTitle link.
