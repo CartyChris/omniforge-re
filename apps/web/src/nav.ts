@@ -1,4 +1,4 @@
-import { Bot, Boxes, MessagesSquare, CodeXml, Cpu, GitFork, LayoutDashboard, Microscope, Plug, Puzzle, Rocket, ScanSearch, Settings, SquareTerminal, Wrench, type LucideIcon } from "lucide-react";
+import { Bot, Boxes, MessagesSquare, CodeXml, Cpu, GitFork, LayoutDashboard, Microscope, Plug, Puzzle, Rocket, ScanSearch, Settings, SquareTerminal, Wand2, Wrench, type LucideIcon } from "lucide-react";
 
 export interface NavItem { id: string; to: string; label: string; short?: string; icon: LucideIcon; chord: string; desc: string; mobile?: boolean }
 export const NAV: NavItem[] = [
@@ -9,6 +9,7 @@ export const NAV: NavItem[] = [
   { id: "investigations", to: "/investigations", label: "Investigations", short: "Cases", icon: Microscope, chord: "i", desc: "Evidence-backed analysis reports, graphs and features", mobile: true },
   { id: "applications", to: "/applications", label: "Applications", short: "Apps", icon: Boxes, chord: "p", desc: "Your projects — open, import, export, checkpoint" },
   { id: "features", to: "/features", label: "Feature Library", short: "Features", icon: Puzzle, chord: "f", desc: "Discovered features as reusable, recreatable cards" },
+  { id: "remake", to: "/remake", label: "Remake", icon: Wand2, chord: "k", desc: "Remake any site, repo or screenshot in any stack — framework packs, live preview, ship to GitHub" },
   { id: "studio", to: "/studio", label: "AI Studio", short: "AI", icon: Bot, chord: "s", desc: "Providers, models, routing and agent task graphs" },
   { id: "workspace", to: "/workspace", label: "Code Workspace", short: "Code", icon: CodeXml, chord: "w", desc: "Editor, preview, terminal, git and tests", mobile: true },
   { id: "linux", to: "/linux", label: "Linux Sandbox", short: "Linux", icon: SquareTerminal, chord: "l", desc: "A free Linux VM in your browser — root shell, files, snapshots" },

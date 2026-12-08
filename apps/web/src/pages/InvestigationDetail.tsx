@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { ArrowLeft, Download, Hammer, MoreHorizontal, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, Hammer, Wand2, MoreHorizontal, RefreshCw, Trash2 } from "lucide-react";
 import type { Investigation } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { markFeaturesOpened } from "@/lib/workflow";
@@ -55,6 +55,7 @@ export default function InvestigationDetail() {
           <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h1 className="truncate text-lg font-semibold tracking-tight sm:text-xl">{inv.name}</h1><StatusBadge s={inv.status} /></div><p className="truncate text-xs text-muted">{inv.targets.map((t) => t.value).join(" · ")} · {ago(inv.startedAt)}</p></div>
           <div className="flex items-center gap-2">
             {resumable && <Button variant="secondary" icon={<RefreshCw className="size-4" />} onClick={async () => { const j = await analyzeWebsites(inv.targets.map((t) => t.value), inv.config, { name: inv.name }); nav(`/analyze?job=${j}`); }}>Re-run</Button>}
+            <Button variant="secondary" icon={<Wand2 className="size-4" />} onClick={() => nav(`/remake?inv=${inv.id}`)}><span className="hidden sm:inline">Remake</span></Button>
             <Button variant="primary" icon={<Hammer className="size-4" />} onClick={() => nav(`/studio?inv=${inv.id}&tab=rebuild`)}><span className="hidden sm:inline">Rebuild</span></Button>
             <Dropdown><DropdownTrigger asChild><Button variant="secondary" icon={<Download className="size-4" />}><span className="hidden sm:inline">Export</span></Button></DropdownTrigger><DropdownContent>{EXPORTS.map((e) => <DropdownItem key={e.id} onSelect={() => exportInvestigation(inv, e.id)}><span>{e.label}<span className="block text-[11px] text-faint">{e.hint}</span></span></DropdownItem>)}</DropdownContent></Dropdown>
             <Dropdown><DropdownTrigger asChild><Button variant="ghost" size="icon" aria-label="More"><MoreHorizontal className="size-4" /></Button></DropdownTrigger><DropdownContent><DropdownLabel>Investigation</DropdownLabel><DropdownItem onSelect={() => nav("/studio?inv=" + inv.id + "&tab=extract")}>Extract features…</DropdownItem><DropdownSep /><DropdownItem danger onSelect={() => setConfirmDelete(true)}><Trash2 className="size-4" />Delete</DropdownItem></DropdownContent></Dropdown>
