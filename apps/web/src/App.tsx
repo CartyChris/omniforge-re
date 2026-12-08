@@ -18,6 +18,7 @@ const Applications = lazy(() => import("@/pages/Applications"));
 const FeatureLibrary = lazy(() => import("@/pages/FeatureLibrary"));
 const AIStudio = lazy(() => import("@/pages/AIStudio"));
 const Chat = lazy(() => import("@/pages/Chat"));
+const AgentTeams = lazy(() => import("@/pages/AgentTeams"));
 const Workspace = lazy(() => import("@/pages/Workspace"));
 const LocalModels = lazy(() => import("@/pages/LocalModels"));
 const Integrations = lazy(() => import("@/pages/Integrations"));
@@ -53,6 +54,7 @@ export default function App() {
             <Route path="features" element={<FeatureLibrary />} />
             <Route path="studio" element={<AIStudio />} />
             <Route path="chat" element={<Chat />} />
+            <Route path="agents" element={<AgentTeams />} />
             <Route path="workspace" element={<Workspace />} />
             <Route path="linux" element={<LinuxSandbox />} />
             <Route path="tools" element={<DevTools />} />

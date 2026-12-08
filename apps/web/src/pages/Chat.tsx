@@ -157,6 +157,7 @@ export default function ChatPage() {
           if (e.type === "text") { acc = e.text; setLive({ text: acc, steps }); }
           else if (e.type === "tool") upd((s) => [...s, { kind: "tool", id: e.id, agent: e.agent, label: `${e.agent ? `${e.agent} · ` : ""}${e.name}`, status: "running", detail: JSON.stringify(e.args).slice(0, 120) }]);
           else if (e.type === "tool_result") upd((s) => s.map((x) => (x.id === e.id && x.agent === e.agent && x.kind === "tool" ? { ...x, status: e.ok ? "ok" : "failed", detail: e.summary || x.detail } : x)));
+          else if (e.type === "team_agent") { const tid = `team:${e.id}`; const st = e.status === "running" ? "running" as const : e.status === "done" ? "ok" as const : "failed" as const; upd((s) => s.some((x) => x.id === tid) ? s.map((x) => (x.id === tid ? { ...x, status: st, detail: e.detail ?? x.detail } : x)) : [...s, { kind: "subagent", id: tid, label: `${e.name}${e.model ? ` · ${e.model}` : ""}`, status: st, detail: e.detail ?? e.objective.slice(0, 140) }]); }
           else if (e.type === "subagent") upd((s) => s.some((x) => x.kind === "subagent" && x.id === e.id) ? s.map((x) => (x.kind === "subagent" && x.id === e.id ? { ...x, status: e.status === "running" ? "running" : e.status === "done" ? "ok" : "failed" } : x)) : [...s, { kind: "subagent", id: e.id, label: `${e.id} · ${e.role}`, status: "running", detail: e.objective.slice(0, 140) }]);
         };
         const r = await runOrchestrator({ provider, model, history, message: q, images: imgs, host: chatHost(fl), onEvent, signal: ctrl.signal });
