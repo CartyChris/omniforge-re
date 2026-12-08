@@ -23,6 +23,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@alexaltea/capstone-js':
+        specifier: 5.0.9
+        version: 5.0.9
       '@bjorn3/browser_wasi_shim':
         specifier: 0.4.2
         version: 0.4.2
@@ -146,6 +149,9 @@ importers:
       v86:
         specifier: 0.5.494
         version: 0.5.494
+      wabt:
+        specifier: 1.0.39
+        version: 1.0.39
       wasmoon:
         specifier: 1.16.0
         version: 1.16.0
@@ -226,6 +232,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@alexaltea/capstone-js':
+        specifier: 5.0.9
+        version: 5.0.9
       '@types/node':
         specifier: ^22.10.0
         version: 22.20.5
@@ -238,6 +247,9 @@ importers:
       vitest:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)(yaml@2.9.1)
+      wabt:
+        specifier: 1.0.39
+        version: 1.0.39
 
   packages/server:
     dependencies:
@@ -314,6 +326,9 @@ importers:
         version: 3.2.7(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)(yaml@2.9.1)
 
 packages:
+
+  '@alexaltea/capstone-js@5.0.9':
+    resolution: {integrity: sha512-9zyms5plb9efC0nAc+PUtlYbQNI7e56spP+SuJKHqQA8pLIZ7vgw+Q2E1i1gwcfwqj9VZiWxF6iX1AJ/Y9HSzA==}
 
   '@axe-core/playwright@4.14.0':
     resolution: {integrity: sha512-SGUhG5PIHd2eMdpgBF2PyQLOhX+qyDR2PT4cmoS4Qk2ak+jX/rrSvst9l0PGv5WTHolKpUMvVmoHpr4cZgf1RQ==}
@@ -3285,6 +3300,10 @@ packages:
   w3c-keyname@2.2.8:
     resolution: {integrity: sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==}
 
+  wabt@1.0.39:
+    resolution: {integrity: sha512-ba+dRL/75VQQY7RkU/CgriGbkoWAfS8TDyUlJfJhJ8KhtXgMl5dhNvoPNUcQ9IWRhW8u41glMSuZeTvsYq2rRg==}
+    hasBin: true
+
   wasmoon@1.16.0:
     resolution: {integrity: sha512-FlRLb15WwAOz1A9OQDbf6oOKKSiefi5VK0ZRF2wgH9xk3o5SnU11tNPaOnQuAh1Ucr66cwwvVXaeVRaFdRBt5g==}
     hasBin: true
@@ -3399,6 +3418,8 @@ packages:
         optional: true
 
 snapshots:
+
+  '@alexaltea/capstone-js@5.0.9': {}
 
   '@axe-core/playwright@4.14.0(playwright-core@1.64.1)':
     dependencies:
@@ -6276,6 +6297,8 @@ snapshots:
       - yaml
 
   w3c-keyname@2.2.8: {}
+
+  wabt@1.0.39: {}
 
   wasmoon@1.16.0:
     dependencies:

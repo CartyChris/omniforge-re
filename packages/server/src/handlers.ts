@@ -3,7 +3,7 @@
  * functions back the Vercel functions (hosted, strict) and the desktop
  * sidecar (local, privileged).
  */
-import { analyzeSnapshot, assessRip, secretScanEngineName, detectLicense, fetchRepoSnapshot, investigate, parseRepoRef, RepoRefError, effective, validateUrl, BlockedUrlError, type CrawlConfig, type FetchRepoOptions, type Investigation, type Renderer, type Deobfuscator } from "@omniforge/core";
+import { parseRobots, safeFetch, DEFAULT_CRAWL, analyzeSnapshot, assessRip, secretScanEngineName, detectLicense, fetchRepoSnapshot, investigate, parseRepoRef, RepoRefError, effective, validateUrl, BlockedUrlError, type CrawlConfig, type FetchRepoOptions, type Investigation, type Renderer, type Deobfuscator } from "@omniforge/core";
 import { HttpError, bytesToB64, err, json, readJson, sse } from "./http.js";
 import { nodeNet } from "./net.js";
 import { loadRetireRepository } from "./retire.js";
@@ -233,4 +233,33 @@ export async function probeHandler(req: Request, o: HandlerOptions): Promise<Res
   } catch (e) {
     const code = (e as { cause?: { code?: string } }).cause?.code; return json({ ok: false, status: 0, ms: Date.now() - t0, error: (e as Error).name === "AbortError" ? "Timed out after 15 s" : `${(e as Error).message}${code ? ` (${code})` : ""}` });
   } finally { clearTimeout(timer); }
+}
+
+/* ------------------------------------------------------------------ */
+
+/** Size caps for "Open in Binary Lab" downloads (hosted functions stream, but keep them small). */
+export const BINARY_FETCH_CAPS = { hosted: 16_000_000, local: 128_000_000 };
+
+/**
+ * POST /api/binary/fetch {url}: download ONE binary (a .wasm module or a native download link found by a crawl) for the
+ * in-browser Binary Lab. Same guards as the crawler: SSRF validation on every hop, robots.txt honoured, a byte cap; the
+ * response is the raw bytes. Nothing is stored server-side.
+ */
+export async function binaryFetchHandler(req: Request, o: HandlerOptions): Promise<Response> {
+  if (req.method !== "POST") return err("Use POST", 405);
+  let body: { url?: string };
+  try { body = await readJson(req, 4_000); } catch (e) { return err((e as Error).message, (e as HttpError).status ?? 400); }
+  let url: URL;
+  try { url = validateUrl(String(body.url ?? ""), { allowPrivate: o.mode === "local" }); } catch (e) { return err((e as Error).message, 400, { code: (e as BlockedUrlError).code }); }
+  const net = o.net ?? nodeNet({ allowPrivate: o.mode === "local" });
+  const cap = BINARY_FETCH_CAPS[o.mode];
+  const opts = { fetch: net.fetch as never, dispatcher: net.dispatcher, resolver: net.resolver, allowPrivate: net.allowPrivate, headers: { "user-agent": DEFAULT_CRAWL.userAgent }, signal: req.signal };
+  try {
+    const robots = await safeFetch(`${url.origin}/robots.txt`, { ...opts, maxBytes: 500_000, timeoutMs: 10_000 }).catch(() => null);
+    if (robots?.ok && !parseRobots(robots.text(), DEFAULT_CRAWL.userAgent).allow(url.pathname + url.search)) return err(`robots.txt of ${url.host} disallows fetching ${url.pathname}`, 403, { code: "robots" });
+    const r = await safeFetch(url.toString(), { ...opts, maxBytes: cap, timeoutMs: 60_000 });
+    if (!r.ok) return err(`${url.host} answered HTTP ${r.status}`, 502, { status: r.status });
+    if (r.truncated) return err(`The file is larger than the ${Math.round(cap / 1_000_000)} MB limit${o.mode === "hosted" ? " of the hosted app (the desktop app allows more)" : ""}. Download it yourself and drop it into the Binary Lab.`, 413, { code: "too-large" });
+    return new Response(r.body as unknown as BodyInit, { status: 200, headers: { "content-type": "application/octet-stream", "cache-control": "no-store", "x-final-url": r.url, "x-content-type": r.headers["content-type"] ?? "" } });
+  } catch (e) { return err((e as Error).message, e instanceof BlockedUrlError ? 400 : 502); }
 }

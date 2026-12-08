@@ -88,3 +88,4 @@ export * from "./ai/mission.js";
 export * from "./hardware/modelfit.js";
 export * from "./hardware/matmul.js";
 export * from "./hardware/serial.js";
+export * from "./binary/index.js";
