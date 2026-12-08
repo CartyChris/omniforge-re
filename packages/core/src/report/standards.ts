@@ -86,6 +86,13 @@ export function sarifLevel(s: Finding["severity"]): "error" | "warning" | "note"
 
 const ruleSlug = (f: Finding) => `${f.area}/${f.title.toLowerCase().replace(/\d+/g, "").replace(/[^a-z]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "finding"}`;
 
+/** An evidence source as a SARIF location. "path#L12" (or "path#L12C5") also carries the line (and column) as a region. */
+export function sarifLocation(source: string): Record<string, unknown> {
+  const m = /^(.*)#L(\d+)(?:C(\d+))?$/.exec(source);
+  if (!m) return { physicalLocation: { artifactLocation: { uri: source } } };
+  return { physicalLocation: { artifactLocation: { uri: m[1] }, region: { startLine: Number(m[2]), ...(m[3] ? { startColumn: Number(m[3]) } : {}) } } };
+}
+
 /** SARIF 2.1.0 JSON log with one result per finding. */
 export function toSarif(inv: Investigation): Record<string, unknown> {
   const evById = new Map((inv.evidence ?? []).map((e) => [e.id, e]));
@@ -98,7 +105,7 @@ export function toSarif(inv: Investigation): Record<string, unknown> {
       ruleId,
       level: sarifLevel(f.severity),
       message: { text: f.detail ? `${f.title}: ${f.detail}` : f.title },
-      locations: sources.map((uri) => ({ physicalLocation: { artifactLocation: { uri } } })),
+      locations: sources.map(sarifLocation),
       properties: { severity: f.severity, area: f.area, findingId: f.id, evidence: f.evidence },
     };
   });

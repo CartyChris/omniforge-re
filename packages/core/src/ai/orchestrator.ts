@@ -12,6 +12,8 @@ import { featureBrief, siteBrief, REBUILD_MODES, STACKS, type RebuildMode } from
 import { relevantContext } from "./retrieval";
 import { SECURITY_PREAMBLE, untrusted } from "./untrusted";
 import type { AgentRole } from "../schema";
+import { modelKey } from "./router";
+import { globToRegExp, newAgentSpec, TEAM_TOOLS, type AgentSpec, type TeamRunState, type TeamTask } from "./team";
 
 export interface ReaHost {
   /** Crawl a public website (robots-respecting) and return the finished investigation. */
@@ -24,13 +26,26 @@ export interface ReaHost {
   investigations(): Investigation[];
   /** Plan and run a rebuild into the workspace. Hosts must ask the user first; returns a factual summary. */
   rebuild?(o: { investigationId: string; mode: RebuildMode; stackId: string; featureIds?: string[]; improvements?: string; signal?: AbortSignal }): Promise<string>;
+  /** Agent Teams: lets the orchestrator define agents on the user's enabled models and delegate tasks to them. */
+  teams?: TeamsHost;
+}
+
+export interface TeamsHost {
+  /** The user's enabled models an agent may be put on. */
+  models(): ModelInfo[];
+  /** Agents defined so far (saved by the host). */
+  agents(): AgentSpec[];
+  saveAgent(a: AgentSpec): void;
+  /** Run tasks on these agents against the workspace. Hosts must ask the user before anything writes or spends. */
+  run(o: { agents: AgentSpec[]; tasks: TeamTask[]; goal: string; signal?: AbortSignal; onUpdate?: (s: TeamRunState) => void }): Promise<TeamRunState | string>;
 }
 
 export type OrchestratorEvent =
   | { type: "text"; text: string } // accumulated text of the current assistant turn
   | { type: "tool"; id: string; name: string; args: Record<string, unknown>; agent?: string }
   | { type: "tool_result"; id: string; name: string; ok: boolean; summary: string; agent?: string }
-  | { type: "subagent"; id: string; role: AgentRole; objective: string; status: "running" | "done" | "failed"; output?: string };
+  | { type: "subagent"; id: string; role: AgentRole; objective: string; status: "running" | "done" | "failed"; output?: string }
+  | { type: "team_agent"; id: string; name: string; model?: string; objective: string; status: "running" | "done" | "failed"; detail?: string };
 
 export interface OrchestratorOptions {
   provider: Provider;
@@ -86,6 +101,54 @@ export function reaTools(host: ReaHost, o: { withWrite: boolean; touched: Set<st
     },
   };
   return t;
+}
+
+/** Tools for defining agents on the user's models and delegating tasks to them (only when the host supports teams). */
+export function teamTools(host: TeamsHost, emit: (e: OrchestratorEvent) => void): Record<string, ToolImpl> {
+  const findModel = (q: string) => { const ms = host.models(); const l = q.trim().toLowerCase(); return ms.find((m) => modelKey(m).toLowerCase() === l) ?? ms.find((m) => m.id.toLowerCase() === l) ?? ms.find((m) => (m.name ?? "").toLowerCase() === l); };
+  const findAgent = (q: string) => { const l = q.trim().toLowerCase(); return host.agents().find((a) => a.id === q || a.name.toLowerCase() === l); };
+  const modelList = () => host.models().slice(0, 40).map((m) => `${modelKey(m)}${m.name && m.name !== m.id ? ` (${m.name})` : ""}${m.local ? " [local]" : ""}${m.capabilities.includes("tools") ? "" : " [no tool calling]"}`).join("\n") || "(no models enabled)";
+  return {
+    list_agents: { def: { name: "list_agents", description: "List the agents defined so far (name, model, tools, write scope), the user's enabled models, and the tools agents can be given.", parameters: { type: "object", properties: {}, additionalProperties: false } }, run: async () => `Agents:\n${host.agents().map((a) => `- ${a.name} (${a.id}) · model ${a.model ?? `auto:${a.kind}`} · tools ${a.tools.join(", ")} · writes ${a.scope.join(", ") || "nothing"}`).join("\n") || "(none yet)"}\n\nEnabled models:\n${modelList()}\n\nAgent tools: ${TEAM_TOOLS.map((t) => t.name).join(", ")}` },
+    define_agent: {
+      def: { name: "define_agent", description: "Create (or update, same name) a sub-agent on one of the user's enabled models, with a role, tools and the file globs it may write. Use list_agents for the models.", parameters: { type: "object", properties: { name: { type: "string" }, role: { type: "string", description: "Its role and instructions" }, model: { type: "string", description: "provider::model from list_agents" }, tools: { type: "array", items: { type: "string" } }, scope: { type: "array", items: { type: "string" }, description: "Globs it may write, e.g. web/**; empty = read-only" }, max_steps: { type: "number" }, temperature: { type: "number" } }, required: ["name", "role", "model", "tools"], additionalProperties: false } },
+      run: async (a) => {
+        const name = String(a.name ?? "").trim().slice(0, 60); if (!name) return "Error: name is required";
+        const m = findModel(String(a.model ?? "")); if (!m) return `Error: “${a.model}” is not one of the user's enabled models. Choose one of:\n${modelList()}`;
+        if (!m.capabilities.includes("tools")) return `Error: ${modelKey(m)} does not support tool calling, which agents need. Choose another model.`;
+        const tools = (Array.isArray(a.tools) ? a.tools : []).map(String); const bad = tools.filter((t: string) => !TEAM_TOOLS.some((x) => x.name === t)); if (bad.length) return `Error: unknown tool(s) ${bad.join(", ")}. Available: ${TEAM_TOOLS.map((t) => t.name).join(", ")}`;
+        const scope = (Array.isArray(a.scope) ? a.scope : []).map(String).filter(Boolean); const badG = scope.filter((g: string) => !globToRegExp(g.replace(/^!/, ""))); if (badG.length) return `Error: invalid scope glob(s) ${badG.join(", ")}`;
+        const prev = findAgent(name);
+        const spec: AgentSpec = { ...(prev ?? newAgentSpec()), name, role: String(a.role ?? "").slice(0, 6_000), model: modelKey(m), tools, scope, maxSteps: Math.max(1, Math.min(60, Number(a.max_steps) || prev?.maxSteps || 20)), temperature: typeof a.temperature === "number" ? Math.max(0, Math.min(2, a.temperature)) : prev?.temperature };
+        host.saveAgent(spec);
+        return `${prev ? "Updated" : "Defined"} agent ${spec.name} (${spec.id}) on ${modelKey(m)} · tools ${tools.join(", ")} · writes ${scope.join(", ") || "nothing (read-only)"}`;
+      },
+    },
+    assign_tasks: {
+      def: { name: "assign_tasks", description: "Run tasks on defined agents against the project workspace, in parallel where they don't depend on each other. agent: a defined agent's name, or \"auto\" to route it. depends_on: indexes (0-based) of tasks that must finish first. The user approves before anything writes files or spends credits.", parameters: { type: "object", properties: { goal: { type: "string" }, tasks: { type: "array", maxItems: 12, items: { type: "object", properties: { agent: { type: "string" }, objective: { type: "string" }, depends_on: { type: "array", items: { type: "number" } }, acceptance: { type: "array", items: { type: "string" } } }, required: ["agent", "objective"] } } }, required: ["goal", "tasks"], additionalProperties: false } },
+      run: async (a, c) => {
+        const raw: any[] = Array.isArray(a.tasks) ? a.tasks.slice(0, 12) : []; if (!raw.length) return "Error: give at least one task";
+        const used = new Map<string, AgentSpec>(); const tasks: TeamTask[] = [];
+        for (let i = 0; i < raw.length; i++) {
+          const t = raw[i]; const name = String(t?.agent ?? ""); let agentId = "auto";
+          if (name.toLowerCase() !== "auto") { const ag = findAgent(name); if (!ag) return `Error: no agent named “${name}”. Define it with define_agent first (list_agents shows them).`; used.set(ag.id, ag); agentId = ag.id; }
+          tasks.push({ id: `t${i}`, agentId, objective: String(t?.objective ?? "").slice(0, 6_000), dependsOn: (Array.isArray(t?.depends_on) ? t.depends_on : []).map(Number).filter((n: number) => Number.isInteger(n) && n >= 0 && n < raw.length && n !== i).map((n: number) => `t${n}`), acceptance: (Array.isArray(t?.acceptance) ? t.acceptance : []).map(String).slice(0, 10) });
+        }
+        const agents = tasks.some((t) => t.agentId === "auto") ? host.agents() : [...used.values()];
+        if (!agents.length) return "Error: no agents are defined yet";
+        const seen = new Map<string, string>();
+        const r = await host.run({ agents, tasks, goal: String(a.goal ?? "").slice(0, 4_000), signal: c.signal, onUpdate: (s) => {
+          for (const x of s.agents) {
+            const st = x.status === "running" ? "running" : x.status === "done" ? "done" : x.status === "queued" ? null : "failed"; if (!st) continue;
+            const key = `${st}:${x.agentId}:${x.step}:${x.files.length}`; if (seen.get(x.taskId) === key) continue; seen.set(x.taskId, key);
+            emit({ type: "team_agent", id: x.taskId, name: x.agentName, model: x.model, objective: x.objective, status: st, detail: st === "running" ? `step ${x.step}/${x.maxSteps}${x.current ? ` · ${x.current}` : ""}` : (x.output ?? "").split("\n")[0]!.slice(0, 160) });
+          }
+        } });
+        if (typeof r === "string") return r;
+        return [`Team run ${r.status}: ${r.agents.filter((x) => x.status === "done").length}/${r.agents.length} tasks done; ${(r.tokens.input + r.tokens.output).toLocaleString("en")} tokens${r.costUsd !== undefined ? `, $${r.costUsd.toFixed(4)}` : ""}.`, ...r.agents.map((x) => `## ${x.agentName} — ${x.status}${x.model ? ` (${x.model})` : ""}\n${(x.output ?? "").slice(0, 3_000)}${x.files.length ? `\nFiles: ${x.files.join(", ")}` : ""}${x.violations.length ? `\nRefused (outside scope): ${x.violations.join(", ")}` : ""}${x.gate ? `\nCompletion gate: P(done)=${x.gate.p.toFixed(2)} ${x.gate.passed ? "passed" : "not passed"}` : ""}`), ...(r.conflicts.length ? [`## Conflicts\n${r.conflicts.map((k) => `- ${k.detail}`).join("\n")}`] : [])].join("\n\n");
+      },
+    },
+  };
 }
 
 const SUBAGENT_ROLES: AgentRole[] = ["discovery", "reverse", "architecture", "review", "uiux", "testing"];
@@ -159,6 +222,7 @@ export const ORCHESTRATOR_SYSTEM = `You are OmniForge's orchestrator, an expert 
 - Separate what was OBSERVED or RECOVERED from what you INFER. Say plainly when the evidence does not answer a question.
 - For independent sub-questions, use delegate to run subagents in parallel, then synthesise their reports.
 - Only rebuild (rebuild_app) when the user asks for it; the user approves before anything is built.
+- When the user wants work done by a team of agents (coding specific files, QA in the live preview, security scans, design), define agents with define_agent on models from list_agents, give each only the tools and write scope it needs, then run them with assign_tasks. The user approves before they write files or spend.
 - Only analyse what the user is allowed to analyse; never attempt to bypass logins, paywalls, CAPTCHAs or robots.txt.
 Be concise and concrete. Use Markdown.`;
 
@@ -169,7 +233,7 @@ export async function runOrchestrator(o: OrchestratorOptions): Promise<Orchestra
   const base = reaTools(o.host, { withWrite: true, touched });
   const subTools = reaTools(o.host, { withWrite: false, touched });
   const extra: Record<string, ToolImpl> = Object.fromEntries(Object.entries(o.extraTools ?? {}).map(([k, t]) => [k, { def: t.def, run: (a: any) => t.run(a ?? {}) }]));
-  const tools = { ...base, delegate: delegateTool(o, subTools, emit), ...extra };
+  const tools = { ...base, delegate: delegateTool(o, subTools, emit), ...(o.host.teams ? teamTools(o.host.teams, emit) : {}), ...extra };
   const known = o.host.investigations().slice(0, 30).map(invLine).join("\n");
   const att = o.host.attachments?.() ?? [];
   const system = `${SECURITY_PREAMBLE}\n\n${ORCHESTRATOR_SYSTEM}\n\nInvestigations in this project:\n${known || "(none yet)"}${att.length ? `\n\nAttached files: ${att.map((f) => `${f.name} (${f.bytes} bytes)`).join(", ")}` : ""}${o.systemAppend?.trim() ? `\n\n${o.systemAppend.trim()}` : ""}`;

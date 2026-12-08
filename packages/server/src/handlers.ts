@@ -165,6 +165,7 @@ export const FORWARD_ALLOW = new Set([
   "api.fireworks.ai", "api.cerebras.ai", "api.perplexity.ai", "router.huggingface.co", "integrate.api.nvidia.com", "ai-gateway.vercel.sh", "api.z.ai", "dashscope-intl.aliyuncs.com",
   "api.unaligned.pw", "api.venice.ai", "llm.chutes.ai",
   "api.netlify.com", "api.cloudflare.com", // static-site deploy targets (Netlify ZIP deploys, Cloudflare Pages Direct Upload)
+  "api.typesafe.ai", "api.tryjuice.ai", // Agent Teams specialists: Jev (TypeSafe System One) and Juice-1 (MagicPath); both refuse browser CORS
 ]);
 
 /** A forwarded body is text (`body`) or bytes (`bodyBase64`, e.g. a Netlify ZIP). */
@@ -175,7 +176,7 @@ export function forwardedBody(b: { body?: unknown; bodyBase64?: unknown }): stri
   }
   return typeof b.body === "string" ? b.body : undefined;
 }
-const FORWARD_HEADERS = ["authorization", "x-api-key", "anthropic-version", "anthropic-beta", "anthropic-dangerous-direct-browser-access", "content-type", "accept", "x-goog-api-key", "openai-organization", "http-referer", "x-title", "x-github-api-version"];
+const FORWARD_HEADERS = ["authorization", "x-api-key", "anthropic-version", "anthropic-beta", "anthropic-dangerous-direct-browser-access", "content-type", "accept", "x-goog-api-key", "openai-organization", "http-referer", "x-title", "x-github-api-version", "idempotency-key"];
 
 export async function forwardHandler(req: Request, o: HandlerOptions & { extraHosts?: string[] }): Promise<Response> {
   if (req.method !== "POST") return err("Use POST", 405);
@@ -199,7 +200,7 @@ export async function forwardHandler(req: Request, o: HandlerOptions & { extraHo
   } catch (e) { return err(`Upstream request failed: ${(e as Error).message}`, 502); }
   if (upstream.status >= 300 && upstream.status < 400) return err("Upstream tried to redirect; redirects are not followed", 502);
   const out = new Headers();
-  for (const h of ["content-type", "retry-after", "x-ratelimit-remaining", "x-ratelimit-reset"]) if (upstream.headers.get(h)) out.set(h, upstream.headers.get(h)!);
+  for (const h of ["content-type", "retry-after", "retry-after-ms", "x-ratelimit-remaining", "x-ratelimit-reset", "x-request-id"]) if (upstream.headers.get(h)) out.set(h, upstream.headers.get(h)!);
   out.set("cache-control", "no-store");
   return new Response(upstream.body, { status: upstream.status, headers: out });
 }

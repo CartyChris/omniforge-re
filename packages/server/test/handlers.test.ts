@@ -184,6 +184,17 @@ describe("forward handler (hosted allow-list)", () => {
     expect((await forwardHandler(post("/api/forward", { url: "https://api.netlify.com/x", method: "POST", bodyBase64: "not base64!" }), { mode: "hosted", net: stub(seen) })).status).toBe(400);
     expect(seen).toHaveLength(2);
   });
+  it("reaches TypeSafe (Jev) and Juice-1 with their headers, and passes their retry/request-id headers back", async () => {
+    const seen: any[] = [];
+    const jev = await forwardHandler(post("/api/forward", { url: "https://api.typesafe.ai/v1/systemone", method: "POST", headers: { authorization: "Bearer ts", "content-type": "application/json", cookie: "x" }, body: "{\"model\":\"jev-latest\"}" }), { mode: "hosted", net: stub(seen, 429, { "retry-after-ms": "250" }) });
+    expect(jev.status).toBe(429); expect(jev.headers.get("retry-after-ms")).toBe("250");
+    expect(seen[0]).toMatchObject({ u: "https://api.typesafe.ai/v1/systemone", init: { method: "POST", headers: { authorization: "Bearer ts", "content-type": "application/json" } } });
+    const juice = await forwardHandler(post("/api/forward", { url: "https://api.tryjuice.ai/v1/generations", method: "POST", headers: { authorization: "Bearer jc", "idempotency-key": "idem-1", "content-type": "application/json" }, body: "{\"prompt\":\"x\"}" }), { mode: "hosted", net: stub(seen, 201, { "x-request-id": "req_1" }) });
+    expect(juice.status).toBe(201); expect(juice.headers.get("x-request-id")).toBe("req_1");
+    expect(seen[1].init.headers).toEqual({ authorization: "Bearer jc", "idempotency-key": "idem-1", "content-type": "application/json" });
+    const html = await forwardHandler(post("/api/forward", { url: "https://api.tryjuice.ai/v1/generations/gen_1/html", headers: { authorization: "Bearer jc", accept: "text/html" } }), { mode: "hosted", net: stub(seen) });
+    expect(await html.text()).toBe("ok-body"); // the response body is streamed through, not buffered or size-capped
+  });
   it("does not follow upstream redirects and passes status codes through", async () => {
     expect((await forwardHandler(post("/api/forward", { url: "https://api.openai.com/v1/x" }), { mode: "hosted", net: stub([], 302, { location: "http://internal/" }) })).status).toBe(502);
     expect((await forwardHandler(post("/api/forward", { url: "https://api.openai.com/v1/x" }), { mode: "hosted", net: stub([], 429, { "retry-after": "7" }) })).headers.get("retry-after")).toBe("7");

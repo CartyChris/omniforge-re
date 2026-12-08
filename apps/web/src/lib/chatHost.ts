@@ -4,6 +4,7 @@ import { useApp } from "./store";
 import { analyzeFiles, analyzeWebsites, fetchRepoSnapshot, type PickedFile } from "./analyze";
 import { requestApproval } from "./approvals";
 import { runPlan } from "./ai";
+import { teamsHost } from "./teams";
 
 const investigations = () => (useApp.getState().project?.investigations ?? []) as unknown as Investigation[];
 
@@ -28,6 +29,7 @@ export function waitForJob(jobId: string, signal?: AbortSignal): Promise<Investi
 
 export function chatHost(attached: PickedFile[]): ReaHost {
   return {
+    teams: teamsHost(),
     investigations,
     attachments: () => attached.map((f) => ({ name: f.path, bytes: f.file.size })),
     async analyzeUrl(url, o) { return waitForJob(await analyzeWebsites([url], { maxPages: o.maxPages }), o.signal); },

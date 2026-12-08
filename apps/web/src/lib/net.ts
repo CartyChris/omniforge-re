@@ -10,7 +10,9 @@ import { forwardBody } from "./forward-body";
 
 const DIRECT_OK = new Set(["api.osv.dev", "api.anthropic.com", "api.openai.com", "openrouter.ai", "generativelanguage.googleapis.com", "api.mistral.ai", "api.groq.com", "api.together.xyz", "api.deepseek.com", "api.github.com"]);
 // Netlify / Cloudflare deploy APIs are not relied on for browser CORS (Cloudflare's API does not allow it): they always go through a forwarder.
-const FORWARDABLE = new Set(["api.x.ai", "api.moonshot.ai", "api.moonshot.cn", "api.vercel.com", "api.netlify.com", "api.cloudflare.com", "api.fireworks.ai", "api.cerebras.ai", "api.perplexity.ai", "router.huggingface.co", "integrate.api.nvidia.com", "ai-gateway.vercel.sh", "api.z.ai", "dashscope-intl.aliyuncs.com", ...DIRECT_OK]);
+const FORWARDABLE = new Set(["api.x.ai", "api.moonshot.ai", "api.moonshot.cn", "api.vercel.com", "api.netlify.com", "api.cloudflare.com", "api.fireworks.ai", "api.cerebras.ai", "api.perplexity.ai", "router.huggingface.co", "integrate.api.nvidia.com", "ai-gateway.vercel.sh", "api.z.ai", "dashscope-intl.aliyuncs.com",
+  "api.typesafe.ai", "api.tryjuice.ai", // Jev (TypeSafe) and Juice-1 (MagicPath) refuse browser CORS: always forwarded
+  ...DIRECT_OK]);
 const isLocal = (h: string) => h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "::1";
 
 export function smartFetch(getBridge: () => Bridge | null, hostedBase = ""): typeof fetch {
