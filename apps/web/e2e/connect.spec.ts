@@ -81,7 +81,8 @@ test("Connect: Sync tests saved providers (enabling a working disabled one), sca
   const text = await page.locator("body").innerText();
   expect(text).not.toContain(OPENAI_KEY); expect(text).not.toContain(ANTHROPIC_KEY);
   const ls = await page.evaluate(() => JSON.stringify(localStorage));
-  expect(ls).not.toContain(OPENAI_KEY); expect(ls).toContain('"preset":"openai"'); expect(ls).toContain('"preset":"anthropic"');
+  expect(ls).not.toContain(OPENAI_KEY); const saved = await page.evaluate(() => localStorage.getItem("omniforge.providers") ?? "");
+  expect(saved).toContain('"preset":"openai"'); expect(saved).toContain('"preset":"anthropic"');
   // Settings links here
   await page.goto("/#/settings"); await page.getByTestId("settings-connect-link").click();
   await expect(page.getByRole("heading", { name: "Connect everything" })).toBeVisible();
@@ -96,7 +97,8 @@ test("Connect without the desktop app says what is missing; an older engine with
   await expect(page.locator('[data-testid="connect-row"][data-id="cli:none"]')).toHaveAttribute("data-state", "unavailable");
   await expect(page.locator('[data-testid="connect-row"][data-id="cli:none"]')).toContainText("Needs the OmniForge desktop app");
   await expect(page.locator('[data-testid="connect-row"][data-id="key:mock"]')).toHaveAttribute("data-state", "ok", { timeout: 30_000 });
-  noErrors(errors);
+  // without the desktop app the local-server scan probes localhost ports directly; a closed port is logged by the browser
+  noErrors(errors.filter((e) => !/ERR_CONNECTION_REFUSED/.test(e)));
 
   // an engine that doesn't serve the endpoint yet (the real e2e engine before builder B's change)
   const page2 = await page.context().newPage();

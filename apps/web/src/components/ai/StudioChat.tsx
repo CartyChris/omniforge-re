@@ -29,7 +29,7 @@ export function ChatPanel() {
 
   const send = async () => {
     const q = text.trim(); const model = usable.find((m) => modelKey(m) === modelId); if (!q || busy || !model || att.busy) return;
-    const v = att.vision(model); if (v.blocked) { toast.error(`${v.message} Choose “Send anyway”, switch model, or remove the images.`); return; }
+    const v = att.vision(model); if (v.blocked) { toast.error(`${v.message} Choose “Include images anyway”, switch model, or remove the images.`); return; }
     const composed = att.compose(q); const sent = att.items;
     setText(""); att.clear(); setBusy(true); setStream(""); push({ id: uid("m"), role: "user", content: sent.length ? `${q}\n\n📎 ${sent.length === 1 ? sent[0]!.name : `${sent.length} files`}` : q, at: new Date().toISOString() });
     const ctrl = new AbortController(); abort.current = ctrl; let acc = "";

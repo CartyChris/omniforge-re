@@ -81,8 +81,8 @@ test("AI Chat: drag-drop an image and a code file; a model without vision warns,
   await expect(notice).toContainText("can't read images");
   await expect(notice.getByRole("button", { name: "Switch to Mock Vision" })).toBeVisible();
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Review this");
-  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
-  await notice.getByRole("button", { name: "Send anyway" }).click();
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+  await notice.getByRole("button", { name: "Include images anyway" }).click();
   await expect(notice).toContainText("sent anyway");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("answer 1")).toBeVisible({ timeout: 30_000 });
@@ -140,8 +140,9 @@ test("AI Studio chat and the Workspace AI tab: pasted screenshots reach the requ
   expect(imageUrls(bodies.at(-1))).toEqual([`data:image/png;base64,${PNG_1x1}`]);
   expect(((bodies.at(-1)!.messages.at(-1)!.content as { text?: string }[])[0]!.text)).toContain('label="attachment:notes.md"');
 
-  // Workspace → AI tab: the routed code model (no vision) warns; "Send anyway" sends the image with the Explain request
+  // Workspace → AI tab: the routed code model (no vision) warns; "Include images anyway" sends the image with the Explain request
   await page.goto("/#/workspace");
+  await expect(page.getByText("This workspace is empty")).toBeVisible({ timeout: 15_000 });
   await page.locator("input[type=file]").first().setInputFiles({ name: "app.js", mimeType: "text/javascript", buffer: Buffer.from("const a = 1;\n") });
   await page.getByText("app.js").first().click();
   await page.getByRole("tab", { name: /^AI/ }).click();
@@ -150,7 +151,7 @@ test("AI Studio chat and the Workspace AI tab: pasted screenshots reach the requ
   await expect(page.getByTestId("ai-panel-image-thumb")).toHaveCount(1);
   const notice = page.getByTestId("ai-panel-vision-notice");
   await expect(notice).toContainText("can't read images");
-  await notice.getByRole("button", { name: "Send anyway" }).click();
+  await notice.getByRole("button", { name: "Include images anyway" }).click();
   const n = bodies.length;
   await page.getByRole("button", { name: "Explain" }).click();
   await expect(page.getByTestId("ai-answer")).toContainText("mock answer", { timeout: 20_000 });

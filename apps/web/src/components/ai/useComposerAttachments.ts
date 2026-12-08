@@ -74,7 +74,7 @@ export function useComposerAttachments(o: { disabled?: boolean; maxFiles?: numbe
   useEffect(() => { if (!items.some((i) => i.kind === "image")) setSendAnyway(false); }, [items]);
 
   const pick = useCallback(async (files: FileList | File[]) => add(await collectFiles(files)), [add]);
-  /** Vision state for a model; `blocked` is false once the user chose "Send anyway". */
+  /** Vision state for a model; `blocked` is false once the user chose "Include images anyway". */
   const vision = useCallback((model?: ModelInfo | null) => { const v = visionCheck(items, model); return { ...v, blocked: !v.ok && !sendAnyway }; }, [items, sendAnyway]);
   return {
     items, pending, busy: pending > 0, dragging, add, pick, onPaste, dropProps, remove, removeImages, clear, sendAnyway, setSendAnyway, vision,

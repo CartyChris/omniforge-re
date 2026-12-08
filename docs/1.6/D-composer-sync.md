@@ -9,7 +9,7 @@ Branch: `worktree-agent-a90ee7949de83eb53`
 - **Images are downscaled in the browser** so the longest side is at most 1568 px. Screenshots, GIF and WebP stay lossless PNG; JPEG photos stay JPEG. If an image is still over 3.75 MB it is re-encoded as JPEG at decreasing quality, then made smaller. Small supported images are sent byte for byte.
 - **Text-like files** (code, md, json, csv, txt, logs, svg, Dockerfile …) become text attachments: 200 KB per file, 400 KB per message. They are sent fenced as untrusted data. Larger files are truncated with a note. Binary files stay visible as a chip with an honest note and are never silently dropped.
 - **Plain text and HTML paste as text**, as before. Only clipboard *files* become attachments.
-- **Models without vision:** the tray says "<model> can't read images" and offers three choices: **Send anyway**, **Switch to <vision model>** (when one is connected), or **remove the images**. Send stays disabled until the user picks one. Images are never dropped on their own.
+- **Models without vision:** the tray says "<model> can't read images" and offers three choices: **Include images anyway**, **Switch to <vision model>** (when one is connected), or **remove the images**. Send stays disabled until the user picks one. Images are never dropped on their own.
 - **Where it works:**
 
 | Prompt box | File | Paste | Drop | Pick | Images reach the model |
@@ -88,9 +88,9 @@ Prompt boxes **not wired**, and why:
 - **e2e** (`scripts/e2e-locked.sh e2e/composer.spec.ts e2e/connect.spec.ts e2e/chat.spec.ts e2e/steering.spec.ts --project=desktop`): results are in the "e2e result" section below.
   - `composer.spec.ts`:
     1. *AI Chat paste:* plain text creates no attachment. A 1×1 PNG pasted through a real `ClipboardEvent` with a `DataTransfer` File arrives byte for byte as `image_url`. A 3000×1000 canvas PNG arrives as a 1568×523 PNG (read from IHDR in the request body).
-    2. *AI Chat drag-drop* of an image and a `.ts` file onto a non-vision model: notice, Send disabled, **Send anyway** → request has the fenced file and the image. Then **Switch to Mock Vision** → the request goes to `mock-vision` with the image.
+    2. *AI Chat drag-drop* of an image and a `.ts` file onto a non-vision model: notice, Send disabled, **Include images anyway** → request has the fenced file and the image. Then **Switch to Mock Vision** → the request goes to `mock-vision` with the image.
     3. *Steer box:* a screenshot pasted mid-stream is in the steering turn's request.
-    4. *AI Studio chat* (paste of image + markdown file reaches the request), *Workspace AI tab* (non-vision warning, Send anyway, Explain request carries the image), and a drop onto the Workspace box.
+    4. *AI Studio chat* (paste of image + markdown file reaches the request), *Workspace AI tab* (non-vision warning, Include images anyway, Explain request carries the image), and a drop onto the Workspace box.
   - `connect.spec.ts`:
     1. *Sync:* saved mock provider OK, a disabled working one gets enabled (checked in localStorage). CLI rows come from the real engine. OpenRouter needs action. Env keys: unset/unknown can't be selected; nothing is posted before confirmation; the confirmation dialog names key → provider. After import, the OpenAI key is used as `Bearer …` on a mocked `api.openai.com/v1/models` and shows "1 model" (`tts-1` filtered). Anthropic shows the exact `HTTP 401: invalid x-api-key`. Secrets appear in neither page text nor localStorage. The Settings link opens the page.
     2. *No desktop app:* the CLI row is "Needs the OmniForge desktop app". An engine that answers 404 is reported.

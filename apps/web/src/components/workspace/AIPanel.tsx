@@ -30,7 +30,7 @@ export function AIPanel({ path, content, markers, onPropose, pending, focusSigna
 
   const run = async (instruction: string, kind: "edit" | "explain") => {
     if (!path || content === undefined || busy || att.busy) return;
-    const v = att.vision(pick?.model); if (v.blocked) { setFailure(`${v.message} Choose “Send anyway”, switch model, or remove the images.`); return; }
+    const v = att.vision(pick?.model); if (v.blocked) { setFailure(`${v.message} Choose “Include images anyway”, switch model, or remove the images.`); return; }
     const composed = att.compose(""); const ctx = composed.text.trim() || undefined;
     setBusy(true); setStream(""); setAnswer(null); setFailure(null);
     const ctrl = new AbortController(); abort.current = ctrl;

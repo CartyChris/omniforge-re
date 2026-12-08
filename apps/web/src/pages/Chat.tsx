@@ -126,7 +126,7 @@ export default function ChatPage() {
     const fl = extra?.items ?? (base ? [] : att.items);
     const anyway = extra ? extra.anyway : att.sendAnyway;
     const vc = visionCheck(fl, model);
-    if (!vc.ok && !anyway) { toast.error(`${vc.message} Pick a vision-capable model, choose “Send anyway”, or remove the images.`); return; }
+    if (!vc.ok && !anyway) { toast.error(`${vc.message} Pick a vision-capable model, choose “Include images anyway”, or remove the images.`); return; }
     const id = chatId ?? (isNew ? activeId! : active?.id ?? `${PREFIX}${uid("c")}`); setActiveId(id);
     const prior = base ?? chats.find((c) => c.id === id)?.messages ?? [];
     const history = prior.filter((m) => m.role === "user" || m.role === "assistant").map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
@@ -194,7 +194,7 @@ export default function ChatPage() {
   };
   const steerNow = (note: string) => {
     const n = note.trim(); if (!n || !live || steerAtt.busy) return;
-    if (steerAtt.vision(selected).blocked) { toast.error(`${steerAtt.vision(selected).message} Choose “Send anyway” or remove the images.`); return; }
+    if (steerAtt.vision(selected).blocked) { toast.error(`${steerAtt.vision(selected).message} Choose “Include images anyway” or remove the images.`); return; }
     steerRef.current = { text: n, items: steerAtt.items }; setSteer(""); steerAtt.clear(); abort.current?.abort();
   };
   const chipText = (id: (typeof STEER_CHIPS)[number]["id"], text: string) => {

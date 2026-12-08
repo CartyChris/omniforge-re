@@ -36,7 +36,7 @@ export function AskTab({ inv }: { inv: Investigation }) {
 
   const send = async (q: string) => {
     q = q.trim(); if (!q || busy || att.busy) return;
-    const v = att.vision(pick?.model); if (v.blocked) { toast.error(`${v.message} Choose “Send anyway”, switch model, or remove the images.`); return; }
+    const v = att.vision(pick?.model); if (v.blocked) { toast.error(`${v.message} Choose “Include images anyway”, switch model, or remove the images.`); return; }
     const composed = att.compose(q); const sent = att.items.length; att.clear();
     setText(""); setBusy(true); setStreaming(""); push({ id: uid("m"), role: "user", content: sent ? `${q}\n\n📎 ${sent} attachment${sent > 1 ? "s" : ""}` : q, at: new Date().toISOString() });
     const ctrl = new AbortController(); abort.current = ctrl;

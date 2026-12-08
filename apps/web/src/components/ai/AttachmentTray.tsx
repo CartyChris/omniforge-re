@@ -37,7 +37,7 @@ export function AttachmentTray({ att, model, switchTo, onSwitch, prefix = "compo
       {note && att.items.length > 0 && <p className="text-[12px] text-muted">{note}</p>}
       {!v.ok && <p role="status" data-testid={`${prefix}-vision-notice`} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-warn/10 px-2.5 py-1.5 text-[12px] text-warn">
         <span>{v.message} {att.sendAnyway ? "Images will be sent anyway — the provider may reject them." : "Images are kept until you choose:"}</span>
-        {!att.sendAnyway && model && <button type="button" className="font-medium underline" onClick={() => att.setSendAnyway(true)}>Send anyway</button>}
+        {!att.sendAnyway && model && <button type="button" className="font-medium underline" onClick={() => att.setSendAnyway(true)}>Include images anyway</button>}
         {switchTo && onSwitch && <button type="button" className="font-medium underline" onClick={() => onSwitch(switchTo)}>Switch to {switchTo.name ?? switchTo.id}</button>}
         <button type="button" className="underline" onClick={att.removeImages}>remove the images</button>
       </p>}
