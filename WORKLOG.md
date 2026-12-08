@@ -100,5 +100,25 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
   - Full e2e after integration: 89 of 95 passed, 2 skipped, 4 failed. Two failures were real clashes from the merge: Chat had two buttons named "Steer", so the settings trigger is now "Steering"; and the editor tab duplicated a file-name selector. One was a stale test that still targeted the old `title="Preview"` iframe; it now uses the runner iframe and still asserts there is no `allow-same-origin`. One was a race in the palette test: Ctrl+K was pressed before the shell rendered. The four were re-run 2× and the palette test 4×; all passed.
   - Wiring across features: AI Chat now uses `steeredProvider`. Enabled plugins' agents register as personas, length-capped and never labelled trusted. The Run panel is the default slot for Python/Node/other output in the preview.
 
+- 1.6.0 pass: nine tracks built in parallel worktrees (A1 Linux, A2 runtimes, B desktop machine, C hardware, D composer/sync, E1 teams, E2 missions, F binaries, G remake). Per-track notes: `docs/1.6/`.
+  - Nine agents at once exhausted the usage limit twice, and several stopped before reporting. From then on I snapshotted each branch and did the integration myself, reading every unreported commit before merging it.
+  - Merging: the conflicts in shared files (Chat, orchestrator, nav, App, core index, forwarder hosts, CSP) were additive. I kept both sides; duplicate nav chords became `g x` / `g o` / `g h` / `g b`. Two tracks exported a `maskSecret` → `maskEnvSecret`. Licence policy: MPL-2.0 for unmodified Pyodide, Zlib for pako (via esptool-js).
+  - The first full e2e run after the merge had 15 failures (91 passed). Real product bugs it found:
+    - Hardware Lab crashed on unmount when Web Serial was missing (TDZ: a ref was declared after an early return).
+    - The JS/TS runner never started. I reproduced this in a ten-line page: Chromium refuses a module worker from `blob:` in an opaque-origin frame, but a classic worker may `import()` a blob module.
+    - The second Python run failed with `OSError: Resource busy`, because the run was removing its own working directory.
+    - Device panels re-read `navigator.*` on every render.
+  - The rest were test-harness faults:
+    - `route.fetch()` drops the browser's Origin, so the bridge correctly refused the PTY ticket. Shown by the bridge log and a three-line probe.
+    - Chromium's Local Network Access blocks a loopback WebSocket from a document fulfilled by interception. A probe showed it, and a first fix that let sub-requests go out unfulfilled broke every loopback fetch. Fixed by a second preview server (`:5174`) that sends the production CSP as a real header.
+    - Device stubs returned a new object per access.
+    - The compaction test assumed one layer.
+    - axe measured text mid-fade.
+    - "exit 1" also matched the output text.
+    - The godbolt mock did not expose `Retry-After`.
+  - Also found: the root `pnpm test` script's unquoted `./packages/**` was expanded by the shell, so pnpm took `./packages/server` as the script name. Quoted; all three packages run again (core 750, structure 12, server 227).
+  - Unit: core 750 passed + 2 skipped, structure 12, server 227 + 12 opt-in skipped. Licence audit: 264 production packages pass. Full e2e on the production build, desktop + mobile projects: **141 passed, 0 failed**, 2 skipped by their own environment gates (the opt-in README screenshot spec and one of: GitHub network access, a WebGPU adapter), down from 15 failures.
+  - Artifact: the 1.6 artifact self-hosts Pyodide, sql.js and sucrase, because the artifact CSP blocks external hosts. The viewer does not serve `.zip`, so the stdlib ships as `python_stdlib.zip.wasm` with `stdLibURL`.
+
 ## Known gaps / not done
 See FEATURES.md rows marked N or P. Blocked by environment: Vercel deploy to the user's account (connector bound to another team); Apple signing (no certificate); live cloud-model and OSV.dev calls (no keys / egress).

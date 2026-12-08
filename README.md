@@ -32,6 +32,40 @@ Two apps, one engine and one project format:
 
 **More than a crawler:** page copy is kept as Markdown for faithful rebuilds · jQuery/Angular/lodash/… versions and their known vulnerabilities are identified (retire.js rules) · Python/Java/Go/Rust/C#/TS source is parsed with tree-sitter · minified or obfuscated JS can be made readable in a sandbox (desktop) · a pixel + structure compare checks a rebuild against its reference · your installed **Claude Code, Codex CLI, Gemini CLI, OpenCode or Aider** can rebuild or edit a private copy of a folder (with its own sign-in, using your existing subscription), with a per-file diff you approve before anything is written, optionally with pinned **MCP** tools · OmniForge's own agents load **Agent Skills** (`SKILL.md`, from `~/.claude/skills` and friends on the Mac) and call **MCP servers** directly, with tool pinning · **Sign in with OpenRouter** (no key to paste) next to Anthropic, OpenAI, Gemini, xAI, Moonshot and local Ollama/LM Studio/llama.cpp/MLX/vLLM · **Ask AI** retrieves the evidence, page copy and source passages that match your question · on the Mac, **OWASP Noir** (if installed) adds endpoints from 50+ frameworks to folder analysis · secrets are redacted with our rules plus all 221 **gitleaks** rules · and OmniForge itself is an **MCP server** (`omniforge-bridge mcp`, setup on the Integrations page) so Claude Code, Cursor or Claude Desktop can analyse a site and ask for a rebuild brief.
 
+**New in 1.6:**
+- **Code Runners**: Python (Pyodide), TypeScript/JavaScript, React, SQLite and Lua run on your device. Rust, Go, C/C++ and others
+  run on Compiler Explorer, only after you consent.
+- **Linux Sandbox**:
+  - Linux 6.8 with networking (fetch or Wisp relay).
+  - Uploads sized to the VM's RAM.
+  - `python`/`node`/… inside the VM run on those runtimes.
+  - A much richer terminal.
+- **Paste or drop images and files into every chat box.** Images go to vision models; a model without vision warns you rather
+  than dropping them.
+- **Connect**: one-click provider sync covering:
+  - saved keys;
+  - local servers (Ollama, LM Studio, …);
+  - installed AI CLIs (Claude Code, Codex, Gemini CLI, …);
+  - shell keys on the Mac app;
+  - presets for the z.AI GLM Coding Plan, OpenAI (pay-as-you-go) and Ollama Cloud.
+- **Mission mode**: run until done, with a plan, a ledger and verified acceptance criteria. Also: grounding with citations that
+  are checked against your references, automatic context compaction (undoable), quick one-shots and best-of-3 with a judge.
+- **Agent Teams**: researcher, coder, designer, QA, DevSecOps and reviewer agents, each on its own model and file scope. The QA
+  agent drives the live preview. Optional judges: **Jev** (TypeSafe) as a stricter gate, and **Juice-1** for UI/UX.
+- **Hardware Lab**:
+  - GPU benchmark;
+  - which models fit this machine;
+  - Serial/ESP32 terminal and flasher;
+  - USB, HID, Bluetooth, MIDI, camera and sensors;
+  - in-browser GPU models (WebLLM).
+- **Remake**: rebuild any analysed site in any stack, including framework packs loaded from GitHub repos. Publish to a new repo
+  or a new branch.
+- **Binary Lab**: ELF, PE, Mach-O and WASM parsing; Capstone disassembly; WAT; binaries found from a URL. The Mac app adds
+  Ghidra and radare2.
+- **Mac app**: real PTY terminals, container sandboxes (Docker/Podman) and a machine hardware report.
+
+Per-track notes: [docs/1.6](docs/1.6/README.md).
+
 **New in 1.5:** apps, games and files are **generated inside OmniForge** and shown in a **live, interactive preview** on the right while the AI writes them (device emulation for iPhone/iPad/Pixel/Galaxy/desktop, console, steer mid-stream) · **model steering** (temperature, output budget, reasoning, personas, system prompt, notes) · **plugins** from GitHub repos or ZIPs · **Run anything** on the Mac (Node, Python, Go, Rust …) · a **free Linux sandbox** that boots a real Linux VM in your browser tab (`/linux`, v86 + Buildroot, no account) · **Dev Tools** (`/tools`: JSON/TS, JWT, regex, diff, hashes, colours, cron, HTTP client and more).
 
 What is and isn't done, section by section: **[FEATURES.md](FEATURES.md)**. Build history and decisions: **[WORKLOG.md](WORKLOG.md)**.
