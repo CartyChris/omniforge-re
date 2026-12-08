@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Laptop, Sparkles } from "lucide-react";
 import { browserBudget, installedModelAdvice, largestNativeClass, nativeBudget, nativeSizeAdvice, parseDesktopHardware, type DesktopHardware, type FitRow, type MemoryBudget } from "@omniforge/core";
 import { useApp } from "@/lib/store";
@@ -17,17 +17,26 @@ export function MachinePanel() {
   const [hw, setHw] = useState<HwState>({ state: "none" });
   const [gpu, setGpu] = useState<GpuDetails | null>(null);
   useEffect(() => { void gpuSupport().then(setGpu); }, []);
+  const seq = useRef(0); const [busy, setBusy] = useState(false);
+  // Only the latest request may set the state (an older, slower reply must not overwrite a newer one), and a reload keeps the
+  // current report on screen with its Refresh button instead of flashing back to a skeleton.
   const load = async () => {
-    if (!bridge) return setHw({ state: "none" });
-    setHw({ state: "loading" });
+    const n = ++seq.current;
+    if (!bridge) { setBusy(false); return setHw({ state: "none" }); }
+    setBusy(true); setHw((h) => (h.state === "ok" ? h : { state: "loading" }));
+    let next: HwState;
     try {
       const p = parseDesktopHardware(await bridge.get("/bridge/system/hardware"));
-      setHw(p.ok ? { state: "ok", hw: p.value } : { state: "error", message: `The desktop engine sent an unreadable hardware report (${p.error}).` });
+      next = p.ok ? { state: "ok", hw: p.value } : { state: "error", message: `The desktop engine sent an unreadable hardware report (${p.error}).` };
     } catch (e) {
-      setHw({ state: "error", message: e instanceof BridgeError && e.status === 404 ? "This version of the desktop engine does not report hardware yet — update the OmniForge desktop app." : `Could not read hardware from the desktop app: ${(e as Error).message}` });
+      next = { state: "error", message: e instanceof BridgeError && e.status === 404 ? "This version of the desktop engine does not report hardware yet — update the OmniForge desktop app." : `Could not read hardware from the desktop app: ${(e as Error).message}` };
     }
+    if (n !== seq.current) return;
+    setHw(next); setBusy(false);
   };
-  useEffect(() => { void load(); }, [bridge, bridgeState]); // eslint-disable-line react-hooks/exhaustive-deps
+  // load when the engine connects (or changes) — not on every transient "checking" while it reconnects
+  const live = bridge && bridgeState !== "checking" ? bridge : null;
+  useEffect(() => { void load(); }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
   const desktop = hw.state === "ok" ? hw.hw : null;
   const native = useMemo(() => nativeBudget(desktop), [desktop]);
   const browser = useMemo(() => browserBudget(desktop, { webgpu: !!gpu?.webgpu, deviceMemoryGB: (navigator as any).deviceMemory }), [desktop, gpu]);
@@ -35,7 +44,7 @@ export function MachinePanel() {
   return (
     <div className="space-y-4">
       <Card data-testid="desktop-machine">
-        <CardHeader><CardTitle className="flex items-center gap-2"><Laptop className="size-4" />This computer (desktop app)</CardTitle>{hw.state === "ok" && <Button size="xs" variant="ghost" onClick={load}>Refresh</Button>}</CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Laptop className="size-4" />This computer (desktop app)</CardTitle>{(hw.state === "ok" || hw.state === "error") && <Button size="xs" variant="ghost" loading={busy} onClick={() => void load()}>Refresh</Button>}</CardHeader>
         <CardBody>
           {hw.state === "none" && <p className="text-[13px] text-muted" data-testid="desktop-none">Not connected to the OmniForge desktop app, so only what the browser reveals is shown. The desktop app reports the real CPU, RAM, GPUs and VRAM, disks and Ollama models.</p>}
           {hw.state === "loading" && <Skeleton className="h-24" />}
