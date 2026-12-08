@@ -14,6 +14,11 @@ import { Select } from "@/components/ui/overlay";
 import { TaskRunner } from "./TaskRunner";
 import { LivePreview } from "@/components/preview/LivePreview";
 import { SteeringPanel } from "./SteeringPanel";
+import { MissionPanel } from "./MissionPanel";
+import { ReferencesDrawer } from "./ReferencesDrawer";
+import { VerifyReportView } from "./AnswerChecks";
+import { buildGrounding, verifyBuild } from "@/lib/mission";
+import type { VerifyReport } from "@omniforge/core";
 
 type Kind = "dev" | "rebuild" | "extract";
 const stackOptions = STACKS.map((s) => ({ value: s.id, label: s.label, hint: s.kind }));
@@ -35,6 +40,7 @@ export function BuildPanel() {
   const [where, setWhere] = useState<"browser" | "local">("browser"); const [roots, setRoots] = useState<RootInfo[]>([]); const [rootId, setRootId] = useState("");
   const [fresh, setFresh] = useState(true);
   const [tasks, setTasks] = useState<AgentTask[]>([]); const [skip, setSkip] = useState<Set<string>>(new Set()); const [running, setRunning] = useState(false); const [loading, setLoading] = useState<string | null>(null);
+  const [verify, setVerify] = useState<VerifyReport | null>(null);
   const abort = useRef<AbortController | null>(null); const created = useRef(false); const local = useRef<LocalWorkspace | null>(null);
   const desktop = bridgeState === "connected" && !!bridge && bridge.conn.kind === "ui";
   useEffect(() => { if (inv && !featureId) setFeatureId(inv.features[0]?.id ?? ""); }, [inv, featureId]);
@@ -64,8 +70,12 @@ export function BuildPanel() {
       if (where === "browser" && fresh && !created.current) { await newProject(inv ? `${inv.name} → ${stackId}` : prompt.trim().slice(0, 40) || "New app"); created.current = true; }
       if (where === "local" && !local.current) { setLoading("Reading folder…"); local.current = await openLocalWorkspace(rootId); setLoading(null); }
       const brief = kind === "dev" ? prompt : `${kind === "rebuild" ? REBUILD_MODES.find((m) => m.id === rebuildMode)?.label : "Feature extraction"} of ${inv?.name ?? "the analysed app"}`;
-      const done = await runPlan(tasks, { onUpdate: setTasks, signal: ctrl.signal, skip, local: local.current ?? undefined, brief, steering: steeringFor(BUILD_SCOPE) });
+      setVerify(null);
+      const done = await runPlan(tasks, { onUpdate: setTasks, signal: ctrl.signal, skip, local: local.current ?? undefined, brief, steering: steeringFor(BUILD_SCOPE), grounding: buildGrounding(BUILD_SCOPE, `${brief} ${tasks.map((t) => t.objective).join(" ")}`) || undefined });
       setTasks(done);
+      // 1.6: check the result against the mission's done-criteria (when a mission is on) or on request
+      const v = await verifyBuild(BUILD_SCOPE, done, ctrl.signal).catch((e) => { toast.error(`Verification failed: ${(e as Error).message}`); return null; });
+      if (v) setVerify(v);
       const bad = done.filter((t) => t.status === "failed" || t.status === "blocked").length;
       if (bad) toast.warning(`${bad} task(s) need attention — expand them to see the failing check.`); else toast.success(where === "local" ? "Done — files were written to your folder." : "Done — the code is in your workspace.");
     } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); } finally { setRunning(false); setLoading(null); abort.current = null; }
@@ -101,13 +111,14 @@ export function BuildPanel() {
               : <p className="self-end pb-2 text-xs text-warn">Writing to a local folder and running tests needs the desktop app.</p>}
           </div>
           {where === "browser" && <p className="flex items-start gap-2 text-xs text-muted"><TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warn" />In the browser, agents write code but can't execute it, so build/test commands aren't run (those checks are dropped from the plan, not faked). The desktop app runs them in your folder after you approve each command.</p>}
-          <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-bad">{invalid}</span><div className="flex flex-wrap items-center gap-2"><SteeringPanel scopeId={BUILD_SCOPE} scopeLabel="Build plans" />{kind === "rebuild" && inv && !invalid && <Button variant="secondary" size="lg" icon={<SquareTerminal className="size-4" />} title="Open the Agent CLI tab with this rebuild pre-filled (needs the macOS app and Claude Code)" onClick={() => nav(`/studio?${new URLSearchParams({ tab: "cli", inv: inv.id, mode: rebuildMode, stack: stackId, ...(["feature-only", "synthesis"].includes(rebuildMode) && featureIds.length ? { features: featureIds.join(",") } : {}), ...(rebuildMode === "enhanced" && improvements.trim() ? { improve: improvements.trim() } : {}) })}`)}>…with Claude Code</Button>}<Button variant="primary" size="lg" icon={<Sparkles className="size-4" />} disabled={!!invalid || (where === "local" && !rootId)} onClick={generate}>Generate plan</Button></div></div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-bad">{invalid}</span><div className="flex flex-wrap items-center gap-2"><SteeringPanel scopeId={BUILD_SCOPE} scopeLabel="Build plans" /><MissionPanel scope={BUILD_SCOPE} models={models} /><ReferencesDrawer scope={BUILD_SCOPE} />{kind === "rebuild" && inv && !invalid && <Button variant="secondary" size="lg" icon={<SquareTerminal className="size-4" />} title="Open the Agent CLI tab with this rebuild pre-filled (needs the macOS app and Claude Code)" onClick={() => nav(`/studio?${new URLSearchParams({ tab: "cli", inv: inv.id, mode: rebuildMode, stack: stackId, ...(["feature-only", "synthesis"].includes(rebuildMode) && featureIds.length ? { features: featureIds.join(",") } : {}), ...(rebuildMode === "enhanced" && improvements.trim() ? { improve: improvements.trim() } : {}) })}`)}>…with Claude Code</Button>}<Button variant="primary" size="lg" icon={<Sparkles className="size-4" />} disabled={!!invalid || (where === "local" && !rootId)} onClick={generate}>Generate plan</Button></div></div>
         </CardBody>
       </Card>
 
       {tasks.length > 0 && <>
         <TaskRunner tasks={tasks} setTasks={setTasks} skip={skip} setSkip={setSkip} running={running} onRun={run} onStop={() => abort.current?.abort()} title="Plan — review, edit or skip tasks, then run" disabledReason={loading ?? disabledReason} />
         {where === "browser" && (running || finished) && Object.keys(project?.workspace.files ?? {}).length > 0 && <Card className="h-[34rem] overflow-hidden" data-testid="build-preview"><LivePreview files={project!.workspace.files} streaming={running} name={project!.name.replace(/[^\w-]+/g, "-").toLowerCase() || "app"} onOpenWorkspace={() => nav("/workspace")} /></Card>}
+        {verify && <Card data-testid="build-verify"><CardBody><VerifyReportView report={verify} /></CardBody></Card>}
         {finished && <Card><CardBody className="flex flex-wrap items-center gap-3"><span className="text-sm font-medium">{where === "local" ? "Written to your folder." : "Result is in your workspace."}</span><div className="ml-auto flex gap-2"><Button variant="primary" icon={<ArrowRight className="size-4" />} onClick={() => nav("/workspace")}>Open workspace</Button><Button variant="secondary" icon={<Hammer className="size-4" />} onClick={() => nav("/deployments")}>Deploy</Button></div></CardBody></Card>}
       </>}
       {loading && <p className="flex items-center gap-2 text-xs text-muted"><Loader2 className="size-3.5 animate-spin" />{loading}</p>}

@@ -7,12 +7,12 @@ import { create } from "zustand";
 import {
   CITE_INSTRUCTIONS, checkBudget, compactHistory, compactionSystemText, createMission, effectiveHistory, estimateTokens, fileReference, groundingContext,
   investigationReference, llmJudge, makeReference, missionSystemText, modelKey, parseRepoRef, promptBudget, SECURITY_PREAMBLE, SUMMARY_SYSTEM, textReference,
-  verifyCitations, verifyFeedback, collect,
+  verifyCitations, verifyFeedback, collect, missionStateText, applyVerify, type AgentTask,
   type CitationReport, type CitedChunk, type Compaction, type Investigation, type Judge, type Mission, type ModelInfo, type Provider, type Reference, type ReferencePack, type VerifyReport,
 } from "@omniforge/core";
 import { db, ls } from "./storage";
 import { useApp } from "./store";
-import { loadProviders } from "./ai";
+import { loadProviders, pickModel } from "./ai";
 import { crawlPage, fetchRepoSnapshot } from "./analyze";
 
 export interface ScopeState {
@@ -176,6 +176,37 @@ export async function judgeFor(model: ModelInfo, provider: Provider): Promise<Ju
     return llmJudge({ provider: p, model: jm });
   }
   return llmJudge({ provider, model });
+}
+
+/* ---------------- AI Studio builds ---------------- */
+
+/** Mission state + the pinned references most relevant to a build, for the build agents' system prompt. */
+export function buildGrounding(scope: string, query: string): string {
+  const s = scopeOf(scope); const parts: string[] = [];
+  if (s.missionOn && s.mission?.goal.trim()) parts.push(`${missionStateText(s.mission)}\nWork towards these done-criteria; the result is verified against them when the plan finishes.`);
+  if (s.refs.length) { const g = groundingContext(s.refs, `${query} ${s.mission?.goal ?? ""}`, { budgetChars: 10_000 }); if (g.text) parts.push(g.text); }
+  return parts.join("\n\n");
+}
+
+/**
+ * After a build: verify the workspace result against the mission's done-criteria (mission on) — or, with "Verify answers"
+ * on and no mission, against the plan's objectives. Updates the mission ledger. Returns null when neither is on.
+ */
+export async function verifyBuild(scope: string, tasks: AgentTask[], signal?: AbortSignal): Promise<VerifyReport | null> {
+  const s = scopeOf(scope); const m = s.missionOn && s.mission?.goal.trim() && s.mission.criteria.length ? s.mission : undefined;
+  if (!m && !s.verify) return null;
+  const pick = pickModel("review"); if (!pick) throw new Error("No model available to verify the build.");
+  const { providers } = await loadProviders(); const p = providers.find((x) => x.id === pick.model.provider);
+  if (!p) throw new Error(`${pick.model.provider} isn't available (is it enabled and unlocked?)`);
+  const judge = await judgeFor(pick.model, p);
+  const files = useApp.getState().project?.workspace.files ?? {};
+  const written = [...new Set(tasks.flatMap((t) => t.files ?? []))];
+  const output = `${tasks.map((t) => `- [${t.status}] ${t.objective.split("\n")[0]!.slice(0, 160)}${t.output ? ` — ${t.output.slice(0, 300)}` : ""}`).join("\n")}\n\nFiles written:\n${written.map((f) => `--- ${f}\n${(files[f] ?? "(not in the browser workspace)").slice(0, 3_000)}`).join("\n\n").slice(0, 30_000)}`;
+  const criteria = m ? m.criteria.map((c) => ({ id: c.id, text: c.text, evidence: c.evidence })) : tasks.filter((t) => t.status !== "skipped").slice(0, 12).map((t, i) => ({ id: `T${i + 1}`, text: t.objective.split("\n")[0]!.slice(0, 200) }));
+  const cited = s.refs.length ? groundingContext(s.refs, m?.goal ?? output.slice(0, 500), { budgetChars: 8_000 }).cited : [];
+  const report = await judge.verify({ goal: m?.goal ?? "The build plan's objectives", output, criteria, constraints: m?.constraints, references: cited.map((c) => ({ id: c.cite, label: c.label, text: c.text })) }, signal);
+  if (m) setMission(scope, applyVerify(missionOf(scope), report));
+  return report;
 }
 
 export interface AnswerChecks { cited?: CitedChunk[]; citations?: CitationReport; verify?: VerifyReport }

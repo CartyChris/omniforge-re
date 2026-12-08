@@ -166,6 +166,8 @@ export interface RunContext {
   models: ModelInfo[];
   prefs: RoutingPrefs;
   projectBrief?: string; // trusted, short
+  /** Pinned reference passages (already fenced as untrusted, with [Rn] ids) and the mission state, added after the brief. */
+  grounding?: string;
   /** Enabled Agent Skills: advertised by name/description, loaded on demand with load_skill / read_skill_file. */
   skills?: SkillPack[];
   maxSteps?: number;
@@ -203,7 +205,7 @@ export async function runAgentTask(task: AgentTask, ctx: RunContext, upstream: R
   if (steering) log(`Steering: ${[steering.temperature !== undefined && `temperature ${steering.temperature}`, steering.maxTokens && `max ${steering.maxTokens} tokens`, steering.reasoning && `reasoning ${steering.reasoning}`, steering.persona && `persona ${steering.persona}`, steering.systemPrompt && "custom system prompt", steering.notes?.length && `${steering.notes.length} note(s)`].filter(Boolean).join(", ")}`);
   const defs: ToolDef[] = [...wanted.filter((n) => TOOL_DEFS[n]).map((n) => TOOL_DEFS[n]!), ...Object.values(tools.extra ?? {}).map((e) => e.def)];
   const upstreamText = t.dependsOn.map((d) => upstream[d]).filter(Boolean).map((u) => `## Result of “${u!.objective.slice(0, 80)}” (${u!.status})\n${u!.output ?? ""}`).join("\n\n");
-  const system = `${SECURITY_PREAMBLE}\n\nYou are the ${role.label}. ${role.system}\n${ctx.projectBrief ? `\nProject brief (trusted):\n${ctx.projectBrief}\n` : ""}${skillsSystemSection(ctx.skills ?? [])}\nWhen finished, call the finish tool.`;
+  const system = `${SECURITY_PREAMBLE}\n\nYou are the ${role.label}. ${role.system}\n${ctx.projectBrief ? `\nProject brief (trusted):\n${ctx.projectBrief}\n` : ""}${ctx.grounding ? `\n${ctx.grounding}\n` : ""}${skillsSystemSection(ctx.skills ?? [])}\nWhen finished, call the finish tool.`;
   const user = `OBJECTIVE\n${t.objective}\n\nINPUTS\n${t.inputs.join("\n") || "(none)"}\n\nACCEPTANCE CRITERIA\n${t.acceptance.map((a) => `- ${a}`).join("\n") || "- (none stated)"}${upstreamText ? `\n\n${upstreamText}` : ""}`;
   const messages: Message[] = [{ role: "user", content: user }];
   let finished = false;
