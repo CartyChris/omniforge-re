@@ -63,11 +63,20 @@ let emu: V86Like | null = null; let transcript = ""; let booting: Promise<void> 
 const listeners = new Set<(chunk: string) => void>();
 let pending: { files: Record<string, string>; run?: string } | null = null;
 let demux = new BridgeDemux();
-let hostRunner: HostRunner | null = null;
+/** Default host runner: the in-VM `python`, `node`, `tsx`, `rustc`, `go`, `gcc` … wrappers run on the app's Code Runners engines
+ *  (Pyodide, esbuild + browser JS, sql.js, ruby.wasm on-device; compiled languages on Compiler Explorer only after the user opted in). */
+const codeRunnersHost: HostRunner = async (req) => {
+  const { runCode } = await import("./runtimes");
+  const r = await runCode(req.lang, req.files, { entry: req.entry, args: req.args, ...(req.stdin !== undefined ? { stdin: req.stdin } : {}) });
+  return { stdout: r.stdout, stderr: r.stderr, code: r.code };
+};
+let hostRunner: HostRunner | null = codeRunnersHost;
 let onFileFromVm: ((name: string, bytes: Uint8Array) => void) | null = null;
 
 /** Register the code runner the in-VM `python`/`node`/`go`… wrappers call (null to unregister). */
 export function setHostRunner(fn: HostRunner | null) { hostRunner = fn; }
+/** Back to the built-in Code Runners host. */
+export function resetHostRunner() { hostRunner = codeRunnersHost; }
 /** Where files sent from inside the VM with `omni send <file>` go (the page saves them). */
 export function onVmFile(fn: ((name: string, bytes: Uint8Array) => void) | null) { onFileFromVm = fn; }
 

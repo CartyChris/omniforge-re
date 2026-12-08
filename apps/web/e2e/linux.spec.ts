@@ -30,6 +30,10 @@ test("Linux Sandbox: boots a real Linux VM in the browser under the production C
   await typeLine(page, "lua hello.lua");
   await expect(term(page)).toContainText("lua:42");
 
+  // 1.6: `python` inside the VM runs on the host's Pyodide engine through the serial bridge — the sum is computed by CPython
+  await typeLine(page, "printf 'import sys\\nprint(\"py:\", sum(range(10)), sys.version_info[0])\\n' > s.py && python s.py");
+  await expect(term(page)).toContainText("py: 45 3", { timeout: 120_000 });
+
   // a quick command button
   await page.getByRole("button", { name: "uname -a" }).click();
   await expect(term(page)).toContainText("i686");
@@ -48,7 +52,7 @@ test("Linux Sandbox: boots a real Linux VM in the browser under the production C
 });
 
 test("Linux Sandbox: the BIOS and Linux image ship with the app (same origin, no third-party host)", async ({ request }) => {
-  for (const [path, min] of [["/linux/seabios.bin", 100_000], ["/linux/vgabios.bin", 30_000], ["/linux/linux.iso", 5_000_000]] as const) {
+  for (const [path, min] of [["/linux/seabios.bin", 100_000], ["/linux/vgabios.bin", 30_000], ["/linux/linux.iso", 5_000_000], ["/linux/bzImage", 2_000_000]] as const) {
     const r = await request.get(path); expect(r.status(), path).toBe(200);
     expect((await r.body()).length, path).toBeGreaterThan(min);
   }
