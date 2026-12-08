@@ -6,7 +6,7 @@
  *   - index.html and theme-init.js: not hashed, so `no-cache` (revalidate on every load) to pick up new deploys at once
  *   - /api/*: never cached
  */
-export const SECURITY_HEADERS = Object.freeze({ "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "permissions-policy": "camera=(), microphone=(), geolocation=()", "strict-transport-security": "max-age=63072000; includeSubDomains" });
+export const SECURITY_HEADERS = Object.freeze({ "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "permissions-policy": "camera=(self), microphone=(self), geolocation=()", "strict-transport-security": "max-age=63072000; includeSubDomains" });
 export const IMMUTABLE = "public, max-age=31536000, immutable";
 export const NO_CACHE = "no-cache";
 
