@@ -1,0 +1,10 @@
+#!/bin/sh
+# Mount the kernel filesystems, then run /etc/init.d/S??* in order.
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mkdir -p /dev/pts && mount -t devpts devpts /dev/pts 2>/dev/null
+# the root filesystem lives in RAM: let files use most of it (the default is half)
+mount -o remount,size=90% / 2>/dev/null
+mkdir -p /usr/local/bin /root/work
+ifconfig lo 127.0.0.1 up 2>/dev/null
+for s in /etc/init.d/S??*; do [ -x "$s" ] && "$s" start; done

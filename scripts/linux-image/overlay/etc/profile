@@ -1,0 +1,12 @@
+#!/bin/sh
+
+echo
+
+mount -a 2>/dev/null
+
+PATH=/root/bin:/usr/local/bin:/sbin:/usr/sbin:/bin:/usr/bin
+export PATH
+PS1='\W% '
+HOME='/root/'
+
+cd ~

@@ -1,0 +1,6 @@
+#!/bin/sh
+# v86's VirtIO 9P share (mount tag host9p): the page drops uploads here and picks downloads up from here.
+[ "$1" = start ] || exit 0
+mkdir -p /mnt/host
+mount -t 9p -o trans=virtio,version=9p2000.L,msize=512000 host9p /mnt/host 2>/dev/null
+exit 0

@@ -1,7 +1,7 @@
 /**
  * Free in-browser Linux sandbox helpers (pure, isomorphic). The VM itself is v86 (BSD-2-Clause, an x86-to-WebAssembly
  * emulator) booting a small Buildroot Linux image; it talks to the page over its serial port. These helpers build the
- * shell text that moves files into the VM and runs commands with a capturable exit code — no 9p, no network needed.
+ * shell text that moves files into the VM and runs commands with a capturable exit code. Bulk files travel over VirtIO 9P.
  */
 
 import { stripAnsi } from "../run/runtimes.js";
@@ -9,11 +9,40 @@ import { stripAnsi } from "../run/runtimes.js";
 /** What the bundled image actually contains (shown in the UI; keep it honest if the image changes). */
 export const LINUX_IMAGE = {
   name: "Buildroot Linux",
-  kernel: "2.6.34 (i686)",
-  tools: ["BusyBox sh", "vi", "awk", "sed", "grep", "tar", "wget", "lua", "uudecode"],
-  network: false,
-  memoryMb: 64,
+  kernel: "6.8 (i686)",
+  tools: ["BusyBox sh", "vi", "awk", "sed", "grep", "tar", "wget", "lua", "md5sum", "sha256sum", "uudecode"],
+  network: true,
+  memoryMb: 128,
 } as const;
+
+/** RAM choices for the VM (MB). The root filesystem lives in RAM, so this also bounds how much you can store. */
+export const LINUX_MEMORY_OPTIONS = [64, 128, 256, 512] as const;
+
+/** Largest single upload for a VM with `memoryMb` of RAM: 40% of it (the file is in RAM twice while it is copied in). */
+export function maxUploadBytes(memoryMb: number): number {
+  return Math.floor(Math.min(512, Math.max(64, memoryMb)) * 0.4) * 1024 * 1024;
+}
+
+export type LinuxNetworkMode = "off" | "fetch" | "wisp";
+
+/** v86 `net_device` settings for a network mode, or undefined when networking is off. */
+export function netDeviceConfig(mode: LinuxNetworkMode, opts: { corsProxy?: string; wispUrl?: string } = {}):
+  { type: "virtio"; relay_url: string; cors_proxy?: string } | undefined {
+  if (mode === "off") return undefined;
+  if (mode === "wisp") {
+    const url = (opts.wispUrl ?? "").trim();
+    if (!/^wisps?:\/\/[^\s/]+/.test(url)) throw new Error("Enter a Wisp relay URL (wisps://host/…) or pick another network mode");
+    return { type: "virtio", relay_url: url };
+  }
+  const proxy = (opts.corsProxy ?? "").trim();
+  if (proxy && !/^https?:\/\/\S+$/.test(proxy)) throw new Error("The CORS proxy must be an http(s) URL prefix, e.g. https://proxy.example/?url=");
+  return { type: "virtio", relay_url: "fetch", ...(proxy ? { cors_proxy: proxy } : {}) };
+}
+
+/** Guest commands that finish network setup after login: the fetch backend only intercepts port 80, so wget goes through it as an HTTP proxy. */
+export function guestNetSetup(mode: LinuxNetworkMode): string {
+  return mode === "fetch" ? "export http_proxy=http://192.168.86.1:80/ HTTP_PROXY=http://192.168.86.1:80/" : "unset http_proxy HTTP_PROXY";
+}
 
 /** POSIX single-quote a value for sh. */
 export const shQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
