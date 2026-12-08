@@ -116,7 +116,7 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
     - axe measured text mid-fade.
     - "exit 1" also matched the output text.
     - The godbolt mock did not expose `Retry-After`.
-  - Also found: the root `pnpm test` script's unquoted `./packages/**` was expanded by the shell, so pnpm took `./packages/server` as the script name. Quoted; all three packages run again (core 750, structure 12, server 227).
+  - Also found: the root `pnpm test` script's unquoted `./packages/**` was expanded by the shell, so pnpm took `./packages/server` as the script name, printed "None of the selected packages has a script" and **exited 0**. CI's unit-test step had therefore been running nothing, silently, while showing green. Quoted; all three packages run again (core 750, structure 12, server 227). The first real CI run then exposed two runner-only test faults: Ubuntu 24.04's bash emits OSC 3008 shell-integration sequences, so `42` followed `ESC \\` rather than a newline (the regex now accepts both); and the tool-detection test ran parallel real version probes (each capped at 5–8 s) under vitest's 5 s default (now 30 s).
   - Unit: core 750 passed + 2 skipped, structure 12, server 227 + 12 opt-in skipped. Licence audit: 264 production packages pass. Full e2e on the production build, desktop + mobile projects: **141 passed, 0 failed**, 2 skipped by their own environment gates (the opt-in README screenshot spec and one of: GitHub network access, a WebGPU adapter), down from 15 failures.
   - Artifact: the 1.6 artifact self-hosts Pyodide, sql.js and sucrase, because the artifact CSP blocks external hosts. The viewer does not serve `.zip`, so the stdlib ships as `python_stdlib.zip.wasm` with `stdLibURL`.
 

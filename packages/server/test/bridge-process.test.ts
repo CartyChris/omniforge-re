@@ -171,7 +171,7 @@ describe("detection", () => {
     if (process.platform !== "darwin") for (const id of ["xcodebuild", "lipo", "otool", "codesign", "plutil", "hopper"]) expect(by[id]!.status, id).toBe("unsupported-platform");
     expect(by["definitely-missing"]).toBeUndefined();
     expect(by["ast-grep"]!.status).not.toBe("needs-configuration"); // Linux `sg` (newgrp) must not be mistaken for ast-grep
-  });
+  }, 30_000); // real version probes in parallel, each capped at 5–8 s: a CI runner with many tools installed needs more than 5 s
 });
 
 describe("AI CLI adapters (driven through fake CLIs on PATH)", () => {

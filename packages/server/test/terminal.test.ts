@@ -32,7 +32,7 @@ describe.runIf(linux && has("script"))("PTY (script backend under Node) — real
     expect(p.backend).toBe("script");
     let out = ""; p.onData((d) => (out += Buffer.from(d).toString()));
     const wait = (re: RegExp) => new Promise<void>((res, rej) => { const t = Date.now(); const i = setInterval(() => { if (re.test(out)) { clearInterval(i); res(); } else if (Date.now() - t > 8000) { clearInterval(i); rej(new Error(`timeout ${re}: ${JSON.stringify(out.slice(-300))}`)); } }, 20); });
-    p.write("echo $((6*7))\n"); await wait(/[\r\n]42\r?\n/);
+    p.write("echo $((6*7))\n"); await wait(/(?:[\r\n]|\u001b\\)42\r?\n/);
     p.resize(132, 43); await new Promise((r) => setTimeout(r, 300)); p.write("stty size\n"); await wait(/43 132/);
     p.write("sleep 30\n"); await new Promise((r) => setTimeout(r, 300)); p.write("\x03"); p.write("echo after-int\n"); await wait(/[\r\n]after-int/);
     const code = await new Promise<number | null>((res) => { p.onExit(res); p.write("exit 7\n"); });
@@ -55,7 +55,7 @@ describe.runIf(linux && has("script"))("terminal over the bridge WebSocket", () 
     expect(c.status).toBe(101); const ws = c.ws!;
     const hello = JSON.parse(await ws.waitText((t) => t.includes('"hello"')));
     expect(hello.session).toMatchObject({ id: r.j.session.id, kind: "host", exited: false });
-    ws.sendJson({ type: "input", data: "echo $((6*7))\n" }); await ws.waitFor(/[\r\n]42\r?\n/, 15_000);
+    ws.sendJson({ type: "input", data: "echo $((6*7))\n" }); await ws.waitFor(/(?:[\r\n]|\u001b\\)42\r?\n/, 15_000);
     ws.sendJson({ type: "resize", cols: 111, rows: 33 }); await new Promise((res) => setTimeout(res, 300));
     ws.sendJson({ type: "input", data: "stty size\n" }); await ws.waitFor(/33 111/);
     expect((await api("GET", "/bridge/term/sessions")).j.sessions.find((s: any) => s.id === r.j.session.id)).toMatchObject({ attached: 1 });
