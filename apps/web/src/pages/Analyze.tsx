@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { ChevronDown, SlidersHorizontal, ShieldCheck } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { Button, Card, CardBody, SectionTitle } from "@/components/ui/primitives";
@@ -13,11 +13,12 @@ export default function Analyze() {
   const jobs = useApp((s) => s.jobs);
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(false);
+  const nav = useNavigate();
   const all = Object.values(jobs).sort((a, b) => b.startedAt - a.startedAt);
   const selected = (params.get("job") && jobs[params.get("job")!]) || all[0];
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
-      <SectionTitle title="Analyze" sub="One box for websites, GitHub repos, ZIPs and folders. Every result links back to the evidence it came from." />
+      <SectionTitle title="Analyze" sub="One box for websites, GitHub repos, ZIPs and folders. Every result links back to the evidence it came from." right={<Button variant="ghost" size="sm" onClick={() => nav("/remake")}>Remake in another stack →</Button>} />
       <div className="space-y-3">
         <Omnibox autoFocus={!selected} />
         <div className="flex items-center justify-between gap-3">

@@ -129,3 +129,29 @@ export async function openPullRequest(o: GhOptions, repo: string, p: { files: Gh
   const pr = await createPullRequest(o, repo, { title: p.title.trim(), head: p.branch, base: p.base, body: p.body });
   return { ...pr, commit };
 }
+
+/**
+ * Push files to a NEW branch created from `base`, without opening a pull request. The base branch is never written to:
+ * the branch must not exist yet (so nothing else is overwritten either), and the only ref write is creating `branch`.
+ */
+export async function pushBranch(o: GhOptions, repo: string, p: { files: GhFile[]; branch: string; base: string; message: string }) {
+  const bad = branchNameProblem(p.branch);
+  if (bad) throw new Error(bad);
+  if (p.branch === p.base) throw new Error("The new branch must differ from the base branch — pushing to the base directly is not offered.");
+  if (!p.files.length) throw new Error("There are no files to include.");
+  if (!p.message.trim()) throw new Error("Give the commit a message.");
+  let baseSha: string;
+  try { baseSha = (await gh<any>(o, "GET", `/repos/${repo}/git/ref/heads/${encodeURIComponent(p.base)}`)).object.sha; } catch (e) {
+    if ((e as ProviderError).status === 404 || (e as ProviderError).status === 409) throw new Error(`The base branch “${p.base}” does not exist in ${repo}.`);
+    throw e;
+  }
+  const existing = await gh<any>(o, "GET", `/repos/${repo}/git/ref/heads/${encodeURIComponent(p.branch)}`).catch((e) => { if ((e as ProviderError).status === 404) return null; throw e; });
+  if (existing) throw new Error(`The branch “${p.branch}” already exists in ${repo} — choose a new branch name.`);
+  const blobs = [] as { path: string; sha: string }[];
+  for (const f of p.files) blobs.push({ path: f.path, sha: (await gh<{ sha: string }>(o, "POST", `/repos/${repo}/git/blobs`, { content: b64(f.data), encoding: "base64" })).sha });
+  const baseTree = (await gh<any>(o, "GET", `/repos/${repo}/git/commits/${baseSha}`)).tree.sha;
+  const tree = await gh<{ sha: string }>(o, "POST", `/repos/${repo}/git/trees`, { base_tree: baseTree, tree: blobs.map((b) => ({ path: b.path, mode: "100644", type: "blob", sha: b.sha })) });
+  const commit = await gh<{ sha: string; html_url?: string }>(o, "POST", `/repos/${repo}/git/commits`, { message: p.message.trim(), tree: tree.sha, parents: [baseSha] });
+  await gh(o, "POST", `/repos/${repo}/git/refs`, { ref: `refs/heads/${p.branch}`, sha: commit.sha });
+  return { branch: p.branch, base: p.base, sha: commit.sha, url: `https://github.com/${repo}/tree/${p.branch.split("/").map(encodeURIComponent).join("/")}`, commitUrl: commit.html_url ?? `https://github.com/${repo}/commit/${commit.sha}`, files: p.files.length };
+}

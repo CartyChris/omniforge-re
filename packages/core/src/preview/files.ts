@@ -95,6 +95,8 @@ export function detectPreview(files: GeneratedFile[]): PreviewKind {
   const pkg = files.find((f) => /(?:^|\/)package\.json$/.test(f.path))?.content ?? "";
   if (has(files, /\.vue$/) || /"vue"\s*:/.test(pkg)) return "vue";
   if (has(files, /\.svelte$/) || /"svelte"\s*:/.test(pkg)) return "svelte";
+  // JSX frameworks the React previewer cannot run (Solid, Qwik, Preact, Lit): show the code rather than a broken React preview
+  if (/"(?:solid-js|@builder\.io\/qwik|preact|lit)"\s*:/.test(pkg) && !/"react"\s*:/.test(pkg)) return "code-only";
   if (has(files, /\.[jt]sx$/) || /"react"\s*:/.test(pkg)) { if (!has(files, /\.html?$/) || !/<script[^>]*src=["'][^"']*\.[jt]sx["']/.test(all) || /"react"\s*:/.test(pkg)) return "react"; }
   if (has(files, /\.html?$/)) return "html";
   if (/"(?:express|fastify|koa|hono|next)"\s*:/.test(pkg) || (has(files, /\.[cm]?[jt]s$/) && /\brequire\(["'](?:node:)?(?:fs|http|path|child_process)["']\)|from ["']node:/.test(all))) return "node";

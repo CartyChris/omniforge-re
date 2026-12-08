@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { Archive, Check, Play, CheckCircle2, CircleAlert, CodeXml, Download, FolderGit2, GitBranch, Loader2, MonitorPlay, Rocket, ScanSearch, Sparkles, SquareTerminal, TriangleAlert, X } from "lucide-react";
+import { Archive, Check, Play, CheckCircle2, CircleAlert, CodeXml, Download, FolderGit2, GitBranch, Github, Loader2, MonitorPlay, Rocket, ScanSearch, Sparkles, SquareTerminal, TriangleAlert, X } from "lucide-react";
 import { zipPackage } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { listRoots, type RootInfo } from "@/lib/local";
@@ -10,6 +10,7 @@ import { audit } from "@/lib/audit";
 import { cn, download } from "@/lib/utils";
 import { Badge, Button, EmptyState, Segmented, Spinner } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
+import { PublishDialog } from "@/components/deploy/PublishDialog";
 import { FileTree } from "@/components/workspace/FileTree";
 import { AIPanel, type Proposal } from "@/components/workspace/AIPanel";
 import { VerifyPanel } from "@/components/workspace/VerifyPanel";
@@ -30,7 +31,7 @@ export default function Workspace() {
   const [open, setOpen] = useState<string[]>(() => project?.workspace.open ?? []); const [active, setActive] = useState<string | undefined>(project?.workspace.active);
   const [panel, setPanel] = useState<PanelId>("preview"); const [mobile, setMobile] = useState<"files" | "editor" | "panel">("editor");
   const [markers, setMarkers] = useState<Marker[]>([]); const [compare, setCompare] = useState<string | null>(null); const [devUrl, setDevUrl] = useState<string>();
-  const [proposal, setProposal] = useState<Proposal | null>(null); const [aiFocus, setAiFocus] = useState(0);
+  const [proposal, setProposal] = useState<Proposal | null>(null); const [publishing, setPublishing] = useState(false); const [aiFocus, setAiFocus] = useState(0);
   const runner = useRunner(ws.rootId, setDevUrl);
   const editorRef = useRef<HTMLDivElement>(null);
   // switching source resets tabs
@@ -77,6 +78,7 @@ export default function Workspace() {
         {src.kind === "local" && <Badge tone="warn" title="Edits are written to the real folder">live folder</Badge>}
         <div className="ml-auto flex items-center gap-1.5">
           <Button size="sm" variant="ghost" aria-label="Download ZIP" icon={<Download className="size-4" />} disabled={!ws.paths.length} onClick={() => { download(`${ws.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.zip`, zipPackage(new Map(ws.paths.map((p) => [p, new TextEncoder().encode(ws.get(p) ?? "")]))), "application/zip"); }}><span className="hidden sm:inline">ZIP</span></Button>
+          <Button size="sm" variant="ghost" aria-label="Publish to GitHub" icon={<Github className="size-4" />} disabled={!ws.paths.length} onClick={() => setPublishing(true)}><span className="hidden sm:inline">Publish</span></Button>
           <Button size="sm" variant="secondary" aria-label="Deploy" icon={<Rocket className="size-4" />} onClick={() => nav("/deployments")}><span className="hidden sm:inline">Deploy</span></Button>
         </div>
       </div>
@@ -124,6 +126,7 @@ export default function Workspace() {
           </div>
         </aside>
       </div>
+      <PublishDialog open={publishing} onOpenChange={setPublishing} files={publishing ? Object.fromEntries(ws.paths.map((p) => [p, ws.get(p) ?? ""])) : {}} name={ws.label} />
     </div>
   );
 }

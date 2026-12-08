@@ -16,6 +16,7 @@ const CompareInvestigations = lazy(() => import("@/pages/CompareInvestigations")
 const InvestigationDetail = lazy(() => import("@/pages/InvestigationDetail"));
 const Applications = lazy(() => import("@/pages/Applications"));
 const FeatureLibrary = lazy(() => import("@/pages/FeatureLibrary"));
+const Remake = lazy(() => import("@/pages/Remake"));
 const AIStudio = lazy(() => import("@/pages/AIStudio"));
 const Chat = lazy(() => import("@/pages/Chat"));
 const Workspace = lazy(() => import("@/pages/Workspace"));
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="investigations/:id" element={<InvestigationDetail />} />
             <Route path="applications" element={<Applications />} />
             <Route path="features" element={<FeatureLibrary />} />
+            <Route path="remake" element={<Remake />} />
             <Route path="studio" element={<AIStudio />} />
             <Route path="chat" element={<Chat />} />
             <Route path="workspace" element={<Workspace />} />

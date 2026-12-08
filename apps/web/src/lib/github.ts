@@ -37,5 +37,15 @@ export async function publishPullRequest(repo: string, files: { path: string; da
   return r;
 }
 
+/** Commit to a NEW branch of an existing repository without a pull request. The base branch is never written to. */
+export async function publishBranch(repo: string, files: { path: string; data: Uint8Array | string }[], o: { base: string; branch: string; message: string }) {
+  const gh = await ghOpts();
+  const ok = await requestApproval({ kind: "publish", title: `Push to a new branch of ${repo}?`, detail: `${files.length} files will be committed to a NEW branch “${o.branch}” (based on “${o.base}”). No pull request is opened. “${o.base}” itself is not modified and no file is deleted. Secrets are never included, but review licensing first.` });
+  if (!ok) throw new Error("Push cancelled.");
+  const r = await github.pushBranch(gh, repo, { files, branch: o.branch, base: o.base, message: o.message });
+  void audit("branch pushed", `${repo}:${o.branch} (from ${o.base}, ${files.length} files)`);
+  return r;
+}
+
 export const taskDone = (t: AgentTask[]) => t.every((x) => ["done", "skipped"].includes(x.status));
 export { vercel };

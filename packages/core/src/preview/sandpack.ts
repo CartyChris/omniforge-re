@@ -12,7 +12,14 @@ const BUILD_TOOLS = /^(vite|@vitejs\/.*|typescript|@types\/.*|eslint.*|@eslint\/
 export function planSandpack(input: Record<string, string>): SandpackPlan {
   const files: Record<string, string> = {}; const notes: string[] = [];
   for (const [p, c] of Object.entries(input)) if (!p.startsWith("node_modules/") && c.length < 400_000) files["/" + p] = c;
-  const entryRel = ENTRIES.find((e) => files["/" + e] !== undefined) ?? "src/index.tsx";
+  let entryRel = ENTRIES.find((e) => files["/" + e] !== undefined) ?? "src/index.tsx";
+  // a lone component (e.g. a single-file App.jsx) has no entry: mount its default export into #root
+  const lone = files["/" + entryRel] === undefined ? ["App.jsx", "App.tsx", "src/App.jsx", "src/App.tsx", "App.js", "src/App.js"].find((a) => files["/" + a] !== undefined) : undefined;
+  if (lone) {
+    const ext = /\.tsx$/.test(lone) ? "tsx" : "jsx"; entryRel = `__omniforge_entry.${ext}`;
+    files["/" + entryRel] = `import { createRoot } from "react-dom/client";\nimport App from "./${lone}";\ncreateRoot(document.getElementById("root")${ext === "tsx" ? "!" : ""}).render(<App />);\n`;
+    files["/public/index.html"] ??= '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div></body></html>';
+  }
   const ts = /\.(tsx?|mts)$/.test(entryRel) || Object.keys(files).some((f) => /\.tsx?$/.test(f));
   let deps: Record<string, string> = {};
   try { deps = (JSON.parse(files["/package.json"] ?? "{}").dependencies ?? {}) as Record<string, string>; } catch { notes.push("package.json is not valid JSON; default dependencies were used."); }

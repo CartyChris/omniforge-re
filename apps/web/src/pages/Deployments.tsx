@@ -45,7 +45,7 @@ export default function Deployments() {
   );
 }
 
-function VercelPanel({ files, fw, blocked: stop, hasToken, name, record, teamId }: { files: Record<string, string>; fw: ReturnType<typeof detectFramework>; blocked: boolean; hasToken: boolean; name: string; record: (d: any) => void; teamId?: string }) {
+export function VercelPanel({ files, fw, blocked: stop, hasToken, name, record, teamId }: { files: Record<string, string>; fw: ReturnType<typeof detectFramework>; blocked: boolean; hasToken: boolean; name: string; record: (d: any) => void; teamId?: string }) {
   const nav = useNavigate();
   const [n, setN] = useState(name); const [target, setTarget] = useState<"preview" | "production">("preview"); const [env, setEnv] = useState<{ k: string; v: string }[]>([]);
   const [build, setBuild] = useState(""); const [out, setOut] = useState("");
@@ -93,7 +93,7 @@ function VercelPanel({ files, fw, blocked: stop, hasToken, name, record, teamId 
 }
 
 /** Netlify and Cloudflare Pages: upload a static/already-built folder as-is (no build step), then verify the URL the API returned. */
-function StaticPanel({ files, blocked: stop, name, record }: { files: Record<string, string>; blocked: boolean; name: string; record: (d: any) => void }) {
+export function StaticPanel({ files, blocked: stop, name, record }: { files: Record<string, string>; blocked: boolean; name: string; record: (d: any) => void }) {
   const nav = useNavigate();
   const [target, setTarget] = useState<StaticTarget>("netlify");
   const [has, setHas] = useState<Record<StaticTarget, boolean>>({ netlify: false, cloudflare: false });
