@@ -1,4 +1,4 @@
-import { Bot, Boxes, MessagesSquare, CodeXml, Cpu, GitFork, LayoutDashboard, Microscope, Plug, Puzzle, Rocket, ScanSearch, Settings, SquareTerminal, Wrench, type LucideIcon } from "lucide-react";
+import { Bot, Boxes, Play, MessagesSquare, CodeXml, Cpu, GitFork, LayoutDashboard, Microscope, Plug, Puzzle, Rocket, ScanSearch, Settings, SquareTerminal, Wrench, type LucideIcon } from "lucide-react";
 
 export interface NavItem { id: string; to: string; label: string; short?: string; icon: LucideIcon; chord: string; desc: string; mobile?: boolean }
 export const NAV: NavItem[] = [
@@ -12,6 +12,7 @@ export const NAV: NavItem[] = [
   { id: "studio", to: "/studio", label: "AI Studio", short: "AI", icon: Bot, chord: "s", desc: "Providers, models, routing and agent task graphs" },
   { id: "workspace", to: "/workspace", label: "Code Workspace", short: "Code", icon: CodeXml, chord: "w", desc: "Editor, preview, terminal, git and tests", mobile: true },
   { id: "linux", to: "/linux", label: "Linux Sandbox", short: "Linux", icon: SquareTerminal, chord: "l", desc: "A free Linux VM in your browser — root shell, files, snapshots" },
+  { id: "runtimes", to: "/runtimes", label: "Code Runners", short: "Run", icon: Play, chord: "u", desc: "Run Python, JS/TS, React, SQL, Lua, Ruby in the browser; Rust, Go, C/C++, Java … via Compiler Explorer" },
   { id: "tools", to: "/tools", label: "Dev Tools", short: "Tools", icon: Wrench, chord: "t", desc: "JSON, JWT, regex, diff, hashes, colours, cron, HTTP client and more" },
   { id: "models", to: "/models", label: "Local Models", short: "Models", icon: Cpu, chord: "m", desc: "Ollama, LM Studio, llama.cpp, MLX, Unsloth" },
   { id: "integrations", to: "/integrations", label: "Integrations", icon: Plug, chord: "n", desc: "GitHub, Vercel, REA, AI CLIs, desktop companion" },
