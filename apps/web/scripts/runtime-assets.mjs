@@ -12,7 +12,16 @@ import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const pkgDir = (name) => path.dirname(require.resolve(`${name}/package.json`));
+/** A package's folder, also for packages whose "exports" hide ./package.json (sql.js): resolve its entry, walk up to its package.json. */
+const pkgDir = (name) => {
+  try { return path.dirname(require.resolve(`${name}/package.json`)); } catch { /* subpath not exported */ }
+  let d = path.dirname(require.resolve(name));
+  for (;;) {
+    const pj = path.join(d, "package.json");
+    if (fs.existsSync(pj) && JSON.parse(fs.readFileSync(pj, "utf8")).name === name) return d;
+    const up = path.dirname(d); if (up === d) throw new Error(`can't find the package folder of ${name}`); d = up;
+  }
+};
 const version = (name) => JSON.parse(fs.readFileSync(path.join(pkgDir(name), "package.json"), "utf8")).version;
 
 /** @returns {{ versions: Record<string, string>, files: { url: string, from: string, type: string }[] }} */

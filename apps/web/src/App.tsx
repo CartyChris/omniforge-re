@@ -30,6 +30,7 @@ const LinuxSandbox = lazy(() => import("@/pages/LinuxSandbox"));
 const DevTools = lazy(() => import("@/pages/DevTools"));
 const CodeRunners = lazy(() => import("@/pages/CodeRunners"));
 const HardwareLab = lazy(() => import("@/pages/HardwareLab"));
+const BinaryLab = lazy(() => import("@/pages/BinaryLab"));
 
 function DesktopBridge() { const nav = useNavigate(); useEffect(() => { let un: (() => void) | undefined; void initDesktop(nav).then((u) => (un = u)); return () => un?.(); }, [nav]); return null; }
 
@@ -66,6 +67,7 @@ export default function App() {
             <Route path="runtimes" element={<CodeRunners />} />
             <Route path="models" element={<LocalModels />} />
             <Route path="hardware" element={<HardwareLab />} />
+            <Route path="binary" element={<BinaryLab />} />
             <Route path="integrations" element={<Integrations />} />
             <Route path="deployments" element={<Deployments />} />
             <Route path="settings" element={<Settings />} />
