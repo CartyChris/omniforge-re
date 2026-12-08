@@ -1,9 +1,8 @@
-import fs from "node:fs";
-import path from "node:path";
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { noErrors, prepare, underProductionCsp } from "./helpers";
 
-const fixture = (n: string) => fs.readFileSync(path.join(__dirname, "../../../packages/core/test/fixtures/binary", n));
+const fixture = (n: string) => readFileSync(new URL(`../../../packages/core/test/fixtures/binary/${n}`, import.meta.url));
 
 test("Binary Lab: parses and disassembles a real ELF in the browser under the production CSP", async ({ page }) => {
   test.setTimeout(120_000);
