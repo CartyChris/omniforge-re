@@ -24,7 +24,7 @@ console.log("▶ building the web app");
 execFileSync("pnpm", ["--filter", "@omniforge/web", "build:ui"], { stdio: "inherit", cwd: root });
 fs.cpSync(path.join(root, "apps/web/dist"), path.join(out, "static"), { recursive: true });
 
-const FUNCTIONS = { "api/analyze": ["analyze", 300], "api/repo/inspect": ["repo-inspect", 60], "api/repo/files": ["repo-files", 120], "api/forward": ["forward", 300], "api/probe": ["probe", 30], "api/health": ["health", 10] };
+const FUNCTIONS = { "api/analyze": ["analyze", 300], "api/repo/inspect": ["repo-inspect", 60], "api/repo/files": ["repo-files", 120], "api/forward": ["forward", 300], "api/probe": ["probe", 30], "api/health": ["health", 10], "api/binary/fetch": ["binary-fetch", 120] };
 for (const [route, [entry, maxDuration]] of Object.entries(FUNCTIONS)) {
   const dir = path.join(out, "functions", `${route}.func`);
   console.log(`▶ bundling /${route}`);

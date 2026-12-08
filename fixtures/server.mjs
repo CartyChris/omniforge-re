@@ -26,7 +26,10 @@ export const PAGES = {
   "/sitemap-only": page("Sitemap only", `<p>Only reachable via sitemap.xml</p>`),
   "/settings": page("Settings", `<p>Route referenced only inside the JS bundle</p>`),
   "/admin/secret": page("Secret admin", `<p>robots.txt disallows this</p>`),
+  // Not linked from anywhere (Binary Lab tests target it directly): loads a real WebAssembly module and links a native download.
+  "/wasm-app": page("Wasm app", `<p>Runs WebAssembly</p><script src="/static/wasm-loader.js"></script><a href="/downloads/hello-x64.exe">Download for Windows</a>`),
 };
+const BIN = (f) => fs.readFileSync(new URL("../packages/core/test/fixtures/binary/" + f, import.meta.url));
 
 const JS = `import React from "react";
 const routes = [{ path: "/settings" }, { path: "/dashboard/missing" }];
@@ -65,6 +68,10 @@ export function createFixture() {
     if (url.pathname === "/static/inter.woff2") return send(200, "font/woff2", Buffer.alloc(10));
     if (url.pathname === "/static/hero.png") return send(200, "image/png", Buffer.alloc(10));
     if (url.pathname === "/manifest.webmanifest") return send(200, "application/manifest+json", JSON.stringify({ name: "Fixture App", display: "standalone", start_url: "/", icons: [{ src: "/static/logo.svg" }] }));
+    if (url.pathname === "/static/wasm-loader.js") return send(200, "application/javascript", `WebAssembly.instantiateStreaming(fetch("/static/module.wasm"), { env: { log() {}, memory: new WebAssembly.Memory({ initial: 1 }) } });`);
+    if (url.pathname === "/static/module.wasm") return send(200, "application/wasm", BIN("module.wasm"));
+    if (url.pathname === "/downloads/hello-x64.exe") return send(200, "application/octet-stream", BIN("hello-x64.exe"));
+    if (url.pathname === "/admin/blocked.wasm") return send(200, "application/wasm", BIN("module.wasm"));
     if (url.pathname === "/sw.js") return send(200, "application/javascript", "self.addEventListener('install',()=>{});");
     const p = PAGES[url.pathname];
     if (p) return send(200, "text/html; charset=utf-8", p, { "x-powered-by": "Express", "set-cookie": ["sid=abc123; HttpOnly", "pref=dark; Secure; SameSite=Lax"] });

@@ -1,10 +1,11 @@
+import fs from "node:fs";
 import http from "node:http";
 import { PRESETS, secretScanEngineName } from "@omniforge/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gzipSync, strToU8 } from "fflate";
 // @ts-expect-error plain ESM fixture shared with core tests and e2e
 import { createFixture } from "../../../fixtures/server.mjs";
-import { analyzeHandler, buildSha, clampConfig, forwardHandler, healthHandler, probeHandler, repoFilesHandler, repoInspectHandler, FORWARD_ALLOW } from "../src/handlers";
+import { binaryFetchHandler, analyzeHandler, buildSha, clampConfig, forwardHandler, healthHandler, probeHandler, repoFilesHandler, repoInspectHandler, FORWARD_ALLOW } from "../src/handlers";
 import { createGuardedAgent, nodeNet } from "../src/net";
 
 const post = (path: string, body: unknown, signal?: AbortSignal) => new Request(`http://localhost${path}`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" }, signal });
@@ -208,6 +209,28 @@ describe("probe handler (deployment verification)", () => {
   it("hosted mode refuses private targets (SSRF) and non-POST", async () => {
     for (const u of ["http://127.0.0.1/", "http://169.254.169.254/", "http://localhost/"]) expect((await probeHandler(post("/api/probe", { url: u }), { mode: "hosted" })).status, u).toBe(400);
     expect((await probeHandler(new Request("http://x/api/probe"), { mode: "hosted" })).status).toBe(405);
+  });
+});
+
+describe("binary fetch handler (Open in Binary Lab)", () => {
+  let fx: ReturnType<typeof createFixture>; let base: string;
+  beforeAll(async () => { fx = createFixture(); base = await fx.listen(); });
+  afterAll(async () => { await fx.close(); });
+  it("returns the exact bytes of a crawled WebAssembly module", async () => {
+    const res = await binaryFetchHandler(post("/api/binary/fetch", { url: `${base}/static/module.wasm` }), { mode: "local" });
+    expect(res.status).toBe(200);
+    const b = new Uint8Array(await res.arrayBuffer());
+    expect(Array.from(b.subarray(0, 4))).toEqual([0, 0x61, 0x73, 0x6d]);
+    expect(b.length).toBe(fs.statSync(new URL("../../core/test/fixtures/binary/module.wasm", import.meta.url)).size);
+    expect(res.headers.get("x-final-url")).toBe(`${base}/static/module.wasm`);
+  });
+  it("honours robots.txt, refuses private hosts in hosted mode, and reports upstream errors", async () => {
+    const blocked = await binaryFetchHandler(post("/api/binary/fetch", { url: `${base}/admin/blocked.wasm` }), { mode: "local" });
+    expect(blocked.status).toBe(403); expect((await blocked.json()).code).toBe("robots");
+    expect((await binaryFetchHandler(post("/api/binary/fetch", { url: `${base}/static/module.wasm` }), { mode: "hosted" })).status).toBe(400);
+    const missing = await binaryFetchHandler(post("/api/binary/fetch", { url: `${base}/nope.wasm` }), { mode: "local" });
+    expect(missing.status).toBe(502);
+    expect(fx.hits.filter((h: string) => h === "/admin/blocked.wasm")).toEqual([]); // never requested
   });
 });
 

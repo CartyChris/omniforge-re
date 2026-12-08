@@ -1,0 +1,36 @@
+====OMNIFORGE_FN 0x1149====
+int sym.answer (int esi, int edx) {
+    loc_0x1149:
+        // CALL XREF from main @ 0x11b6
+        eax = 0x2a    // '*'
+        re
+         // (break)
+}
+====OMNIFORGE_FN 0x114f====
+int sym.classify (int esi, int edx) {
+    loc_0x114f:
+        // CALL XREF from main @ 0x11af
+        var = edi & edi // arg1
+        js 0x1164     // unlikely
+            
+    loc_0x1164:
+        // CODE XREF from sym.classify @ 0x1151
+        eax = 0xffffffff // -1
+         // do {
+    loc_0x1169:
+        // CODE XREF from sym.classify @ 0x1155
+        re
+         // } while (?);
+         // } while (?);
+        }
+        return eax;
+        goto loc_0x1153
+    loc_0x1157:
+        var = edi - 0x64 // arg1
+        setg al
+        eax = al
+        eax += 1
+        re
+         // (break)
+}
+====OMNIFORGE_FN 0x118e====

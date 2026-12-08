@@ -8,7 +8,8 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { analyzeSnapshot, assessRip, AGENT_CLIS, buildAgentPrompt, claudeAgentArgs, planAgentRun, type AgentCliId, discoverLocalServices, effective, investigateSource, type AgentEvent, type Investigation } from "@omniforge/core";
-import { analyzeHandler, probeHandler } from "../handlers.js";
+import { analyzeHandler, binaryFetchHandler, probeHandler } from "../handlers.js";
+import { binreStatus, runDeepAnalysis, type DeepTool } from "./binre.js";
 import { HttpError, UserError, bytesToB64, err, json, readJson, sse } from "../http.js";
 import { BlockedUrlError, ProviderError, RightsError } from "@omniforge/core";
 import { AuthError, BridgeAuth, need, type Principal, type Scope, DANGEROUS_SCOPES } from "./auth.js";
@@ -168,6 +169,15 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
     if (is("POST", "/bridge/sandbox/stdin")) { ui(); const b = await readJson(req, 200_000); return json({ ok: sandbox.stdin(String(b.runId ?? ""), typeof b.data === "string" ? b.data : "", b.eof === true) }); }
 
     /* ---- REA ---- */
+    /* ---- Binary Lab: guarded download + deep analysis with an installed decompiler (Ghidra / radare2 / rizin) ---- */
+    if (is("POST", "/bridge/binary/fetch")) { need(p, "analyze"); return binaryFetchHandler(req, { mode: "local" }); }
+    if (is("GET", "/bridge/binre/status")) { need(p, "rea"); return json(await binreStatus()); }
+    if (is("POST", "/bridge/binre/analyze")) {
+      need(p, "rea"); const b = await readJson(req, 180_000_000);
+      const tool = String(b.tool) as DeepTool; if (!["ghidra", "radare2", "rizin"].includes(tool)) return err("Unknown tool");
+      const bytes = Uint8Array.from(Buffer.from(String(b.b64 ?? ""), "base64"));
+      return json(await runDeepAnalysis(tool, bytes, { name: typeof b.name === "string" ? b.name : undefined, maxDecompile: Number(b.max) || 60, signal: req.signal }));
+    }
     if (is("GET", "/bridge/rea/status")) { need(p, "rea"); return json(await reaStatus()); }
     if (is("GET", "/bridge/rea/ops")) { need(p, "rea"); return json(REA_OPS.map((o) => ({ id: o.id, label: o.label, kind: o.kind, accepts: o.accepts, platforms: o.platforms }))); }
     if (is("GET", "/bridge/rea/install-plan")) { need(p, "rea"); return json(planReaInstall()); }
