@@ -120,5 +120,30 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
   - Unit: core 750 passed + 2 skipped, structure 12, server 227 + 12 opt-in skipped. Licence audit: 264 production packages pass. Full e2e on the production build, desktop + mobile projects: **141 passed, 0 failed**, 2 skipped by their own environment gates (the opt-in README screenshot spec and one of: GitHub network access, a WebGPU adapter), down from 15 failures.
   - Artifact: the 1.6 artifact self-hosts Pyodide, sql.js and sucrase, because the artifact CSP blocks external hosts. The viewer does not serve `.zip`, so the stdlib ships as `python_stdlib.zip.wasm` with `stdLibURL`.
 
+- 1.7.0 pass: connected-hardware sensing for all three versions, then themes and 3D backgrounds. Notes: `docs/1.7/`.
+  - Parsers were built test-first against recorded or reference output wherever one existed:
+    - ADB framing is compared byte for byte with the `adb_shell` Python package.
+    - mDNS is checked against a real dnslib packet.
+    - `hostScan` runs its real `sh` commands against a fixture `/sys`.
+    - The first `hostScan` tests let three mutations survive. The fix was a stale EDID on a disconnected port that must
+      not count, and a Windows "not found" exit code tested on its own, without the message text. All three are caught now.
+  - Artifact: the Devices tab uses the `desktop` capability's `childProcess.exec`, so it only scans once installed from
+    the Claude desktop app. It was checked with a stubbed desktop replaying recorded macOS output, and in the artifact viewer.
+    Two layout and a11y issues found locally were fixed: the device log was not keyboard-focusable, and the intro text was
+    clipped by flex shrink. The first publish stored an old runtime contract, so it was republished with the latest (0.2.109).
+  - Themes: a parallel agent built the web app's palettes, custom accent, tint and backgrounds in a worktree. The merge
+    conflicted only in `store.ts` (both sides added settings fields), and both sides were kept.
+  - **Mistake: a broken typecheck reached `main`.** A duplicate `watch:` key in `sensing.ts` (TS1117) was pushed in
+    `7a8b2ab`, and CI failed at typecheck. My local checks had captured `tsc`'s exit code after a pipe into `tail`, so
+    they read `tail`'s 0. Fixed in `fc582e3`. Exit codes are now captured before any pipe, and full logs are kept.
+  - **A real bug found by the root `pnpm test`:** eight uncaught `ERR_SOCKET_DGRAM_NOT_RUNNING` errors in the server suite.
+    The mDNS retry fires at 1 s + k×80 ms, but a scan can be as short as 1 s, so retries were sent on a closed socket.
+    Timers are now cleared on close. The new test spies on sends after close and fails without the fix.
+  - **Flaky test:** "without the desktop app the machine panel says what's missing" (desktop) failed once in a run of 34.
+    It then passed 3/3 alone and 34/34 in a full rerun. The failing output had been cut off by `tail`, so the cause is
+    unknown. Watch it.
+  - The Lucid MCP server could not connect from this session (the proxy refused its host), so the sensing flowchart in
+    `docs/1.7/README.md` is Mermaid.
+
 ## Known gaps / not done
 See FEATURES.md rows marked N or P. Blocked by environment: Vercel deploy to the user's account (connector bound to another team); Apple signing (no certificate); live cloud-model and OSV.dev calls (no keys / egress).

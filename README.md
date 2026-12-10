@@ -32,6 +32,20 @@ Two apps, one engine and one project format:
 
 **More than a crawler:** page copy is kept as Markdown for faithful rebuilds · jQuery/Angular/lodash/… versions and their known vulnerabilities are identified (retire.js rules) · Python/Java/Go/Rust/C#/TS source is parsed with tree-sitter · minified or obfuscated JS can be made readable in a sandbox (desktop) · a pixel + structure compare checks a rebuild against its reference · your installed **Claude Code, Codex CLI, Gemini CLI, OpenCode or Aider** can rebuild or edit a private copy of a folder (with its own sign-in, using your existing subscription), with a per-file diff you approve before anything is written, optionally with pinned **MCP** tools · OmniForge's own agents load **Agent Skills** (`SKILL.md`, from `~/.claude/skills` and friends on the Mac) and call **MCP servers** directly, with tool pinning · **Sign in with OpenRouter** (no key to paste) next to Anthropic, OpenAI, Gemini, xAI, Moonshot and local Ollama/LM Studio/llama.cpp/MLX/vLLM · **Ask AI** retrieves the evidence, page copy and source passages that match your question · on the Mac, **OWASP Noir** (if installed) adds endpoints from 50+ frameworks to folder analysis · secrets are redacted with our rules plus all 221 **gitleaks** rules · and OmniForge itself is an **MCP server** (`omniforge-bridge mcp`, setup on the Integrations page) so Claude Code, Cursor or Claude Desktop can analyse a site and ask for a rebuild brief.
 
+**New in 1.7** ([details](docs/1.7/README.md)):
+- **Connected hardware, in every version.** OmniForge can now sense what is plugged into or near your machine: USB and
+  USB-C devices, displays and TVs (with their EDID names), cameras, phones (Android over ADB, iPhone over usbmuxd), PTP
+  cameras, Bluetooth, Thunderbolt and storage. It also finds Chromecasts, AirPlay, DLNA and Roku devices on your network.
+  Nothing is read until you grant it:
+  - **Web app:** the browser's own USB, HID, Serial, Bluetooth, camera and gamepad permissions, plus a camera's photo
+    folder (EXIF). A paired browser can also read the Mac app's list once you allow the new "devices" permission.
+  - **Mac app:** a full scan with `system_profiler`, `ioreg`, `adb` and `idevice*`, network discovery, and a list that refreshes every 6 seconds.
+  - **Claude artifact:** a new Devices tab. Installed as an app from the Claude desktop app, it scans macOS, Linux or
+    Windows itself.
+- **Themes and 3D backgrounds.** Ten new palettes (21 themes in all), a custom accent and a background tint, all kept above
+  WCAG AA. Seven backgrounds, including animated 3D ones (three.js on WebGPU, with WebGL and CSS fallbacks). These respect
+  reduced motion and pause in hidden tabs. The artifact gets the same palettes and its own backgrounds.
+
 **New in 1.6:**
 - **Code Runners**: Python (Pyodide), TypeScript/JavaScript, React, SQLite and Lua run on your device. Rust, Go, C/C++ and others
   run on Compiler Explorer, only after you consent.
