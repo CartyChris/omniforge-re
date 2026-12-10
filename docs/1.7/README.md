@@ -164,7 +164,9 @@ A new **Devices** tab ([artifact README](../../apps/claude-artifact/README.md)):
 - **macOS key names** for `SPUSBHostDataType` on macOS 26 come from third-party reports. The parser accepts both the old and
   new keys.
 - **Windows** `Get-PnpDevice` handling is checked only against a constructed fixture, and only the artifact uses it.
-- **The Mac app's `Info.plist` and entitlement changes** can't take effect on Linux, so they were not exercised.
+- **Whether macOS honours the new `Info.plist` keys and entitlements.** No one has seen the local-network or camera
+  prompts on a real Mac. The shipped v1.7.1 DMGs (both architectures) do contain them: their Info.plist has the usage
+  descriptions, and both signed binaries carry the camera and audio-input entitlements from `entitlements.plist`.
 - **The artifact's installed-app scan** was not run inside the real Claude desktop app.
 - **WebGPU on a real GPU, and the 3D backgrounds in the macOS webview.** WebGPU ran only on SwiftShader (software) here.
   CI has no adapter, so the WebGPU spec skips there; WebGL and CSS are covered.
