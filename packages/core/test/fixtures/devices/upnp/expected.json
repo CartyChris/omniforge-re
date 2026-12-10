@@ -1,0 +1,428 @@
+{
+ "generator": "scripts/devices/upnp_fixture.py (xml.etree.ElementTree + http.client.parse_headers)",
+ "descriptions": {
+  "async-upnp-client-dmr.xml": {
+   "deviceType": "urn:schemas-upnp-org:device:MediaRenderer:1",
+   "friendlyName": "Dummy TV",
+   "manufacturer": "Steven",
+   "modelName": "DummyTV v1",
+   "modelDescription": "Dummy TV DMR",
+   "UDN": "uuid:00000000-0000-0000-0000-000000000000",
+   "serviceTypes": [
+    "urn:schemas-upnp-org:service:RenderingControl:1",
+    "urn:schemas-upnp-org:service:ConnectionManager:1",
+    "urn:schemas-upnp-org:service:AVTransport:1"
+   ],
+   "embedded": [],
+   "extensions": {}
+  },
+  "async-upnp-client-dms.xml": {
+   "deviceType": "urn:schemas-upnp-org:device:MediaServer:1",
+   "friendlyName": "Dummy server",
+   "manufacturer": "Steven",
+   "modelName": "Dummy Server",
+   "modelNumber": "1.3.0",
+   "modelDescription": "Dummy media server",
+   "UDN": "uuid:11111111-0000-0000-0000-000000000000",
+   "presentationURL": "/",
+   "serviceTypes": [
+    "urn:schemas-upnp-org:service:ContentDirectory:1",
+    "urn:schemas-upnp-org:service:ConnectionManager:1"
+   ],
+   "embedded": [],
+   "extensions": {
+    "X_DLNADOC": "DMS-1.50"
+   }
+  },
+  "async-upnp-client-igd.xml": {
+   "deviceType": "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
+   "friendlyName": "Dummy Router",
+   "manufacturer": "Steven",
+   "modelName": "DummyRouter v1",
+   "modelDescription": "Dummy Router IGD",
+   "UDN": "uuid:00000000-0000-0000-0000-000000000000",
+   "serviceTypes": [
+    "urn:schemas-upnp-org:service:Layer3Forwarding:1"
+   ],
+   "embedded": [
+    {
+     "deviceType": "urn:schemas-upnp-org:device:WANDevice:1",
+     "friendlyName": "WANDevice",
+     "manufacturer": "Steven",
+     "modelDescription": "WANDevice",
+     "UDN": "uuid:00000000-0000-0000-0000-000000000001",
+     "serviceTypes": [
+      "urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1"
+     ]
+    },
+    {
+     "deviceType": "urn:schemas-upnp-org:device:WANConnectionDevice:1",
+     "friendlyName": "WANConnectionDevice",
+     "manufacturer": "Steven",
+     "modelDescription": "WANConnectionDevice",
+     "UDN": "uuid:00000000-0000-0000-0000-000000000002",
+     "serviceTypes": [
+      "urn:schemas-upnp-org:service:WANIPConnection:1"
+     ]
+    }
+   ],
+   "extensions": {}
+  },
+  "chromecast-dial.xml": {
+   "deviceType": "urn:dial-multiscreen-org:device:dial:1",
+   "friendlyName": "Living Room TV",
+   "manufacturer": "Google Inc.",
+   "modelName": "Eureka Dongle",
+   "UDN": "uuid:3f1c2b7a-9d0e-4c5f-8a6b-1c2d3e4f5a6b",
+   "serviceTypes": [
+    "urn:dial-multiscreen-org:service:dial:1"
+   ],
+   "embedded": [],
+   "extensions": {},
+   "URLBase": "http://192.168.1.50:8008"
+  },
+  "denon-avr-x1600h.xml": {
+   "deviceType": "urn:schemas-denon-com:device:AiosDevice:1",
+   "friendlyName": "Denon AVR-X1600H",
+   "manufacturer": "Denon",
+   "manufacturerURL": "http://www.denon.com",
+   "modelName": "Denon AVR-X1600H",
+   "modelNumber": "Aios 4.025",
+   "serialNumber": "XXX",
+   "UDN": "XXX",
+   "serviceTypes": [],
+   "embedded": [
+    {
+     "deviceType": "urn:schemas-upnp-org:device:MediaRenderer:1",
+     "friendlyName": "Denon AVR-X1600H",
+     "manufacturer": "Denon",
+     "manufacturerURL": "http://www.denon.com",
+     "modelName": "Denon AVR-X1600H",
+     "modelNumber": "Aios 4.025",
+     "UDN": "XXX",
+     "serviceTypes": [
+      "urn:schemas-upnp-org:service:AVTransport:1",
+      "urn:schemas-upnp-org:service:ConnectionManager:1",
+      "urn:schemas-upnp-org:service:RenderingControl:1"
+     ]
+    },
+    {
+     "deviceType": "urn:schemas-denon-com:device:AiosServices:1",
+     "friendlyName": "AiosServices",
+     "manufacturer": "Denon",
+     "manufacturerURL": "http://www.denon.com",
+     "modelName": "Denon AVR-X1600H",
+     "modelNumber": "Aios 4.025",
+     "UDN": "XXX",
+     "serviceTypes": [
+      "urn:schemas-denon-com:service:ErrorHandler:1",
+      "urn:schemas-denon-com:service:ZoneControl:2",
+      "urn:schemas-denon-com:service:GroupControl:1"
+     ]
+    },
+    {
+     "deviceType": "urn:schemas-denon-com:device:ACT-Denon:1",
+     "friendlyName": "ACT-Denon AVR-X1600H",
+     "manufacturer": "Denon",
+     "manufacturerURL": "http://www.denon.com",
+     "modelName": "Denon AVR-X1600H",
+     "modelNumber": "Aios 4.025",
+     "serialNumber": "XXX",
+     "UDN": "XXX",
+     "serviceTypes": [
+      "urn:schemas-denon-com:service:ACT:1"
+     ]
+    },
+    {
+     "deviceType": "urn:schemas-upnp-org:device:MediaServer:1",
+     "friendlyName": "Denon AVR-X1600H",
+     "manufacturer": "Denon",
+     "manufacturerURL": "http://www.denon.com",
+     "modelName": "Denon AVR-X1600H",
+     "modelNumber": "Aios 4.025",
+     "modelDescription": "Shares User defined folders and files to other Universal Plug and Play media devices.",
+     "serialNumber": "XXX",
+     "UDN": "XXX",
+     "serviceTypes": [
+      "urn:schemas-upnp-org:service:ContentDirectory:1",
+      "urn:schemas-upnp-org:service:ConnectionManager:1"
+     ]
+    }
+   ],
+   "extensions": {
+    "X_Audyssey": "00000002",
+    "X_AudysseyPort": "1256",
+    "X_WebAPIPort": "8080"
+   }
+  },
+  "edge-prefixed-cdata.xml": {
+   "deviceType": "urn:schemas-upnp-org:device:MediaRenderer:1",
+   "friendlyName": "Den <Projector> & \"Sound\"",
+   "manufacturer": "Café & Fils ☺ <AV> 'Lab'",
+   "manufacturerURL": "http://example.com/?a=1&b=2",
+   "modelName": "Projector X1",
+   "modelNumber": "X1-2024",
+   "UDN": "uuid:edge-0000-1111",
+   "serviceTypes": [
+    "urn:schemas-upnp-org:service:AVTransport:1",
+    "urn:schemas-upnp-org:service:RenderingControl:1"
+   ],
+   "embedded": [
+    {
+     "deviceType": "urn:example-com:device:Level1:1",
+     "UDN": "uuid:edge-l1",
+     "serviceTypes": []
+    },
+    {
+     "deviceType": "urn:example-com:device:Level2:1",
+     "serviceTypes": []
+    },
+    {
+     "deviceType": "urn:example-com:device:Level3:1",
+     "serviceTypes": []
+    },
+    {
+     "deviceType": "urn:example-com:device:Level4:1",
+     "serviceTypes": []
+    },
+    {
+     "deviceType": "urn:example-com:device:Sibling:1",
+     "friendlyName": "Sibling",
+     "serviceTypes": [
+      "urn:example-com:service:Thing:1"
+     ]
+    }
+   ],
+   "extensions": {
+    "X_DLNADOC": "DMR-1.50",
+    "Vendor_Flag": "on"
+   }
+  },
+  "hp-printer.xml": {
+   "deviceType": "urn:schemas-upnp-org:device:Printer:1",
+   "friendlyName": "HP LaserJet Pro M404n [A1B2C3]",
+   "manufacturer": "HP",
+   "manufacturerURL": "http://www.hp.com",
+   "modelName": "HP LaserJet Pro M404n",
+   "modelNumber": "W1A52A",
+   "modelDescription": "HP LaserJet Pro M404n",
+   "serialNumber": "PHBQA1B2C3",
+   "UDN": "uuid:564e4333-4830-3938-3735-a0b1c2d3e4f5",
+   "presentationURL": "http://192.168.1.70/",
+   "serviceTypes": [
+    "urn:schemas-upnp-org:service:PrintBasic:1"
+   ],
+   "embedded": [],
+   "extensions": {}
+  },
+  "lg-webos-tv.xml": {
+   "deviceType": "urn:schemas-upnp-org:device:Basic:1",
+   "friendlyName": "[LG] webOS TV OLED55C1AUB",
+   "manufacturer": "LG Electronics",
+   "manufacturerURL": "http://www.lge.com",
+   "modelName": "LG Smart TV",
+   "modelNumber": "OLED55C1AUB",
+   "UDN": "uuid:7e3a2c1b-0f9e-8d7c-6b5a-4f3e2d1c0b9a",
+   "serviceTypes": [
+    "urn:lge-com:service:webos-second-screen:1"
+   ],
+   "embedded": [],
+   "extensions": {}
+  },
+  "roku-tv.xml": {
+   "deviceType": "urn:roku-com:device:player:1-0",
+   "friendlyName": "55\" TCL Roku TV",
+   "manufacturer": "Roku",
+   "manufacturerURL": "http://www.roku.com/",
+   "modelName": "7105X",
+   "modelNumber": "7105X",
+   "modelDescription": "Roku Streaming Player Network Media",
+   "serialNumber": "X01900ABCDEF",
+   "UDN": "uuid:29600009-5406-1005-8080-abcdef012345",
+   "serviceTypes": [
+    "urn:roku-com:service:ecp:1"
+   ],
+   "embedded": [],
+   "extensions": {}
+  },
+  "roku-ultra.xml": {
+   "deviceType": "urn:roku-com:device:player:1-0",
+   "friendlyName": "Roku Ultra - YH00AA123456",
+   "manufacturer": "Roku",
+   "manufacturerURL": "http://www.roku.com/",
+   "modelName": "Roku Ultra",
+   "modelNumber": "4800X",
+   "modelDescription": "Roku Streaming Player Network Media",
+   "serialNumber": "YH00AA123456",
+   "UDN": "uuid:29600009-5406-1005-8080-1234567890ab",
+   "serviceTypes": [
+    "urn:roku-com:service:ecp:1",
+    "urn:dial-multiscreen-org:service:dial:1"
+   ],
+   "embedded": [],
+   "extensions": {}
+  },
+  "samsung-tv-rcr.xml": {
+   "deviceType": "urn:samsung.com:device:RemoteControlReceiver:1",
+   "friendlyName": "[TV] Samsung Q80 Series (65)",
+   "manufacturer": "Samsung Electronics",
+   "manufacturerURL": "http://www.samsung.com/sec",
+   "modelName": "QN65Q80TAFXZA",
+   "modelNumber": "1.0",
+   "modelDescription": "Samsung TV RCR",
+   "serialNumber": "20090804RCR",
+   "UDN": "uuid:2b6c4f3e-0a1b-4c2d-9e8f-7a6b5c4d3e2f",
+   "serviceTypes": [
+    "urn:samsung.com:service:MultiScreenService:1"
+   ],
+   "embedded": [],
+   "extensions": {
+    "deviceID": "ABCDEFGHIJKLM",
+    "ProductCap": "Resolution:3840X2160,ImageZoom,ImageRotate,Y2020,ENC",
+    "X_DLNADOC": "DMR-1.50"
+   }
+  },
+  "sonos-one.xml": {
+   "deviceType": "urn:schemas-upnp-org:device:ZonePlayer:1",
+   "friendlyName": "192.168.1.80 - Sonos One - RINCON_48A6B8C0FFEE01400",
+   "manufacturer": "Sonos, Inc.",
+   "manufacturerURL": "http://www.sonos.com",
+   "modelName": "Sonos One",
+   "modelNumber": "S18",
+   "modelDescription": "Sonos One",
+   "UDN": "uuid:RINCON_48A6B8C0FFEE01400",
+   "serviceTypes": [
+    "urn:schemas-upnp-org:service:AlarmClock:1",
+    "urn:schemas-upnp-org:service:DeviceProperties:1"
+   ],
+   "embedded": [
+    {
+     "deviceType": "urn:schemas-upnp-org:device:MediaServer:1",
+     "friendlyName": "192.168.1.80 - Sonos One Media Server - RINCON_48A6B8C0FFEE01400",
+     "manufacturer": "Sonos, Inc.",
+     "modelName": "Sonos One",
+     "UDN": "uuid:RINCON_48A6B8C0FFEE01400_MS",
+     "serviceTypes": [
+      "urn:schemas-upnp-org:service:ContentDirectory:1"
+     ]
+    },
+    {
+     "deviceType": "urn:schemas-upnp-org:device:MediaRenderer:1",
+     "friendlyName": "Kitchen - Sonos One Media Renderer",
+     "manufacturer": "Sonos, Inc.",
+     "modelName": "Sonos One",
+     "UDN": "uuid:RINCON_48A6B8C0FFEE01400_MR",
+     "serviceTypes": [
+      "urn:schemas-upnp-org:service:RenderingControl:1",
+      "urn:schemas-upnp-org:service:AVTransport:1"
+     ]
+    }
+   ],
+   "extensions": {
+    "softwareVersion": "78.1-52020",
+    "roomName": "Kitchen",
+    "displayName": "One",
+    "serialNum": "48-A6-B8-C0-FF-EE:A"
+   }
+  },
+  "synology-dms.xml": {
+   "deviceType": "urn:schemas-upnp-org:device:MediaServer:1",
+   "friendlyName": "DiskStation",
+   "manufacturer": "Synology Inc",
+   "manufacturerURL": "http://www.synology.com",
+   "modelName": "DS920+",
+   "modelNumber": "DS920+ 7.2",
+   "modelDescription": "Synology DLNA/UPnP Media Server",
+   "serialNumber": "2080PDN123456",
+   "UDN": "uuid:73796E6F-6473-6D00-0000-0011329a1b2c",
+   "presentationURL": "http://192.168.1.120:5000/",
+   "serviceTypes": [
+    "urn:schemas-upnp-org:service:ContentDirectory:1",
+    "urn:schemas-upnp-org:service:ConnectionManager:1"
+   ],
+   "embedded": [],
+   "extensions": {
+    "X_DLNADOC": "DMS-1.50"
+   }
+  }
+ },
+ "ssdp": {
+  "roku-ecp-response": {
+   "kind": "response",
+   "headers": {
+    "cache-control": "max-age=3600",
+    "st": "roku:ecp",
+    "location": "http://192.168.1.134:8060/",
+    "usn": "uuid:roku:ecp:P0A070000007"
+   },
+   "status": 200
+  },
+  "chromecast-dial-response": {
+   "kind": "response",
+   "headers": {
+    "cache-control": "max-age=1800",
+    "date": "Thu, 10 Dec 2026 00:00:00 GMT",
+    "ext": "",
+    "location": "http://192.168.1.50:8008/ssdp/device-desc.xml",
+    "opt": "\"http://schemas.upnp.org/upnp/1/0/\"; ns=01",
+    "01-nls": "1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809",
+    "server": "Linux/3.8.13+, UPnP/1.0, Portable SDK for UPnP devices/1.6.18",
+    "x-user-agent": "redsonic",
+    "st": "urn:dial-multiscreen-org:service:dial:1",
+    "usn": "uuid:3f1c2b7a-9d0e-4c5f-8a6b-1c2d3e4f5a6b::urn:dial-multiscreen-org:service:dial:1",
+    "bootid.upnp.org": "7339",
+    "configid.upnp.org": "7339"
+   },
+   "status": 200
+  },
+  "samsung-notify": {
+   "kind": "notify",
+   "headers": {
+    "host": "239.255.255.250:1900",
+    "cache-control": "max-age=1800",
+    "date": "Thu, 10 Dec 2026 00:00:00 GMT",
+    "location": "http://192.168.1.40:7676/smp_15_",
+    "nt": "urn:samsung.com:device:RemoteControlReceiver:1",
+    "nts": "ssdp:alive",
+    "server": "SHP, UPnP/1.0, Samsung UPnP SDK/1.0",
+    "usn": "uuid:2b6c4f3e-0a1b-4c2d-9e8f-7a6b5c4d3e2f::urn:samsung.com:device:RemoteControlReceiver:1",
+    "content-length": "0"
+   }
+  },
+  "router-igd-response-lf-only": {
+   "kind": "response",
+   "headers": {
+    "cache-control": "max-age=120",
+    "st": "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
+    "usn": "uuid:00000000-0000-0000-0000-000000000000::urn:schemas-upnp-org:device:InternetGatewayDevice:1",
+    "ext": "",
+    "server": "Linux/5.4 UPnP/1.1 MiniUPnPd/2.3.3",
+    "location": "http://192.168.1.1:5000/rootDesc.xml",
+    "opt": "\"http://schemas.upnp.org/upnp/1/0/\"; ns=01",
+    "01-nls": "1702000000",
+    "bootid.upnp.org": "1702000000",
+    "configid.upnp.org": "1337"
+   },
+   "status": 200
+  },
+  "search-request": {
+   "kind": "search",
+   "headers": {
+    "host": "239.255.255.250:1900",
+    "man": "\"ssdp:discover\"",
+    "mx": "2",
+    "st": "ssdp:all"
+   }
+  },
+  "mixed-case-duplicate-headers": {
+   "kind": "response",
+   "headers": {
+    "location": "http://192.168.1.60:49152/description.xml",
+    "st": "upnp:rootdevice",
+    "usn": "uuid:abc::upnp:rootdevice",
+    "server": "Linux UPnP/1.0 Sonos/78.1-52020 (ZPS18)"
+   },
+   "status": 200
+  }
+ }
+}

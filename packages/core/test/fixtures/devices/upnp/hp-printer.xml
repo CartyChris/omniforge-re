@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0">
+  <specVersion><major>1</major><minor>0</minor></specVersion>
+  <device>
+    <deviceType>urn:schemas-upnp-org:device:Printer:1</deviceType>
+    <friendlyName>HP LaserJet Pro M404n [A1B2C3]</friendlyName>
+    <manufacturer>HP</manufacturer>
+    <manufacturerURL>http://www.hp.com</manufacturerURL>
+    <modelDescription>HP LaserJet Pro M404n</modelDescription>
+    <modelName>HP LaserJet Pro M404n</modelName>
+    <modelNumber>W1A52A</modelNumber>
+    <serialNumber>PHBQA1B2C3</serialNumber>
+    <UDN>uuid:564e4333-4830-3938-3735-a0b1c2d3e4f5</UDN>
+    <presentationURL>http://192.168.1.70/</presentationURL>
+    <serviceList>
+      <service>
+        <serviceType>urn:schemas-upnp-org:service:PrintBasic:1</serviceType>
+        <serviceId>urn:upnp-org:serviceId:PrintBasic1</serviceId>
+        <SCPDURL>/upnp/PrintBasic.xml</SCPDURL>
+        <controlURL>/upnp/control/PrintBasic1</controlURL>
+        <eventSubURL>/upnp/event/PrintBasic1</eventSubURL>
+      </service>
+    </serviceList>
+  </device>
+</root>
