@@ -24,7 +24,7 @@ export function ConnectedDevices() {
 
   const setGrant = (id: MethodId, on: boolean) => patchSettings({ sensing: { ...grants, [id]: on } });
   const read = useCallback(async (m: MethodDef) => {
-    try { const devices = await m.collect(ctx); setReadings((r) => ({ ...r, [m.id]: { devices, at: Date.now(), note: r[m.id]?.note } })); }
+    try { const got = await m.collect(ctx); const devices = Array.isArray(got) ? got : got.devices; const note = Array.isArray(got) ? undefined : got.note; setReadings((r) => ({ ...r, [m.id]: { devices, at: Date.now(), note: note ?? (Array.isArray(got) ? r[m.id]?.note : undefined) } })); }
     catch (e) { setReadings((r) => ({ ...r, [m.id]: { devices: r[m.id]?.devices ?? [], error: (e as Error).message, at: Date.now() } })); }
   }, [ctx]);
 
@@ -116,7 +116,7 @@ export function ConnectedDevices() {
                     {on && r && !r.error && <span className="text-xs text-faint">{r.devices.length} device{r.devices.length === 1 ? "" : "s"}</span>}</div>
                   <p className="mt-0.5 text-xs text-muted">{sup.ok ? m.what : sup.reason}</p>
                   {on && r?.error && <p className="mt-1 text-xs text-bad" role="alert">{r.error}</p>}
-                  {on && r?.note && <p className="mt-1 text-xs text-faint">{r.note}</p>}
+                  {on && r?.note && <p className="mt-1 text-xs text-faint" data-testid={`method-note-${m.id}`}>{r.note}</p>}
                 </div>
                 {sup.ok && <div className="flex shrink-0 items-center gap-2">
                   {action && <Button size="xs" variant="secondary" loading={busy === `${m.id}:extra`} onClick={() => void extra(m)}>{action}</Button>}

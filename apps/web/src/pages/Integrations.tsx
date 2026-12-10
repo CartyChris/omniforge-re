@@ -178,8 +178,11 @@ function PairedBrowsers() {
   const newCode = async () => { try { setCode(await bridge.post("/bridge/ui/pairing-code")); } catch (e) { toast.error((e as Error).message); } };
   const toggle = async (s: PairedSession, scope: string, on: boolean) => {
     setBusy(`${s.id}:${scope}`);
+    // show the new state at once; the engine's answer (or a failure) settles it
+    const flip = (want: boolean) => setSessions((l) => l?.map((x) => (x.id !== s.id ? x : { ...x, scopes: want ? [...new Set([...x.scopes, scope])] : x.scopes.filter((y) => y !== scope) })) ?? l);
+    flip(on);
     try { await bridge.post(`/bridge/sessions/${s.id}/scope`, { scope, on }); await load(); toast.success(`${on ? "Granted" : "Revoked"} “${SCOPES.find((x) => x.id === scope)?.label ?? scope}” for ${s.origin}`); }
-    catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
+    catch (e) { flip(!on); toast.error((e as Error).message); } finally { setBusy(null); }
   };
   const unpair = async (s: PairedSession) => { try { await bridge.json("DELETE", `/bridge/sessions/${s.id}`); await load(); toast.success(`Unpaired ${s.origin}`); } catch (e) { toast.error((e as Error).message); } };
   const left = code ? Math.max(0, Math.round((code.expiresAt - Date.now()) / 1000)) : 0;
@@ -194,7 +197,7 @@ function PairedBrowsers() {
               <div className="mb-2 flex flex-wrap items-center gap-2"><span className="font-medium">{s.origin}</span><span className="text-xs text-faint">expires {new Date(s.expires).toLocaleString()}</span><Button size="xs" variant="ghost" className="ml-auto" icon={<Trash2 className="size-3.5" />} onClick={() => void unpair(s)}>Unpair</Button></div>
               <div className="grid gap-1.5 sm:grid-cols-2">{SCOPES.map((sc) => { const on = s.scopes.includes(sc.id); return (
                 <label key={sc.id} className="flex items-start gap-2" title={sc.detail}>
-                  <input type="checkbox" className="mt-0.5" aria-label={`${sc.label} for ${s.origin}`} checked={on} disabled={busy === `${s.id}:${sc.id}`} onChange={(e) => void toggle(s, sc.id, e.target.checked)} />
+                  <input type="checkbox" className="mt-0.5" aria-label={`${sc.label} for ${s.origin}`} checked={on} aria-busy={busy === `${s.id}:${sc.id}`} onChange={(e) => void toggle(s, sc.id, e.target.checked)} />
                   <span><span className={cn(on ? "text-fg" : "text-muted")}>{sc.label}</span>{!sc.safe && <span className="ml-1 text-[10px] uppercase tracking-wide text-warn">grant</span>}<span className="block text-xs text-faint">{sc.detail}</span></span>
                 </label>); })}</div>
             </li>))}</ul>)}

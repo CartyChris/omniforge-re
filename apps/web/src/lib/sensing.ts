@@ -19,7 +19,8 @@ export interface MethodDef {
   support(ctx: SenseCtx): Support;
   /** the browser prompt / chooser shown when the user allows the method (runs inside the click) */
   grant?(ctx: SenseCtx): Promise<void>;
-  collect(ctx: SenseCtx): Promise<SensedDevice[]>;
+  /** what is connected now; `note` explains partial results (a tool that is not installed, a source that failed) */
+  collect(ctx: SenseCtx): Promise<SensedDevice[] | { devices: SensedDevice[]; note?: string }>;
   /** live updates; returns an unsubscribe function */
   watch?(ctx: SenseCtx, changed: () => void): () => void;
   /** forget everything the browser remembered for this site (where the API allows it) */
@@ -221,6 +222,7 @@ export const METHODS: MethodDef[] = [
     support: ({ nav }) => (nav.getGamepads ? { ok: true } : { ok: false, reason: "The Gamepad API is not available here." }),
     collect: async ({ nav }) => [...(nav.getGamepads() ?? [])].filter(Boolean).map((g: any) => { const p = parseGamepadId(g.id); return { id: p.vendorId !== undefined ? `usb:${hex4(p.vendorId)}:${hex4(p.productId ?? 0)}:pad${g.index}` : `gamepad:${g.index}:${p.name}`, name: p.name, kind: "gamepad", transport: "unknown", via: ["gamepad"], ...(p.vendorId !== undefined ? { vendorId: p.vendorId, vendor: usbVendor(p.vendorId) } : {}), ...(p.productId !== undefined ? { productId: p.productId } : {}), details: { Buttons: String(g.buttons.length), Axes: String(g.axes.length), Mapping: g.mapping || "non-standard" } } satisfies SensedDevice; }),
     watch: ({ win }, changed) => { win.addEventListener("gamepadconnected", changed); win.addEventListener("gamepaddisconnected", changed); return () => { win.removeEventListener("gamepadconnected", changed); win.removeEventListener("gamepaddisconnected", changed); }; },
+    watch: ({ win }, changed) => { win.addEventListener("gamepadconnected", changed); win.addEventListener("gamepaddisconnected", changed); return () => { win.removeEventListener("gamepadconnected", changed); win.removeEventListener("gamepaddisconnected", changed); }; },
   },
   {
     id: "nfc", label: "NFC tags (Web NFC)", what: "Tap an NFC tag, card or phone to the back of an Android phone to read its serial number and NDEF records.",
@@ -236,7 +238,12 @@ export const METHODS: MethodDef[] = [
   {
     id: "desktop", label: "This computer's own device list (desktop app)", what: "The Mac app lists every USB/USB-C device (with interfaces), displays and TVs with EDID, cameras, Bluetooth, Thunderbolt docks, Android phones (adb/fastboot), iPhones (libimobiledevice) and PTP cameras (gphoto2).",
     support: ({ bridge }) => (!bridge ? { ok: false, reason: "Needs the OmniForge desktop app (or this browser paired with it — then tick “Connected hardware” for this site in the app's Integrations → Pair a browser)." } : { ok: true }),
-    collect: async ({ bridge }) => (await bridge!.get<{ devices: SensedDevice[] }>("/bridge/devices")).devices,
+    collect: async ({ bridge }) => {
+      const r = await bridge!.get<{ devices: SensedDevice[]; sources: { label: string; ok: boolean; note?: string; install?: string }[] }>("/bridge/devices");
+      // say which sources could not look, and how to fix it (e.g. "adb is not installed — brew install --cask android-platform-tools")
+      const gaps = (r.sources ?? []).filter((x) => !x.ok && x.note).map((x) => `${x.label}: ${x.note}${x.install ? ` — install with: ${x.install}` : ""}`);
+      return { devices: r.devices, ...(gaps.length ? { note: gaps.join(" · ") } : {}) };
+    },
   },
   {
     id: "network", label: "TVs & media devices on your network (desktop app)", what: "Smart TVs, Chromecast/Google TV, AirPlay, Roku, Fire TV, Sonos and printers that announce themselves with UPnP/DLNA (SSDP) or Bonjour (mDNS). Runs only when you press Scan.",
