@@ -1,6 +1,6 @@
 [package]
 name = "omniforge-re"
-version = "1.7.0"
+version = "1.7.1"
 description = "OmniForge RE — universal reverse engineering & AI development studio"
 authors = ["OmniForge"]
 edition = "2021"

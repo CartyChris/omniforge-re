@@ -142,6 +142,12 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
   - **Flaky test:** "without the desktop app the machine panel says what's missing" (desktop) failed once in a run of 34.
     It then passed 3/3 alone and 34/34 in a full rerun. The failing output had been cut off by `tail`, so the cause is
     unknown. Watch it.
+  - The Desktop workflow publishes a release whenever the app version has none. It therefore published v1.7.0 from
+    `7a8b2ab`, before the themes merge and the dgram fix. The Mac app is bumped to **1.7.1** so the release carries
+    current `main`; v1.7.0 is left in place.
+  - One more e2e failure in the full run: "route.fetch: Test ended" in the Dev Tools spec. This was a request still in
+    flight when the test ended, not an app fault (152 passed, 1 skipped). The CSP route helper now ignores errors only once
+    the page or test has closed. The spec passed 4 of 4 runs after the change.
   - The Lucid MCP server could not connect from this session (the proxy refused its host), so the sensing flowchart in
     `docs/1.7/README.md` is Mermaid.
 
