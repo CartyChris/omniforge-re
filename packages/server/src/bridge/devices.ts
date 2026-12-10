@@ -203,7 +203,12 @@ export async function discoverNetwork(o: DiscoverOptions = {}): Promise<Discover
     try {
       await new Promise<void>((resolve, reject) => {
         const s = dgram.createSocket({ type: "udp4", reuseAddr: true });
-        s.on("error", (e) => { try { s.close(); } catch { /* closed */ } reject(e); });
+        // Timers are cleared on close: a retry scheduled past a short scan timeout must not send on a closed socket.
+        const timers: ReturnType<typeof setTimeout>[] = [];
+        let closed = false;
+        const close = () => { if (closed) return; closed = true; for (const t of timers) clearTimeout(t); try { s.close(); } catch { /* closed */ } };
+        const send = (q: Uint8Array, port: number, host: string) => { if (closed) return; try { s.send(Buffer.from(q), port, host, () => {}); } catch { /* socket gone */ } };
+        s.on("error", (e) => { close(); reject(e); });
         s.on("message", (buf, rinfo) => {
           if (answers.size >= 128) return;
           const m = parseSsdpMessage(buf.toString("utf8").slice(0, 8192));
@@ -215,8 +220,8 @@ export async function discoverNetwork(o: DiscoverOptions = {}): Promise<Discover
         s.bind(0, () => {
           try { if (!o.ssdpTarget) { s.setMulticastTTL(2); s.setBroadcast(true); } } catch { /* platform without multicast */ }
           const host = o.ssdpTarget?.host ?? SSDP_ADDR; const port = o.ssdpTarget?.port ?? SSDP_PORT;
-          SSDP_TARGETS.forEach((st, i) => setTimeout(() => s.send(Buffer.from(ssdpSearchRequest(st, 2)), port, host, () => {}), i * 120));
-          setTimeout(() => { try { s.close(); } catch { /* closed */ } resolve(); }, timeoutMs);
+          SSDP_TARGETS.forEach((st, i) => timers.push(setTimeout(() => send(new TextEncoder().encode(ssdpSearchRequest(st, 2)), port, host), i * 120)));
+          timers.push(setTimeout(() => { close(); resolve(); }, timeoutMs));
         });
       });
     } catch (e) { r.ok = false; r.note = (e as Error).message; }
@@ -245,7 +250,12 @@ export async function discoverNetwork(o: DiscoverOptions = {}): Promise<Discover
     try {
       await new Promise<void>((resolve, reject) => {
         const s = dgram.createSocket({ type: "udp4", reuseAddr: true });
-        s.on("error", (e) => { try { s.close(); } catch { /* closed */ } reject(e); });
+        // Timers are cleared on close: a retry scheduled past a short scan timeout must not send on a closed socket.
+        const timers: ReturnType<typeof setTimeout>[] = [];
+        let closed = false;
+        const close = () => { if (closed) return; closed = true; for (const t of timers) clearTimeout(t); try { s.close(); } catch { /* closed */ } };
+        const send = (q: Uint8Array, port: number, host: string) => { if (closed) return; try { s.send(Buffer.from(q), port, host, () => {}); } catch { /* socket gone */ } };
+        s.on("error", (e) => { close(); reject(e); });
         s.on("message", (buf, rinfo) => { if (msgs.length >= 256) return; try { msgs.push({ from: rinfo.address, msg: decodeDnsMessage(new Uint8Array(buf)) }); } catch { /* malformed answer: ignore */ } });
         // A query from a port other than 5353 is a "legacy unicast" query: responders answer straight to our port (RFC 6762 §6.7), so 5353 need not be free.
         s.bind(0, () => {
@@ -255,10 +265,10 @@ export async function discoverNetwork(o: DiscoverOptions = {}): Promise<Discover
           // split into a few packets so each stays well under the 1472-byte safe UDP payload
           for (let i = 0, k = 0; i < names.length; i += 8, k++) {
             const q = encodeDnsQuery(names.slice(i, i + 8).map((name) => ({ name, type: 12, unicastResponse: true })));
-            setTimeout(() => s.send(Buffer.from(q), port, host, () => {}), k * 80);
-            setTimeout(() => s.send(Buffer.from(q), port, host, () => {}), 1000 + k * 80); // one retry: mDNS is lossy
+            timers.push(setTimeout(() => send(q, port, host), k * 80));
+            timers.push(setTimeout(() => send(q, port, host), 1000 + k * 80)); // one retry: mDNS is lossy
           }
-          setTimeout(() => { try { s.close(); } catch { /* closed */ } resolve(); }, timeoutMs);
+          timers.push(setTimeout(() => { close(); resolve(); }, timeoutMs));
         });
       });
     } catch (e) { r.ok = false; r.note = (e as Error).message; }

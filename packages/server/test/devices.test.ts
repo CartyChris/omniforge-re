@@ -7,7 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { discoverNetwork, scanDevices } from "../src/bridge/devices";
 import { startBridge, type Bridge } from "../src/bridge/server";
 
@@ -210,5 +210,17 @@ describe("discoverNetwork: mDNS", () => {
       expect(c!.kind).toBe("media-player");
       expect(d.sources.find((s) => s.id === "mdns")!.count).toBe(1); // the same answer to every query is one device
     } finally { sock.close(); }
+  });
+
+  it("a scan shorter than the mDNS retry never sends on its closed socket (no stray errors after it returns)", async () => {
+    const closed = new WeakSet<object>(); const late: string[] = [];
+    const send = vi.spyOn(dgram.Socket.prototype, "send").mockImplementation(function (this: object) { if (closed.has(this)) late.push("send after close"); return undefined as never; });
+    const close = vi.spyOn(dgram.Socket.prototype, "close").mockImplementation(function (this: dgram.Socket) { closed.add(this); return this; });
+    try {
+      await discoverNetwork({ timeoutMs: 1000, ssdpTarget: { host: "127.0.0.1", port: 9 }, mdnsTarget: { host: "127.0.0.1", port: 9 } });
+      await new Promise((r) => setTimeout(r, 1800)); // past every retry the scan scheduled
+      expect(send).toHaveBeenCalled();
+      expect(late).toEqual([]);
+    } finally { send.mockRestore(); close.mockRestore(); }
   });
 });
