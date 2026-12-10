@@ -6,6 +6,8 @@ import { Activity, Check, ChevronDown, Cpu, FolderPlus, Keyboard, ListChecks, Lo
 import { NAV } from "@/nav";
 import { ShortcutsDialog, SHORTCUTS_EVENT } from "@/components/layout/ShortcutsDialog";
 import { Celebrate } from "@/components/fx/Celebrate";
+import { AppBackground } from "@/components/fx/AppBackground";
+import { backgroundKind } from "@/lib/backgrounds";
 import { CHUNK_TAB, searchInvestigations, type Investigation } from "@omniforge/core";
 import { cn, ago } from "@/lib/utils";
 import { useApp } from "@/lib/store";
@@ -196,7 +198,9 @@ export function Shell() {
   const mobileItems = NAV.filter((n) => n.mobile);
   return (
     <TooltipProvider>
-      <div className="flex h-dvh overflow-hidden bg-bg text-fg">
+      {/* with a background chosen, the shell lets it show through (the background keeps the theme's bg under its scrim) */}
+      <div className={cn("flex h-dvh overflow-hidden text-fg", backgroundKind(settings.background) === "none" ? "bg-bg" : "bg-transparent")}>
+        <AppBackground />
         {/* rail (desktop) */}
         <aside className={cn("hidden shrink-0 flex-col border-r border-line bg-surface/60 transition-[width] duration-200 lg:flex", expanded ? "w-56" : "w-[60px]")} aria-label="Primary">
           <div className="flex h-14 items-center gap-2.5 px-[14px]"><Logo className="size-8 shrink-0" />{expanded && <span className="text-[15px] font-semibold tracking-tight">OmniForge <span className="text-gradient">RE</span></span>}</div>

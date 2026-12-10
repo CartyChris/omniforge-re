@@ -76,6 +76,22 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); f
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
 
+/* palettes that name a heading font set --font-heading (lib/themes); otherwise headings inherit as before. In base so utilities win. */
+@layer base { :where(h1, h2, h3) { font-family: var(--font-heading, inherit); } }
+
+/* ---------------- App backgrounds (components/fx/AppBackground.tsx, lib/backgrounds.ts) ----------------
+   The layer draws with the theme's bg and three palette colours (--bg-c1..3); .bg-scrim, the theme's bg at (1 − reveal) opacity,
+   sits on top so text keeps its contrast. .app-bg puts it behind the whole app; the Settings preview uses it inline. */
+@layer components {
+  .bg-layer { position: relative; overflow: hidden; pointer-events: none; background: var(--bg); }
+  .app-bg { position: fixed; inset: 0; z-index: -1; }
+  .bg-layer-fill { position: absolute; inset: 0; }
+  .bg-canvas-host canvas { display: block; width: 100%; height: 100%; }
+  .bg-scrim { background: var(--bg); }
+}
+.bg-css-gradient { background: radial-gradient(55% 60% at 12% 8%, var(--bg-c1), transparent 70%), radial-gradient(45% 55% at 88% 22%, var(--bg-c2), transparent 70%), radial-gradient(70% 55% at 55% 108%, var(--bg-c3), transparent 72%); }
+.bg-css-grid { background-image: linear-gradient(var(--bg-c1) 1px, transparent 1px), linear-gradient(90deg, var(--bg-c1) 1px, transparent 1px); background-size: 36px 36px; background-position: center; mask-image: radial-gradient(ellipse 90% 80% at 50% 40%, #000 40%, transparent 100%); }
+
 .bg-grid { background-image: radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--fg) 7%, transparent) 1px, transparent 0); background-size: 22px 22px; }
 .glow { box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 40%, transparent), 0 8px 40px -8px color-mix(in oklab, var(--accent) 45%, transparent); }
 .text-gradient { background: linear-gradient(120deg, var(--accent), var(--teal)); -webkit-background-clip: text; background-clip: text; color: transparent; }

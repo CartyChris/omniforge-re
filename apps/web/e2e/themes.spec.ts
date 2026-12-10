@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ACCENTS, CONTRAST, THEMES, contrastRatio } from "../src/lib/themes";
+import { ACCENTS, CONTRAST, THEMES, contrastRatio, themeVars } from "../src/lib/themes";
 import { noErrors, prepare } from "./helpers";
 
 const VARS = ["bg", "surface", "elevated", "overlay", "fg", "muted", "faint", "accent", "accent-fg", "ok", "warn", "bad", "info", "teal"];
@@ -43,7 +43,7 @@ test("choose a theme and an accent in Settings; both persist, the quick toggle a
 });
 
 test("every theme × accent meets the WCAG contrast minimums, measured on the rendered page", async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
   const errors = await prepare(page);
   await page.goto("/#/settings");
   const fails: string[] = []; let checked = 0;
@@ -56,14 +56,20 @@ test("every theme × accent meets the WCAG contrast minimums, measured on the re
       for (const c of CONTRAST) { const r = contrastRatio(v[c.fg]!, v[c.bg]!); if (!(r >= c.min)) fails.push(`${t.id}/${a.id}: ${c.fg} on ${c.bg} = ${r.toFixed(2)} < ${c.min}`); }
       checked++;
     }
+    // "Theme default": the theme's own accent (the newer palettes bring one) or its default preset
+    await page.getByRole("radio", { name: "Theme default" }).click();
+    const v = await rendered(page);
+    expect(v.accent, `${t.id}/default`).toBe(themeVars(t.id, null).vars.accent);
+    for (const c of CONTRAST) { const r = contrastRatio(v[c.fg]!, v[c.bg]!); if (!(r >= c.min)) fails.push(`${t.id}/default: ${c.fg} on ${c.bg} = ${r.toFixed(2)} < ${c.min}`); }
+    checked++;
   }
-  expect(checked).toBe(THEMES.length * ACCENTS.length);
+  expect(checked).toBe(THEMES.length * (ACCENTS.length + 1));
   expect(fails).toEqual([]);
   noErrors(errors);
 });
 
 test("axe finds no colour-contrast (or other serious) violations in any theme", async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
   const errors = await prepare(page);
   await page.emulateMedia({ reducedMotion: "reduce" }); // measure the settled page, not text midway through the page-enter fade
   const bad: string[] = [];
@@ -77,5 +83,43 @@ test("axe finds no colour-contrast (or other serious) violations in any theme", 
     }
   }
   expect(bad).toEqual([]);
+  noErrors(errors);
+});
+
+test("a custom accent and a background tint keep every contrast minimum; the picker says when it adjusted the colour; Reset undoes it all", async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = await prepare(page);
+  await page.goto("/#/settings");
+  const fails: string[] = [];
+  const check = (label: string, v: Record<string, string>) => { for (const c of CONTRAST) { const r = contrastRatio(v[c.fg]!, v[c.bg]!); if (!(r >= c.min)) fails.push(`${label}: ${c.fg} on ${c.bg} = ${r.toFixed(2)} < ${c.min}`); } };
+  for (const id of ["dark", "light", "paper", "ocean-depths", "golden-hour", "high-contrast-light"]) {
+    const t = THEMES.find((x) => x.id === id)!;
+    await page.getByRole("radio", { name: `${t.label} theme` }).click();
+    for (const pick of ["#ffff00", "#0000ff", "#777777", "#ff3366", "#00ffcc"]) {
+      await page.getByLabel("Custom accent colour").fill(pick);
+      await expect(page.getByRole("radio", { name: "Custom accent" })).toHaveAttribute("aria-checked", "true");
+      const want = themeVars(t.id, "custom", { customAccent: pick });
+      await expect.poll(async () => (await rendered(page)).accent, `${id} ${pick}`).toBe(want.vars.accent);
+      const v = await rendered(page);
+      expect(["#000000", "#ffffff"]).toContain(v["accent-fg"]);
+      check(`${id}/custom ${pick}`, v);
+      const note = page.getByTestId("custom-accent-note");
+      if (want.accentAdjusted) await expect(note).toContainText(`to ${want.vars.accent}`); else await expect(note).toContainText("meets 4.5:1");
+    }
+  }
+  // tint: the surfaces take the colour, text stays readable
+  await page.getByRole("radio", { name: "OmniForge Dark theme" }).click();
+  const before = (await rendered(page)).surface;
+  await page.getByRole("switch", { name: "Background tint" }).click();
+  await page.getByLabel("Background tint colour").fill("#ff0000");
+  await expect.poll(async () => (await rendered(page)).surface).not.toBe(before);
+  check("dark/tint #ff0000", await rendered(page));
+  expect(fails).toEqual([]);
+
+  await page.getByRole("button", { name: "Reset to default" }).click();
+  expect(await state(page)).toEqual({ mode: "dark", palette: "dark" });
+  await expect(page.getByRole("radio", { name: "Theme default" })).toHaveAttribute("aria-checked", "true");
+  expect((await rendered(page)).surface).toBe(before);
+  expect((await rendered(page)).accent).toBe(themeVars("dark", null).vars.accent);
   noErrors(errors);
 });

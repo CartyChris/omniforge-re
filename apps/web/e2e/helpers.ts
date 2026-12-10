@@ -34,3 +34,47 @@ export async function underProductionCsp(page: Page) {
 export async function animationsDone(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
 }
+
+/* ---- app backgrounds (backgrounds*.spec.ts); :5174 serves the production CSP as a real header ---- */
+export const CSP_ORIGIN = "http://127.0.0.1:5174";
+export const bgLayer = (page: Page) => page.getByTestId("app-background");
+export const bgFrames = (page: Page) => page.evaluate(() => Number(document.querySelector("[data-testid=app-background] canvas")?.getAttribute("data-frames") ?? NaN));
+
+/** Collect every CSP violation `page` reports, across navigations and reloads. */
+async function collectCsp(page: Page) {
+  const seen: string[] = [];
+  await page.exposeFunction("__cspViolation", (v: string) => { seen.push(v); });
+  await page.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) =>
+    void (window as unknown as { __cspViolation: (v: string) => void }).__cspViolation(`${e.violatedDirective} ${e.blockedURI} @ ${e.sourceFile}:${e.lineNumber}:${e.columnNumber}`)));
+  return seen;
+}
+
+/**
+ * Record CSP violations on `page`; the returned function lists those the app does not already cause with no background at all.
+ * (zod probes for eval with `new Function("")` inside a try/catch the first time it parses; under the production CSP that probe is
+ * refused, harmlessly, and reported. It happens on every page load, so it is measured on a plain page and subtracted.)
+ */
+export async function watchCsp(page: Page) {
+  const seen = await collectCsp(page);
+  const plain = await page.context().newPage();
+  await plain.addInitScript(() => { localStorage.setItem("omniforge.settings", JSON.stringify({ onboarded: true })); localStorage.setItem("omniforge.ack", "1"); });
+  const baseline = await collectCsp(plain);
+  await plain.goto(`${CSP_ORIGIN}/#/settings`); await plain.locator("main h1").first().waitFor(); await plain.waitForTimeout(1500);
+  await plain.close();
+  return async () => seen.filter((v) => !baseline.includes(v));
+}
+
+/** Wait for the background to report its renderer; check the canvas agrees with it. */
+export async function bgRendererOf(page: Page) {
+  await expect(bgLayer(page)).toHaveAttribute("data-renderer", /^(webgpu|webgl|css)$/, { timeout: 30_000 });
+  const r = (await bgLayer(page).getAttribute("data-renderer"))!;
+  if (r === "css") await expect(bgLayer(page).locator("canvas")).toHaveCount(0);
+  else await expect(bgLayer(page).locator("canvas")).toHaveAttribute("data-renderer", r);
+  return r;
+}
+
+export async function chooseBackground(page: Page, label: string) {
+  await page.goto(`${CSP_ORIGIN}/#/settings`);
+  await page.getByRole("radio", { name: `${label} background` }).click();
+  await expect(page.getByRole("radio", { name: `${label} background` })).toHaveAttribute("aria-checked", "true");
+}
