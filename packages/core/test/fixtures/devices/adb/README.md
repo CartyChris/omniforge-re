@@ -13,8 +13,8 @@ the expected bytes come from an independent ADB implementation:
 `devices-adb.test.ts` checks that `androidPublicKey`, `adbSignToken` and `adbPacket` produce byte-identical output.
 It also verifies the signatures with WebCrypto (RSASSA-PKCS1-v1_5 / SHA-1).
 
-## test-key.pem is a throwaway test key
+## The key is a throwaway test key
 
-`test-key.pem` is a 2048-bit RSA key that the script generated for this fixture only. It has never been authorised on
+The `key` (n, e, d in `expected.json`; no PEM file is kept) is a 2048-bit RSA key that the script generated for this fixture only. It has never been authorised on
 any device, and it must not be used for anything else. It is committed so that the fixture can be reproduced.
 Re-running the script reuses it. Delete it to generate a new key, then re-run the script and the tests.
