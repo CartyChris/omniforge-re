@@ -34,6 +34,7 @@ import { ContainerError, Containers, detectContainerRuntimes, envKeyList, gather
 import { KNOWN_ENV_NAMES, type ContainerEngineId, type HardwareInfo } from "@omniforge/core";
 import os from "node:os";
 import { McpHub, specFrom } from "./mcp.js";
+import { discoverNetwork, scanDevices, type DeviceScan, type DiscoverOptions, type ScanOptions } from "./devices.js";
 import { nodeNet } from "../net.js";
 import { mergeNoir, noirBinary, runNoir } from "./noir.js";
 import { exchangeOpenRouterCode, openRouterAuthUrl, pkcePair } from "@omniforge/core";
@@ -45,7 +46,7 @@ import { secretScanEngineName } from "@omniforge/core";
 
 installNativeSecretScan(); // Rust/WebAssembly secret scanning in the desktop engine
 
-export interface BridgeOptions { port?: number; uiToken?: string; version?: string; allowedOrigins?: string[]; jobsDir?: string; reaDir?: string; /** tests only: drive this executable as "Claude Code" instead of the installed one */ agentCliPath?: string; /** tests only: drive these executables as the named agent CLIs */ agentCliPaths?: Record<string, string>; /** tests only: home folder to scan for Agent Skills */ skillsHome?: string; /** tests only: the OWASP Noir binary */ noirBin?: string; /** tests only: how sign-in pages are opened and codes exchanged */ openUrl?: (url: string) => void; oauthFetch?: typeof fetch; /** tests only: terminal limits, login shell for env-key sync, container runtime binaries, Ollama address */ terminal?: TerminalHubOptions; envShell?: string; containerBins?: Partial<Record<ContainerEngineId, string | null>>; ollamaUrl?: string }
+export interface BridgeOptions { port?: number; uiToken?: string; version?: string; allowedOrigins?: string[]; jobsDir?: string; reaDir?: string; /** tests only: drive this executable as "Claude Code" instead of the installed one */ agentCliPath?: string; /** tests only: drive these executables as the named agent CLIs */ agentCliPaths?: Record<string, string>; /** tests only: home folder to scan for Agent Skills */ skillsHome?: string; /** tests only: the OWASP Noir binary */ noirBin?: string; /** tests only: how sign-in pages are opened and codes exchanged */ openUrl?: (url: string) => void; oauthFetch?: typeof fetch; /** tests only: terminal limits, login shell for env-key sync, container runtime binaries, Ollama address */ terminal?: TerminalHubOptions; envShell?: string; containerBins?: Partial<Record<ContainerEngineId, string | null>>; ollamaUrl?: string; /** tests only: device-scan roots/binaries and discovery targets */ devices?: ScanOptions; discover?: DiscoverOptions }
 export interface Bridge { url: string; port: number; auth: BridgeAuth; roots: Roots; jobs: JobManager; terminals: TerminalHub; close(): Promise<void> }
 
 const ndjson = (lines: Iterable<string>) => { const enc = new TextEncoder(); const it = lines[Symbol.iterator](); return new Response(new ReadableStream<Uint8Array>({ pull(c) { const n = it.next(); if (n.done) c.close(); else c.enqueue(enc.encode(n.value)); } }), { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } }); };
@@ -59,6 +60,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
   const agentRuns = new AgentRuns(); const mcpHub = new McpHub(); const sandbox = new SandboxRuns();
   const terminals = new TerminalHub(o.terminal); const containers = new Containers({ bins: o.containerBins });
   let hwCache: { at: number; data: HardwareInfo } | null = null;
+  let devCache: { at: number; key: string; data: DeviceScan } | null = null; let discovering: Promise<unknown> | null = null;
   const oauth = new Map<string, { verifier: string; at: number; key?: string; error?: string }>();
   const openUrl = o.openUrl ?? ((u: string) => { execFile(process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", [u], () => {}); });
   const structure = nodeStructureExtractor(); // tree-sitter grammars are read from disk on first use
@@ -342,6 +344,20 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
       need(p, "detect");
       if (!hwCache || Date.now() - hwCache.at > 30_000 || url.searchParams.get("refresh")) hwCache = { at: Date.now(), data: await gatherHardware({ ollamaUrl: o.ollamaUrl }) };
       return json(hwCache.data);
+    }
+    /* ---- connected hardware (USB/USB-C, displays/TVs, phones, cameras, network media devices) — read-only, "devices" scope ---- */
+    if (is("GET", "/bridge/devices")) {
+      need(p, "devices");
+      const sources = (url.searchParams.get("sources") ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 16);
+      const key = sources.sort().join(",");
+      if (!devCache || devCache.key !== key || Date.now() - devCache.at > 4000 || url.searchParams.get("refresh")) devCache = { at: Date.now(), key, data: await scanDevices({ ...o.devices, sources }) };
+      return json(devCache.data);
+    }
+    if (is("POST", "/bridge/devices/discover")) {
+      need(p, "devices"); const b = await readJson(req, 2000).catch(() => ({} as any));
+      if (discovering) return err("A network scan is already running — wait a few seconds.", 409);
+      const run = discoverNetwork({ ...o.discover, timeoutMs: Number(b.timeoutMs) || o.discover?.timeoutMs });
+      discovering = run; try { return json(await run); } finally { discovering = null; }
     }
     /* ---- API keys from the login shell (desktop app only; values only on an explicit POST, never logged or stored) ---- */
     if (is("GET", "/bridge/sync/env-keys")) { ui(); return json(await envKeyList({ refresh: !!url.searchParams.get("refresh"), shell: o.envShell })); }

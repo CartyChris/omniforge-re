@@ -6,6 +6,9 @@
   <key>com.apple.security.cs.allow-jit</key><true/>
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
   <key>com.apple.security.cs.disable-library-validation</key><true/>
+  <!-- hardened-runtime resource access for the webview's camera/microphone (asked only when you allow it) -->
+  <key>com.apple.security.device.camera</key><true/>
+  <key>com.apple.security.device.audio-input</key><true/>
   <!-- not sandboxed: the app must read folders you approve and run your toolchain -->
 </dict>
 </plist>

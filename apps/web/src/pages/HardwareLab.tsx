@@ -1,19 +1,21 @@
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
-import { Activity, Bluetooth, Cable, Camera, Cpu, Gamepad2, Gpu, Keyboard, Laptop, Piano, Usb } from "lucide-react";
+import { Activity, Bluetooth, Cable, Camera, Cpu, Gamepad2, Gpu, Keyboard, Laptop, Piano, Plug, Usb } from "lucide-react";
 import { apiPresence } from "@/lib/hardware";
 import { SectionTitle } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { OverviewPanel } from "@/components/hardware/OverviewPanel";
+import { ConnectedDevices } from "@/components/hardware/ConnectedDevices";
 import { GpuPanel } from "@/components/hardware/GpuPanel";
 import { MachinePanel } from "@/components/hardware/MachinePanel";
 import { SerialPanel } from "@/components/hardware/SerialPanel";
 import { BluetoothPanel, HidPanel, UsbPanel } from "@/components/hardware/DevicesPanel";
 import { GamepadPanel, MediaPanel, MidiPanel, SensorsPanel } from "@/components/hardware/InputsPanel";
 
-type Sec = "overview" | "gpu" | "machine" | "serial" | "usb" | "hid" | "bluetooth" | "gamepad" | "midi" | "media" | "sensors";
+type Sec = "overview" | "devices" | "gpu" | "machine" | "serial" | "usb" | "hid" | "bluetooth" | "gamepad" | "midi" | "media" | "sensors";
 const SECTIONS: { id: Sec; label: string; icon: ReactNode; avail?: (p: ReturnType<typeof apiPresence>) => boolean }[] = [
   { id: "overview", label: "Device overview", icon: <Cpu className="size-4" /> },
+  { id: "devices", label: "Connected devices", icon: <Plug className="size-4" /> },
   { id: "gpu", label: "GPU & benchmark", icon: <Gpu className="size-4" /> },
   { id: "machine", label: "Machine & model fit", icon: <Laptop className="size-4" /> },
   { id: "serial", label: "Serial / ESP32", icon: <Cable className="size-4" />, avail: (p) => p.serial },
@@ -33,7 +35,7 @@ export default function HardwareLab() {
   const meta = SECTIONS.find((s) => s.id === sec)!;
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6">
-      <SectionTitle title="Hardware Lab" sub="What this device can do: CPU, memory, GPU compute, codecs — and talk to boards, controllers and peripherals over Web Serial, USB, HID, Bluetooth, MIDI and more. Everything runs locally; the browser asks before any device is shared." />
+      <SectionTitle title="Hardware Lab" sub="What this device can do: CPU, memory, GPU compute, codecs — and sense the phones, cameras, TVs and USB/USB-C devices you allow, and talk to boards, controllers and peripherals over Web Serial, USB, HID, Bluetooth, MIDI and more. Everything runs locally; the browser asks before any device is shared." />
       <div className="grid gap-4 md:grid-cols-[13rem_1fr]">
         <nav aria-label="Hardware sections" className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible [scrollbar-width:none]">
           {SECTIONS.map((s) => { const off = s.avail ? !s.avail(presence) : false; return (
@@ -45,6 +47,7 @@ export default function HardwareLab() {
         <section aria-labelledby="hw-section-title" className="min-w-0 space-y-3">
           <h2 id="hw-section-title" className="sr-only">{meta.label}</h2>
           {sec === "overview" && <OverviewPanel />}
+          {sec === "devices" && <ConnectedDevices />}
           {sec === "gpu" && <GpuPanel />}
           {sec === "machine" && <MachinePanel />}
           {sec === "serial" && <SerialPanel />}

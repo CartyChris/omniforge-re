@@ -13,7 +13,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const SAFE_SCOPES = ["analyze", "models", "detect"] as const;
-export const DANGEROUS_SCOPES = ["fs:read", "fs:write", "exec", "cli", "rea", "git", "render", "install"] as const;
+/** Grantable only from the desktop app. "devices" lists connected hardware (serial numbers, phones, cameras, TVs on the local network). */
+export const DANGEROUS_SCOPES = ["fs:read", "fs:write", "exec", "cli", "rea", "git", "render", "install", "devices"] as const;
 export type Scope = (typeof SAFE_SCOPES)[number] | (typeof DANGEROUS_SCOPES)[number];
 
 export interface Principal { kind: "ui" | "session"; scopes: Set<Scope>; origin?: string; sessionId?: string }
@@ -112,6 +113,6 @@ export class BridgeAuth {
 
 export function need(p: Principal | null, scope: Scope): Principal {
   if (!p) throw new AuthError(401, "Not authenticated. Pair this app with the desktop companion first.");
-  if (!p.scopes.has(scope)) throw new AuthError(403, `This session lacks the “${scope}” permission. Approve it in the desktop app (Settings → Connections).`);
+  if (!p.scopes.has(scope)) throw new AuthError(403, `This session lacks the “${scope}” permission. Grant it in the desktop app (Integrations → Pair a browser).`);
   return p;
 }

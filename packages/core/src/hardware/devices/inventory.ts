@@ -416,7 +416,7 @@ export function parseWinPnp(json: string): { usb: UsbRecord[]; displays: SensedD
       if (m[3]) { const base = WIN_CLASS_IFACE[cls]; if (base) pending.push({ key, iface: { ...base, ...(name ? { name: base.name ?? name } : {}) }, ...(name && /^(wpd|camera|image)$/.test(cls) ? { label: name } : {}) }); continue; }
       if (cls === "usb" && /hub|host controller/i.test(name ?? "") && vendorId === 0) continue;
       const serial = /&/.test(m[5]!) ? undefined : m[5]!; // "6&1a2b3c&0&2" is a location-derived id, not a serial number
-      const rec = usb.get(`${key}:${serial ?? id}`) ?? { vendorId, productId, source: "Get-PnpDevice", interfaces: [], _ifaces: new Map() };
+      const rec = usb.get(`${key}:${serial ?? id}`) ?? ({ vendorId, productId, source: "Get-PnpDevice", interfaces: [], _ifaces: new Map<string, UsbIface>() } as UsbRecord & { _ifaces: Map<string, UsbIface> });
       if (name && !/^USB Composite Device$|^USB Input Device$|^USB Mass Storage Device$/i.test(name)) rec.product ??= name;
       if (str(r?.Manufacturer) && !/^\(Standard|Microsoft$|Compatible/i.test(str(r?.Manufacturer)!)) rec.manufacturer ??= str(r?.Manufacturer);
       if (serial) rec.serial = serial;

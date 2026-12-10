@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Bot, CheckCircle2, Cloud, ExternalLink, Github, Globe, HardDrive, Link2, Loader2, PlugZap, RefreshCw, RotateCcw, ShieldAlert, Triangle, Unplug, Wrench, XCircle } from "lucide-react";
+import { Bot, CheckCircle2, KeyRound, Trash2, Cloud, ExternalLink, Github, Globe, HardDrive, Link2, Loader2, PlugZap, RefreshCw, RotateCcw, ShieldAlert, Triangle, Unplug, Wrench, XCircle } from "lucide-react";
 import { cloudflare, github, netlify, vercel } from "@omniforge/core";
 import { isDesktop, useApp } from "@/lib/store";
 import { pair, probe } from "@/lib/bridge";
@@ -26,6 +26,7 @@ export default function Integrations() {
       <div className="grid gap-5 lg:grid-cols-2"><GitHubCard /><VercelCard /><NetlifyCard /><CloudflareCard /></div>
       <SetupCard />
       <Companion />
+      {isDesktop() && <PairedBrowsers />}
       <McpServerCard />
       <DesktopOnly />
     </div>
@@ -137,13 +138,66 @@ function Companion() {
         {isDesktop() && !connected ? <div role="alert" className="space-y-1 rounded-lg border border-bad/30 bg-bad/10 p-3 text-[13px] text-bad"><p className="font-medium">The built-in engine isn't reachable.</p><p className="break-words">{bridgeError ?? "Unknown error."}</p><p className="text-xs text-muted">Choose Help → Open Log Folder and send engine.log if this persists.</p></div>
           : connected ? <div className="flex flex-wrap items-center gap-3 text-[13px]"><span className="text-muted">Local folders, installed-app inspection, REA, AI CLIs, local models and git are unlocked.</span><span className="text-xs text-faint">{bridgeInfo?.system.platform} {bridgeInfo?.system.arch}{bridgeInfo?.system.appleSilicon ? " · Apple Silicon" : ""}</span><div className="ml-auto flex gap-2">{bridge?.conn.kind === "session" && <Button variant="secondary" icon={<Unplug className="size-4" />} onClick={disconnectBridge}>Unpair</Button>}</div></div>
           : <div className="grid gap-5 md:grid-cols-2">
-            <div className="space-y-2 text-[13px] text-muted"><p className="font-medium text-fg">The macOS app unlocks everything</p><p>Install OmniForge RE for macOS (Apple Silicon or Intel), open <b>Settings → Pair a browser</b>, then enter the code here. The connection is loopback-only, authenticated, and scoped — the browser can never run commands or write files unless you grant it per session.</p><a className="inline-flex items-center gap-1 text-accent hover:underline" href={releases} target="_blank" rel="noopener noreferrer">Get the macOS app<ExternalLink className="size-3.5" /></a></div>
+            <div className="space-y-2 text-[13px] text-muted"><p className="font-medium text-fg">The macOS app unlocks everything</p><p>Install OmniForge RE for macOS (Apple Silicon or Intel), open <b>Integrations → Pair a browser</b>, then enter the code here. The connection is loopback-only, authenticated, and scoped — the browser can never run commands or write files unless you grant it per session.</p><a className="inline-flex items-center gap-1 text-accent hover:underline" href={releases} target="_blank" rel="noopener noreferrer">Get the macOS app<ExternalLink className="size-3.5" /></a></div>
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void doPair(); }}>
               <Field label="App address"><Input value={url} onChange={(e) => setUrl(e.target.value)} spellCheck={false} /></Field>
               <p className="flex items-center gap-2 text-xs">{found === null ? <Loader2 className="size-3.5 animate-spin" /> : <StatusDot tone={found ? "ok" : "idle"} />}<span className={found ? "text-ok" : "text-muted"}>{found === undefined ? "Not checked yet" : found === null ? "Looking for the app…" : found ? "Desktop app found" : "Not found — is OmniForge RE running on this Mac?"}</span><button type="button" className="ml-auto text-accent hover:underline" onClick={look}>Check</button></p>
               <Field label="Pairing code"><Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABCD-1234" className="font-mono tracking-widest" autoComplete="off" /></Field>
               <Button type="submit" variant="primary" icon={<Link2 className="size-4" />} loading={busy} disabled={found === false || code.trim().length < 4}>Pair</Button>
             </form></div>}
+      </CardBody></Card>
+  );
+}
+
+/** What each bridge permission unlocks, in plain words (desktop app → paired browsers). */
+const SCOPES: { id: string; label: string; detail: string; safe?: boolean }[] = [
+  { id: "analyze", label: "Analyse", detail: "Run analyses through this Mac", safe: true },
+  { id: "models", label: "Local models", detail: "Use Ollama/LM Studio and other local model servers", safe: true },
+  { id: "detect", label: "Detect", detail: "See installed tools and machine facts", safe: true },
+  { id: "devices", label: "Connected hardware", detail: "List USB/USB-C devices, phones, cameras, displays/TVs and media devices on your network" },
+  { id: "fs:read", label: "Read folders", detail: "Read the folders you shared" },
+  { id: "fs:write", label: "Write folders", detail: "Change files in writable shared folders" },
+  { id: "git", label: "Git", detail: "Clone, diff and commit" },
+  { id: "cli", label: "AI CLIs", detail: "Run Claude Code, Codex and other installed CLIs" },
+  { id: "exec", label: "Run commands", detail: "Run jobs and MCP servers" },
+  { id: "rea", label: "Inspect apps", detail: "Run REA on installed apps" },
+  { id: "render", label: "Browser rendering", detail: "Drive the bundled headless browser" },
+  { id: "install", label: "Install tools", detail: "Install helper tools you approve" },
+];
+interface PairedSession { id: string; origin: string; scopes: string[]; expires: number }
+
+/** Desktop app only: make a pairing code for a browser, see paired sites, grant or revoke each permission, unpair. */
+function PairedBrowsers() {
+  const { bridge } = useApp();
+  const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null);
+  const [sessions, setSessions] = useState<PairedSession[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = useCallback(async () => { if (!bridge) return; try { setSessions(await bridge.get<PairedSession[]>("/bridge/sessions")); } catch (e) { toast.error((e as Error).message); } }, [bridge]);
+  useEffect(() => { void load(); const t = setInterval(() => void load(), 5000); return () => clearInterval(t); }, [load]);
+  if (!bridge || bridge.conn.kind !== "ui") return null;
+  const newCode = async () => { try { setCode(await bridge.post("/bridge/ui/pairing-code")); } catch (e) { toast.error((e as Error).message); } };
+  const toggle = async (s: PairedSession, scope: string, on: boolean) => {
+    setBusy(`${s.id}:${scope}`);
+    try { await bridge.post(`/bridge/sessions/${s.id}/scope`, { scope, on }); await load(); toast.success(`${on ? "Granted" : "Revoked"} “${SCOPES.find((x) => x.id === scope)?.label ?? scope}” for ${s.origin}`); }
+    catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
+  };
+  const unpair = async (s: PairedSession) => { try { await bridge.json("DELETE", `/bridge/sessions/${s.id}`); await load(); toast.success(`Unpaired ${s.origin}`); } catch (e) { toast.error((e as Error).message); } };
+  const left = code ? Math.max(0, Math.round((code.expiresAt - Date.now()) / 1000)) : 0;
+  return (
+    <Card data-testid="paired-browsers"><CardHeader><CardTitle className="flex items-center gap-2"><KeyRound className="size-4" />Pair a browser</CardTitle><Button size="sm" variant="primary" onClick={newCode}>New pairing code</Button></CardHeader>
+      <CardBody className="space-y-4 text-[13px]">
+        <p className="text-muted">Open OmniForge in a browser on this Mac (Integrations → Desktop app) and enter the code. A paired site starts with only the safe permissions; grant more below and revoke them any time. Codes are single-use and expire after two minutes.</p>
+        {code && <div className="flex flex-wrap items-center gap-3"><code data-testid="pairing-code" className="rounded-lg bg-overlay px-3 py-2 font-mono text-lg tracking-[0.3em]">{code.code}</code><CopyButton text={code.code} /><span className="text-xs text-faint">{left > 0 ? "valid for about 2 minutes" : "expired — make a new one"}</span></div>}
+        {sessions === null ? <p className="text-muted">Loading paired browsers…</p> : sessions.length === 0 ? <p className="text-muted" data-testid="no-sessions">No browser is paired.</p> : (
+          <ul className="space-y-3">{sessions.map((s) => (
+            <li key={s.id} className="rounded-lg border border-line p-3" data-testid="paired-session">
+              <div className="mb-2 flex flex-wrap items-center gap-2"><span className="font-medium">{s.origin}</span><span className="text-xs text-faint">expires {new Date(s.expires).toLocaleString()}</span><Button size="xs" variant="ghost" className="ml-auto" icon={<Trash2 className="size-3.5" />} onClick={() => void unpair(s)}>Unpair</Button></div>
+              <div className="grid gap-1.5 sm:grid-cols-2">{SCOPES.map((sc) => { const on = s.scopes.includes(sc.id); return (
+                <label key={sc.id} className="flex items-start gap-2" title={sc.detail}>
+                  <input type="checkbox" className="mt-0.5" aria-label={`${sc.label} for ${s.origin}`} checked={on} disabled={busy === `${s.id}:${sc.id}`} onChange={(e) => void toggle(s, sc.id, e.target.checked)} />
+                  <span><span className={cn(on ? "text-fg" : "text-muted")}>{sc.label}</span>{!sc.safe && <span className="ml-1 text-[10px] uppercase tracking-wide text-warn">grant</span>}<span className="block text-xs text-faint">{sc.detail}</span></span>
+                </label>); })}</div>
+            </li>))}</ul>)}
       </CardBody></Card>
   );
 }

@@ -20,6 +20,8 @@ export interface Settings {
   localOnly: boolean; optimise: "quality" | "cost" | "latency"; assignments: Partial<Record<TaskKind, string>>;
   defaultStack: string; crawl: Partial<CrawlConfig>; onboarded: boolean; bridgeUrl: string; preferBridge: boolean; autoOpenResults: boolean; sidebarExpanded: boolean; /** confetti burst when an analysis finishes */ celebrations: boolean;
   github: { login?: string }; vercel: { teamId?: string }; maxCostUsd?: number;
+  /** Hardware Lab → Connected devices: the sensing methods the user allowed (revocable) and whether to watch for plug/unplug */
+  sensing?: Partial<Record<string, boolean>>; sensingLive?: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
   theme: "dark", localOnly: false, optimise: "quality", assignments: {}, defaultStack: "react-vite", crawl: { mode: "domain", maxDepth: 3, maxPages: 40, concurrency: 4, delayMs: 150, fetchAssets: true, respectRobots: true, followSitemaps: true, includeSubdomains: false, inspectExternal: false, render: false },
