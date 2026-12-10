@@ -106,8 +106,8 @@ A new **Devices** tab ([artifact README](../../apps/claude-artifact/README.md)):
   - 26 devices from 9 sources;
   - axe clean;
   - markup in device names renders as text.
-- **Verified in the artifact viewer:** the page starts and the tab renders. The published page is byte-identical to the
-  committed file.
+- **Verified in the artifact viewer:** the page starts and the tab renders. The published page (version 7) is the committed
+  file, byte for byte, inside the viewer's standard document wrapper.
 
 ## Themes and backgrounds
 

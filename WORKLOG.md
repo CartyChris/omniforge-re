@@ -160,6 +160,17 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
       extract.
   - Removed the 14 agent worktrees under `.claude/worktrees` (2.1 GB). Every branch was already in `main`. The one
     uncommitted file was identical to `main`'s copy.
+  - Real-machine pass (this Linux VM has a real kernel but no USB bus, DRM or cameras):
+    - The engine's `scanDevices` reports each missing source plainly. Real `lsblk` (util-linux 2.39.3) ran, and its
+      virtio disks were correctly not listed as devices. That output is now a recorded fixture, with a test that a
+      mutation accepting virtio fails.
+    - **Bug found:** the artifact's `hostScan` showed the USB source as a bare "exit 3". That is the sysfs command's own
+      "no `/sys/bus/usb/devices`" code. The readable note used `??=`, so the generic handler's text always won. The test
+      accepted either message, so it hid the bug. It now requires the readable note, and it failed first. Fixed, the
+      artifact regenerated, and republished as version 7. The published page is the file verbatim inside the viewer's
+      wrapper. It loads in Chromium with no errors.
+    - **Doc error corrected:** I had written that the WebGPU background spec skips in CI. The CI log shows it runs there,
+      and all four backgrounds report `webgpu` (SwiftShader).
   - The Lucid MCP server could not connect from this session (the proxy refused its host), so the sensing flowchart in
     `docs/1.7/README.md` is Mermaid.
 
