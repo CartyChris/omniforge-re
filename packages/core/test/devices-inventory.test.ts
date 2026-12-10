@@ -4,7 +4,7 @@ import path from "node:path";
 import { parsePlist, PlistError, type PlistValue } from "../src/hardware/devices/plist";
 import {
   diffInventory, ideviceToDevice, mergeDevices, mergeUsbRecords, parseAdbDevices, parseFastbootDevices, parseGphotoAutoDetect, parseIdeviceIds, parseIdeviceInfo,
-  parseIoregUsb, parseLsblk, parseSpBluetooth, parseSpCameras, parseSpDisplays, parseSpThunderbolt, parseSpUsb, parseSysfsUsb, parseUsbId, parseV4l2, pnpFromId, usbRecordToDevice,
+  parseIoregUsb, parseLsblk, parseWinPnp, parseSpBluetooth, parseSpCameras, parseSpDisplays, parseSpThunderbolt, parseSpUsb, parseSysfsUsb, parseUsbId, parseV4l2, pnpFromId, usbRecordToDevice,
 } from "../src/hardware/devices/inventory";
 
 const FX = path.join(__dirname, "fixtures/devices/inventory");
@@ -170,5 +170,27 @@ describe("merge & hot-plug diff", () => {
     expect(d.added.map((x) => x.id)).toEqual(["new"]); expect(d.removed.map((x) => x.id)).toEqual([a.id]);
     expect(d.changed).toEqual([{ before: c, after: c2, fields: ["state"] }]);
     expect(diffInventory([], [])).toEqual({ added: [], removed: [], changed: [] });
+  });
+});
+
+describe("Windows (Get-PnpDevice JSON)", () => {
+  it("one record per USB device with its MI_nn interfaces folded in; monitors by PnP id; driverless devices still listed", () => {
+    const { usb, displays } = parseWinPnp(fx("win-pnp.json"));
+    const devs = usb.map(usbRecordToDevice);
+    const by = (vid: number) => devs.find((d) => d.vendorId === vid)!;
+    expect(usb).toHaveLength(6); // Pixel, Canon, BRIO, SanDisk, Arduino, and the driverless Galaxy — not PCI devices
+    expect(by(0x18d1)).toMatchObject({ name: "Pixel 7", kind: "phone", serial: "28131FDH2000AB" });
+    expect(by(0x18d1).modes).toEqual(expect.arrayContaining(["ADB", "MTP"]));
+    expect(by(0x04a9).kind).toBe("camera"); expect(by(0x04a9).serial).toBeUndefined(); // "6&1A2B…&0&2" is a location id, not a serial
+    expect(by(0x046d)).toMatchObject({ name: "Logitech BRIO", kind: "webcam" });
+    expect(by(0x0781)).toMatchObject({ kind: "storage", name: "SanDisk Ultra" }); // named from its USBSTOR disk
+    expect(by(0x2341).kind).toBe("dev-board");
+    expect(by(0x04e8).kind).toBe("phone"); // MTP from Samsung
+    expect(displays.map((d) => [d.name, d.kind, d.details?.["Manufacturer ID"]])).toEqual([["LG TV SSCR2", "tv", "GSM"], ["DEL display", "display", "DEL"]]);
+  });
+  it("a single object (one device) and garbage both work", () => {
+    expect(parseWinPnp('{"FriendlyName":"X","Class":"Image","InstanceId":"USB\\\\VID_04B0&PID_0441\\\\1","Status":"OK"}').usb).toHaveLength(1);
+    expect(parseWinPnp("not json")).toEqual({ usb: [], displays: [] });
+    expect(parseWinPnp("﻿[]")).toEqual({ usb: [], displays: [] });
   });
 });

@@ -382,6 +382,68 @@ export function mergeDevices(...lists: SensedDevice[][]): SensedDevice[] {
   return [...map.values()];
 }
 
+/* ------------------------------ Windows ------------------------------ */
+
+/** The PowerShell command whose output parseWinPnp reads (read-only: it only lists present devices). */
+export const WIN_PNP_COMMAND = "powershell -NoProfile -Command \"Get-PnpDevice -PresentOnly | Select-Object FriendlyName,Class,InstanceId,Manufacturer,Status | ConvertTo-Json -Compress\"";
+
+/** A Windows device class on an interface (USB\\VID_x&PID_y&MI_nn) → the USB interface class it stands for. */
+const WIN_CLASS_IFACE: Record<string, { class: number; subclass: number; protocol: number; name?: string }> = {
+  image: { class: 6, subclass: 1, protocol: 1 }, wpd: { class: 6, subclass: 1, protocol: 1, name: "MTP" }, camera: { class: 14, subclass: 1, protocol: 0 },
+  media: { class: 1, subclass: 1, protocol: 0 }, audioendpoint: { class: 1, subclass: 2, protocol: 0 }, ports: { class: 2, subclass: 2, protocol: 1 },
+  hidclass: { class: 3, subclass: 0, protocol: 0 }, keyboard: { class: 3, subclass: 1, protocol: 1 }, mouse: { class: 3, subclass: 1, protocol: 2 },
+  diskdrive: { class: 8, subclass: 6, protocol: 0x50 }, printer: { class: 7, subclass: 1, protocol: 2 }, smartcardreader: { class: 11, subclass: 0, protocol: 0 },
+  bluetooth: { class: 0xe0, subclass: 1, protocol: 1 }, net: { class: 2, subclass: 13, protocol: 0 }, androidusbdeviceclass: { class: 0xff, subclass: 0x42, protocol: 1, name: "ADB Interface" },
+};
+
+/**
+ * `Get-PnpDevice -PresentOnly | ConvertTo-Json` → USB records (one per VID/PID/serial, its MI_nn children folded in as
+ * interfaces) plus monitors (DISPLAY\\<PNP><product>\\…). Everything else (PCI, ACPI, software devices) is skipped.
+ */
+export function parseWinPnp(json: string): { usb: UsbRecord[]; displays: SensedDevice[] } {
+  let j: any; try { j = JSON.parse(json.replace(/^\uFEFF/, "")); } catch { return { usb: [], displays: [] }; }
+  const rows: any[] = (Array.isArray(j) ? j : j && typeof j === "object" ? [j] : []).slice(0, 4000);
+  const usb = new Map<string, UsbRecord & { _ifaces: Map<string, UsbIface> }>(); const displays: SensedDevice[] = [];
+  const pending: { key: string; iface: UsbIface; label?: string }[] = []; const disks: { serial: string; name: string }[] = [];
+  for (const r of rows) {
+    const id = str(r?.InstanceId); if (!id) continue;
+    const name = str(r?.FriendlyName); const cls = (str(r?.Class) ?? "").toLowerCase();
+    // -PresentOnly: every row is plugged in; "Unknown"/"Error" only means Windows has no working driver for it, so it still counts
+    const m = /^USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})(&MI_([0-9A-F]{2}))?\\(.+)$/i.exec(id);
+    if (m) {
+      const vendorId = parseInt(m[1]!, 16), productId = parseInt(m[2]!, 16);
+      const key = `${hex4(vendorId)}:${hex4(productId)}`;
+      if (m[3]) { const base = WIN_CLASS_IFACE[cls]; if (base) pending.push({ key, iface: { ...base, ...(name ? { name: base.name ?? name } : {}) }, ...(name && /^(wpd|camera|image)$/.test(cls) ? { label: name } : {}) }); continue; }
+      if (cls === "usb" && /hub|host controller/i.test(name ?? "") && vendorId === 0) continue;
+      const serial = /&/.test(m[5]!) ? undefined : m[5]!; // "6&1a2b3c&0&2" is a location-derived id, not a serial number
+      const rec = usb.get(`${key}:${serial ?? id}`) ?? { vendorId, productId, source: "Get-PnpDevice", interfaces: [], _ifaces: new Map() };
+      if (name && !/^USB Composite Device$|^USB Input Device$|^USB Mass Storage Device$/i.test(name)) rec.product ??= name;
+      if (str(r?.Manufacturer) && !/^\(Standard|Microsoft$|Compatible/i.test(str(r?.Manufacturer)!)) rec.manufacturer ??= str(r?.Manufacturer);
+      if (serial) rec.serial = serial;
+      const own = WIN_CLASS_IFACE[cls]; if (own) rec._ifaces.set(`${own.class}:${own.subclass}:${own.protocol}`, own);
+      if (cls === "usb" && /hub/i.test(name ?? "")) rec.deviceClass = 9;
+      if (cls === "usb" && /mass storage/i.test(name ?? "")) rec._ifaces.set("8:6:80", { class: 8, subclass: 6, protocol: 0x50 });
+      usb.set(`${key}:${serial ?? id}`, rec);
+      continue;
+    }
+    // the disk of a USB drive: USBSTOR\DISK&VEN_…\<the USB serial>&0 gives the drive its model name
+    const st = /^USBSTOR\\[^\\]+\\(.+?)&\d+$/i.exec(id);
+    if (st) { if (name) disks.push({ serial: st[1]!, name: name.replace(/\s+USB Device$/i, "") }); continue; }
+    const d = /^DISPLAY\\([A-Z]{3})([0-9A-F]{4})\\/i.exec(id);
+    if (d && cls === "monitor") {
+      const pnp = d[1]!.toUpperCase(); const name2 = name && !/^Generic (PnP|Non-PnP) Monitor$/i.test(name) ? name : `${pnp} display`;
+      const tvish = /\btv\b|bravia|vizio|roku|hisense|qled|oled/i.test(name2) || /^(SNY|VIZ|HIS|TCL|HEC|PHL|SHP|TSB)$/.test(pnp);
+      displays.push({ id: `display:${pnp}:${d[2]!.toLowerCase()}`, name: name2, kind: tvish ? "tv" : "display", transport: "unknown", via: ["pnp"], details: { "Manufacturer ID": pnp, "Product code": `0x${d[2]!.toLowerCase()}` } });
+    }
+  }
+  // a composite parent is "USB Composite Device"; the phone's or camera's own name sits on its MTP/camera interface
+  for (const p of pending) for (const [k, rec] of usb) if (k.startsWith(`${p.key}:`)) { rec._ifaces.set(`${p.iface.class}:${p.iface.subclass}:${p.iface.protocol}`, p.iface); if (p.label) rec.product ??= p.label; }
+  for (const dk of disks) for (const rec of usb.values()) if (rec.serial?.toLowerCase() === dk.serial.toLowerCase()) { rec.product ??= dk.name; rec._ifaces.set("8:6:80", { class: 8, subclass: 6, protocol: 0x50 }); }
+  const out: UsbRecord[] = [];
+  for (const rec of usb.values()) { const { _ifaces, ...r } = rec; r.interfaces = [..._ifaces.values()]; out.push(r); }
+  return { usb: out, displays };
+}
+
 export interface InventoryDiff { added: SensedDevice[]; removed: SensedDevice[]; changed: { before: SensedDevice; after: SensedDevice; fields: string[] }[] }
 /** Hot-plug view between two scans: by id; "changed" lists the fields that differ (name, kind, modes, state). */
 export function diffInventory(before: SensedDevice[], after: SensedDevice[]): InventoryDiff {
