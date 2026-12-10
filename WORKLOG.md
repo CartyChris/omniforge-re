@@ -140,14 +140,26 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
     The mDNS retry fires at 1 s + k×80 ms, but a scan can be as short as 1 s, so retries were sent on a closed socket.
     Timers are now cleared on close. The new test spies on sends after close and fails without the fix.
   - **Flaky test:** "without the desktop app the machine panel says what's missing" (desktop) failed once in a run of 34.
-    It then passed 3/3 alone and 34/34 in a full rerun. The failing output had been cut off by `tail`, so the cause is
-    unknown. Watch it.
+    It then passed 3/3 alone, 34/34 in a full rerun, and 20/20 with four parallel workers after the route-helper change
+    below. The failing output had been cut off by `tail`, so the cause is not confirmed. It may have been the same
+    in-flight-request race that the helper change fixed, since this test also serves pages through that helper.
   - The Desktop workflow publishes a release whenever the app version has none. It therefore published v1.7.0 from
     `7a8b2ab`, before the themes merge and the dgram fix. The Mac app is bumped to **1.7.1** so the release carries
     current `main`; v1.7.0 is left in place.
   - One more e2e failure in the full run: "route.fetch: Test ended" in the Dev Tools spec. This was a request still in
     flight when the test ended, not an app fault (152 passed, 1 skipped). The CSP route helper now ignores errors only once
     the page or test has closed. The spec passed 4 of 4 runs after the change.
+  - The v1.7.1 DMGs were downloaded from the release, not from Actions. This session's network blocks the Actions
+    artifact store, but the release-asset host is reachable. Checks:
+    - Sizes match the release listing, and the sha256 of each DMG matches its published SHA256SUMS.
+    - Both DMGs end with the UDIF `koly` trailer.
+    - Extracted with 7-Zip: both apps' Info.plist says 1.7.1 and has the local-network, Bonjour and camera descriptions.
+    - The app and engine binaries are arm64 and x86_64 respectively.
+    - The app embeds `assets/index-B7tNXeCE.js`, the same entry bundle the live web app serves.
+    - 7-Zip's only complaint was the DMG's `Applications` shortcut, the usual drag-to-install link, which it refuses to
+      extract.
+  - Removed the 14 agent worktrees under `.claude/worktrees` (2.1 GB). Every branch was already in `main`. The one
+    uncommitted file was identical to `main`'s copy.
   - The Lucid MCP server could not connect from this session (the proxy refused its host), so the sensing flowchart in
     `docs/1.7/README.md` is Mermaid.
 
