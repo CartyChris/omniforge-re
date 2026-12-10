@@ -98,6 +98,7 @@ export * from "./hardware/devices/adb.js";
 export * from "./hardware/devices/edid.js";
 export * from "./hardware/devices/exif.js";
 export * from "./hardware/devices/netdisco.js";
+export * from "./hardware/devices/hostscan.js";
 export * from "./binary/index.js";
 export * from "./machine/hardware.js";
 export * from "./machine/envkeys.js";

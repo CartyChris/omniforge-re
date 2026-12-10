@@ -1,7 +1,7 @@
 # OmniForge RE — Claude artifact
 
 `index.html` is the single page published at https://claude.ai/artifact/941GrpnzFewmWMY3kcxkuV
-(capabilities: `sample` with images, `downloads`).
+(capabilities: `sample` with images, `downloads`, `desktop` with `full-access` in its manifest).
 
 The Run tab loads self-hosted runtimes published next to the page under `rt/` (artifacts cannot reach other hosts).
 They are not committed here (≈14 MB); fetch them from npm:
@@ -14,3 +14,30 @@ They are not committed here (≈14 MB); fetch them from npm:
 | `rt/sucrase.min.js` | `sucrase` browser bundle (MIT) |
 
 Checked in the artifact viewer: Python (stdlib, `input()`), JavaScript, TypeScript and SQLite all run and print their output.
+
+## Generated parts (`node scripts/build-artifact.mjs`, `--check` in CI)
+
+Two blocks of `index.html` are generated; edit their sources, not the page:
+
+| Marker | Source |
+| --- | --- |
+| `/*OF-PALETTES-BEGIN*/` … `END` | The 10 theme-factory palettes, derived in OKLCH by `scripts/build-artifact.mjs`. The build fails if any text or background pair in light or dark mode is under 4.5:1. |
+| `/*OF-DEVICES-BEGIN*/` … `END` | `devices-entry.ts`, which is `packages/core`'s device parsers plus `hostScan`, bundled by esbuild into `window.OFDev` (≈67 KB). |
+
+## Devices tab
+
+* **Installed as an app** (Claude desktop app → Install as app, then allow full access): runs read-only commands through `desktop.childProcess.exec`. On macOS these are `ioreg`, `system_profiler`, `adb`, `fastboot`, `idevice_id`/`ideviceinfo` and `gphoto2`. On Linux it reads `/sys` (USB, DRM EDID, video4linux) and runs `lsblk` and `bluetoothctl`. On Windows it runs `Get-PnpDevice` and `adb`. Each source shows its commands, and a missing tool shows its install command. Turn on "Watch for plug and unplug" to rescan every 8 s and log changes.
+* **In the browser viewer**: feature detection for WebUSB, Serial, HID, Bluetooth, Gamepad, media devices and Screen details. The artifact frame blocks most of these, and the page says so when it does. Camera and microphone counts are shown without names, controllers and screens are listed, and a WebUSB chooser appears where the frame allows it.
+* **Photos**: choose a memory card or DCIM folder and the cameras that took the photos are identified from EXIF (identity tags only, never location).
+
+Checked locally with a stubbed `claude.use("desktop")` that replays recorded macOS tool output (26 devices, 9 sources). Also checked: axe on the tab, a markup-in-device-name probe, and contrast for all 11 palettes in light and dark. In the artifact viewer, the page starts, the Devices tab renders and three.js loads (`cdn.jsdelivr.net`). Not checked: a real installed-app scan on real hardware.
+
+## Appearance
+
+Under Appearance in the left column:
+
+* **Mode**: System, Light or Dark.
+* **Palette**: OmniForge plus the 10 theme-factory palettes.
+* **Background**: Plain, Soft gradient, Grid, Aurora (CSS), Starfield (canvas) or 3D waves. 3D waves uses three.js r170 WebGL, loaded only when chosen. If WebGL is off, it falls back to Aurora and says so. Reduced motion keeps every background still.
+
+All choices are remembered in this browser.
