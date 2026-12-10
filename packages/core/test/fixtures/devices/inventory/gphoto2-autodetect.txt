@@ -1,0 +1,5 @@
+Model                          Port                                            
+----------------------------------------------------------
+Canon EOS R6                   usb:001,007     
+Nikon DSC D750                 usb:001,009     
+Samsung Galaxy models (MTP)    usb:002,003     

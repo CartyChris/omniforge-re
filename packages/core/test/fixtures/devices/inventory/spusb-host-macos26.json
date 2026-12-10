@@ -1,0 +1,23 @@
+{
+ "SPUSBHostDataType": [
+  {
+   "_name": "USB 3.1 Bus",
+   "_items": [
+    {
+     "_name": "Horco CMSIS-DAP",
+     "USBDeviceKeyVendorID": "0xfaed",
+     "USBDeviceKeyProductID": "0x4870",
+     "USBDeviceKeySerialNumber": "134244833088",
+     "USBKeyLocationID": "0x00100000"
+    },
+    {
+     "_name": "USB Keyboard",
+     "USBDeviceKeyVendorID": "0x05ac",
+     "USBDeviceKeyProductID": "0x0250",
+     "USBDeviceKeySerialNumber": "Not Provided",
+     "USBKeyLocationID": "0x00200000"
+    }
+   ]
+  }
+ ]
+}

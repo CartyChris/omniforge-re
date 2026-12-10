@@ -1,0 +1,500 @@
+{
+ "reference": "Python 3.13.18 plistlib",
+ "types": {
+  "arr": [
+   {
+    "int": "1"
+   },
+   "two",
+   [
+    {
+     "int": "3"
+    }
+   ],
+   {
+    "four": {
+     "int": "4"
+    }
+   }
+  ],
+  "big": {
+   "int": "1152921504606846976"
+  },
+  "data": {
+   "data": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJw=="
+  },
+  "date": {
+   "date": "2026-12-10T08:30:00Z"
+  },
+  "empty": "",
+  "emptydict": {},
+  "f": false,
+  "int": {
+   "int": "42"
+  },
+  "neg": {
+   "int": "-7"
+  },
+  "nested": {
+   "a": {
+    "b": {
+     "c": []
+    }
+   }
+  },
+  "real": {
+   "real": 3.25
+  },
+  "str": "Ünïcødé & <tags> \"q\" 'a'",
+  "t": true
+ },
+ "ioreg": [
+  {
+   "IOObjectClass": "IOUSBHostDevice",
+   "IORegistryEntryChildren": [
+    {
+     "IOObjectClass": "AppleUSBHostCompositeDevice",
+     "IORegistryEntryChildren": []
+    },
+    {
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "6"
+     },
+     "bInterfaceNumber": {
+      "int": "0"
+     },
+     "bInterfaceProtocol": {
+      "int": "1"
+     },
+     "bInterfaceSubClass": {
+      "int": "1"
+     },
+     "kUSBString": "PTP"
+    },
+    {
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "1"
+     },
+     "bInterfaceNumber": {
+      "int": "1"
+     },
+     "bInterfaceProtocol": {
+      "int": "0"
+     },
+     "bInterfaceSubClass": {
+      "int": "1"
+     }
+    },
+    {
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "1"
+     },
+     "bInterfaceNumber": {
+      "int": "2"
+     },
+     "bInterfaceProtocol": {
+      "int": "0"
+     },
+     "bInterfaceSubClass": {
+      "int": "2"
+     }
+    },
+    {
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "255"
+     },
+     "bInterfaceNumber": {
+      "int": "3"
+     },
+     "bInterfaceProtocol": {
+      "int": "2"
+     },
+     "bInterfaceSubClass": {
+      "int": "254"
+     },
+     "kUSBString": "Apple USB Multiplexor"
+    },
+    {
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "255"
+     },
+     "bInterfaceNumber": {
+      "int": "4"
+     },
+     "bInterfaceProtocol": {
+      "int": "1"
+     },
+     "bInterfaceSubClass": {
+      "int": "253"
+     }
+    }
+   ],
+   "USB Product Name": "iPhone",
+   "USB Serial Number": "00008101-001A2B3C4D5E6F70",
+   "USB Vendor Name": "Apple Inc.",
+   "USBSpeed": {
+    "int": "2"
+   },
+   "bDeviceClass": {
+    "int": "0"
+   },
+   "bDeviceProtocol": {
+    "int": "0"
+   },
+   "bDeviceSubClass": {
+    "int": "0"
+   },
+   "bcdUSB": {
+    "int": "512"
+   },
+   "idProduct": {
+    "int": "4776"
+   },
+   "idVendor": {
+    "int": "1452"
+   },
+   "kUSBProductString": "iPhone",
+   "kUSBSerialNumberString": "00008101-001A2B3C4D5E6F70",
+   "kUSBVendorString": "Apple Inc.",
+   "locationID": {
+    "int": "17825792"
+   }
+  },
+  {
+   "IOObjectClass": "IOUSBHostDevice",
+   "IORegistryEntryChildren": [
+    {
+     "IOObjectClass": "IOUSBHostDevice",
+     "IORegistryEntryChildren": [
+      {
+       "IOObjectClass": "IOUSBHostInterface",
+       "bInterfaceClass": {
+        "int": "14"
+       },
+       "bInterfaceNumber": {
+        "int": "0"
+       },
+       "bInterfaceProtocol": {
+        "int": "0"
+       },
+       "bInterfaceSubClass": {
+        "int": "1"
+       },
+       "kUSBString": "BRIO Video"
+      },
+      {
+       "IOObjectClass": "IOUSBHostInterface",
+       "bInterfaceClass": {
+        "int": "14"
+       },
+       "bInterfaceNumber": {
+        "int": "1"
+       },
+       "bInterfaceProtocol": {
+        "int": "0"
+       },
+       "bInterfaceSubClass": {
+        "int": "2"
+       }
+      },
+      {
+       "IOObjectClass": "IOUSBHostInterface",
+       "bInterfaceClass": {
+        "int": "1"
+       },
+       "bInterfaceNumber": {
+        "int": "2"
+       },
+       "bInterfaceProtocol": {
+        "int": "0"
+       },
+       "bInterfaceSubClass": {
+        "int": "1"
+       }
+      },
+      {
+       "IOObjectClass": "IOUSBHostInterface",
+       "bInterfaceClass": {
+        "int": "1"
+       },
+       "bInterfaceNumber": {
+        "int": "3"
+       },
+       "bInterfaceProtocol": {
+        "int": "0"
+       },
+       "bInterfaceSubClass": {
+        "int": "2"
+       }
+      }
+     ],
+     "USB Product Name": "BRIO 4K Stream Edition",
+     "USB Serial Number": "8F1A2B3C",
+     "USB Vendor Name": "Logitech",
+     "USBSpeed": {
+      "int": "3"
+     },
+     "bDeviceClass": {
+      "int": "239"
+     },
+     "bDeviceProtocol": {
+      "int": "0"
+     },
+     "bDeviceSubClass": {
+      "int": "0"
+     },
+     "bcdUSB": {
+      "int": "800"
+     },
+     "idProduct": {
+      "int": "2142"
+     },
+     "idVendor": {
+      "int": "1133"
+     },
+     "kUSBProductString": "BRIO 4K Stream Edition",
+     "kUSBSerialNumberString": "8F1A2B3C",
+     "kUSBVendorString": "Logitech",
+     "locationID": {
+      "int": "18939904"
+     }
+    }
+   ],
+   "USB Product Name": "USB2.0 Hub",
+   "USB Vendor Name": "VIA Labs, Inc.",
+   "USBSpeed": {
+    "int": "2"
+   },
+   "bDeviceClass": {
+    "int": "9"
+   },
+   "bDeviceProtocol": {
+    "int": "0"
+   },
+   "bDeviceSubClass": {
+    "int": "0"
+   },
+   "bcdUSB": {
+    "int": "528"
+   },
+   "idProduct": {
+    "int": "10263"
+   },
+   "idVendor": {
+    "int": "8457"
+   },
+   "kUSBProductString": "USB2.0 Hub",
+   "kUSBVendorString": "VIA Labs, Inc.",
+   "locationID": {
+    "int": "18874368"
+   }
+  },
+  {
+   "IOObjectClass": "IOUSBHostDevice",
+   "IORegistryEntryChildren": [
+    {
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "14"
+     },
+     "bInterfaceNumber": {
+      "int": "0"
+     },
+     "bInterfaceProtocol": {
+      "int": "0"
+     },
+     "bInterfaceSubClass": {
+      "int": "1"
+     },
+     "kUSBString": "BRIO Video"
+    },
+    {
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "14"
+     },
+     "bInterfaceNumber": {
+      "int": "1"
+     },
+     "bInterfaceProtocol": {
+      "int": "0"
+     },
+     "bInterfaceSubClass": {
+      "int": "2"
+     }
+    },
+    {
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "1"
+     },
+     "bInterfaceNumber": {
+      "int": "2"
+     },
+     "bInterfaceProtocol": {
+      "int": "0"
+     },
+     "bInterfaceSubClass": {
+      "int": "1"
+     }
+    },
+    {
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "1"
+     },
+     "bInterfaceNumber": {
+      "int": "3"
+     },
+     "bInterfaceProtocol": {
+      "int": "0"
+     },
+     "bInterfaceSubClass": {
+      "int": "2"
+     }
+    }
+   ],
+   "USB Product Name": "BRIO 4K Stream Edition",
+   "USB Serial Number": "8F1A2B3C",
+   "USB Vendor Name": "Logitech",
+   "USBSpeed": {
+    "int": "3"
+   },
+   "bDeviceClass": {
+    "int": "239"
+   },
+   "bDeviceProtocol": {
+    "int": "0"
+   },
+   "bDeviceSubClass": {
+    "int": "0"
+   },
+   "bcdUSB": {
+    "int": "800"
+   },
+   "idProduct": {
+    "int": "2142"
+   },
+   "idVendor": {
+    "int": "1133"
+   },
+   "kUSBProductString": "BRIO 4K Stream Edition",
+   "kUSBSerialNumberString": "8F1A2B3C",
+   "kUSBVendorString": "Logitech",
+   "locationID": {
+    "int": "18939904"
+   }
+  },
+  {
+   "IOObjectClass": "IOUSBHostDevice",
+   "IORegistryEntryChildren": [
+    {
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "6"
+     },
+     "bInterfaceNumber": {
+      "int": "0"
+     },
+     "bInterfaceProtocol": {
+      "int": "1"
+     },
+     "bInterfaceSubClass": {
+      "int": "1"
+     }
+    }
+   ],
+   "USB Product Name": "Canon Digital Camera",
+   "USB Serial Number": "0123456789ABCDEF",
+   "USB Vendor Name": "Canon Inc.",
+   "USBSpeed": {
+    "int": "2"
+   },
+   "bDeviceClass": {
+    "int": "0"
+   },
+   "bDeviceProtocol": {
+    "int": "0"
+   },
+   "bDeviceSubClass": {
+    "int": "0"
+   },
+   "bcdUSB": {
+    "int": "512"
+   },
+   "idProduct": {
+    "int": "12948"
+   },
+   "idVendor": {
+    "int": "1193"
+   },
+   "kUSBProductString": "Canon Digital Camera",
+   "kUSBSerialNumberString": "0123456789ABCDEF",
+   "kUSBVendorString": "Canon Inc.",
+   "locationID": {
+    "int": "19922944"
+   }
+  },
+  {
+   "IOObjectClass": "IOUSBHostDevice",
+   "IORegistryEntryChildren": [
+    {
+     "IOMatchedPersonality": {
+      "IOClass": "IOUSBMassStorageDriver",
+      "bInterfaceClass": {
+       "int": "3"
+      }
+     },
+     "IOObjectClass": "IOUSBHostInterface",
+     "bInterfaceClass": {
+      "int": "8"
+     },
+     "bInterfaceNumber": {
+      "int": "0"
+     },
+     "bInterfaceProtocol": {
+      "int": "80"
+     },
+     "bInterfaceSubClass": {
+      "int": "6"
+     }
+    }
+   ],
+   "USB Product Name": "Ultra Fit",
+   "USB Serial Number": "4C530001",
+   "USB Vendor Name": "SanDisk",
+   "USBSpeed": {
+    "int": "3"
+   },
+   "bDeviceClass": {
+    "int": "0"
+   },
+   "bDeviceProtocol": {
+    "int": "0"
+   },
+   "bDeviceSubClass": {
+    "int": "0"
+   },
+   "bcdUSB": {
+    "int": "800"
+   },
+   "idProduct": {
+    "int": "21891"
+   },
+   "idVendor": {
+    "int": "1921"
+   },
+   "kUSBProductString": "Ultra Fit",
+   "kUSBSerialNumberString": "4C530001",
+   "kUSBVendorString": "SanDisk",
+   "locationID": {
+    "int": "1048576"
+   }
+  }
+ ]
+}

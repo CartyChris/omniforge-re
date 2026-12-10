@@ -1,0 +1,413 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<dict>
+		<key>IOObjectClass</key>
+		<string>IOUSBHostDevice</string>
+		<key>IORegistryEntryChildren</key>
+		<array>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>AppleUSBHostCompositeDevice</string>
+				<key>IORegistryEntryChildren</key>
+				<array/>
+			</dict>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>6</integer>
+				<key>bInterfaceNumber</key>
+				<integer>0</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>1</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>1</integer>
+				<key>kUSBString</key>
+				<string>PTP</string>
+			</dict>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>1</integer>
+				<key>bInterfaceNumber</key>
+				<integer>1</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>0</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>1</integer>
+			</dict>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>1</integer>
+				<key>bInterfaceNumber</key>
+				<integer>2</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>0</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>2</integer>
+			</dict>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>255</integer>
+				<key>bInterfaceNumber</key>
+				<integer>3</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>2</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>254</integer>
+				<key>kUSBString</key>
+				<string>Apple USB Multiplexor</string>
+			</dict>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>255</integer>
+				<key>bInterfaceNumber</key>
+				<integer>4</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>1</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>253</integer>
+			</dict>
+		</array>
+		<key>USB Product Name</key>
+		<string>iPhone</string>
+		<key>USB Serial Number</key>
+		<string>00008101-001A2B3C4D5E6F70</string>
+		<key>USB Vendor Name</key>
+		<string>Apple Inc.</string>
+		<key>USBSpeed</key>
+		<integer>2</integer>
+		<key>bDeviceClass</key>
+		<integer>0</integer>
+		<key>bDeviceProtocol</key>
+		<integer>0</integer>
+		<key>bDeviceSubClass</key>
+		<integer>0</integer>
+		<key>bcdUSB</key>
+		<integer>512</integer>
+		<key>idProduct</key>
+		<integer>4776</integer>
+		<key>idVendor</key>
+		<integer>1452</integer>
+		<key>kUSBProductString</key>
+		<string>iPhone</string>
+		<key>kUSBSerialNumberString</key>
+		<string>00008101-001A2B3C4D5E6F70</string>
+		<key>kUSBVendorString</key>
+		<string>Apple Inc.</string>
+		<key>locationID</key>
+		<integer>17825792</integer>
+	</dict>
+	<dict>
+		<key>IOObjectClass</key>
+		<string>IOUSBHostDevice</string>
+		<key>IORegistryEntryChildren</key>
+		<array>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostDevice</string>
+				<key>IORegistryEntryChildren</key>
+				<array>
+					<dict>
+						<key>IOObjectClass</key>
+						<string>IOUSBHostInterface</string>
+						<key>bInterfaceClass</key>
+						<integer>14</integer>
+						<key>bInterfaceNumber</key>
+						<integer>0</integer>
+						<key>bInterfaceProtocol</key>
+						<integer>0</integer>
+						<key>bInterfaceSubClass</key>
+						<integer>1</integer>
+						<key>kUSBString</key>
+						<string>BRIO Video</string>
+					</dict>
+					<dict>
+						<key>IOObjectClass</key>
+						<string>IOUSBHostInterface</string>
+						<key>bInterfaceClass</key>
+						<integer>14</integer>
+						<key>bInterfaceNumber</key>
+						<integer>1</integer>
+						<key>bInterfaceProtocol</key>
+						<integer>0</integer>
+						<key>bInterfaceSubClass</key>
+						<integer>2</integer>
+					</dict>
+					<dict>
+						<key>IOObjectClass</key>
+						<string>IOUSBHostInterface</string>
+						<key>bInterfaceClass</key>
+						<integer>1</integer>
+						<key>bInterfaceNumber</key>
+						<integer>2</integer>
+						<key>bInterfaceProtocol</key>
+						<integer>0</integer>
+						<key>bInterfaceSubClass</key>
+						<integer>1</integer>
+					</dict>
+					<dict>
+						<key>IOObjectClass</key>
+						<string>IOUSBHostInterface</string>
+						<key>bInterfaceClass</key>
+						<integer>1</integer>
+						<key>bInterfaceNumber</key>
+						<integer>3</integer>
+						<key>bInterfaceProtocol</key>
+						<integer>0</integer>
+						<key>bInterfaceSubClass</key>
+						<integer>2</integer>
+					</dict>
+				</array>
+				<key>USB Product Name</key>
+				<string>BRIO 4K Stream Edition</string>
+				<key>USB Serial Number</key>
+				<string>8F1A2B3C</string>
+				<key>USB Vendor Name</key>
+				<string>Logitech</string>
+				<key>USBSpeed</key>
+				<integer>3</integer>
+				<key>bDeviceClass</key>
+				<integer>239</integer>
+				<key>bDeviceProtocol</key>
+				<integer>0</integer>
+				<key>bDeviceSubClass</key>
+				<integer>0</integer>
+				<key>bcdUSB</key>
+				<integer>800</integer>
+				<key>idProduct</key>
+				<integer>2142</integer>
+				<key>idVendor</key>
+				<integer>1133</integer>
+				<key>kUSBProductString</key>
+				<string>BRIO 4K Stream Edition</string>
+				<key>kUSBSerialNumberString</key>
+				<string>8F1A2B3C</string>
+				<key>kUSBVendorString</key>
+				<string>Logitech</string>
+				<key>locationID</key>
+				<integer>18939904</integer>
+			</dict>
+		</array>
+		<key>USB Product Name</key>
+		<string>USB2.0 Hub</string>
+		<key>USB Vendor Name</key>
+		<string>VIA Labs, Inc.</string>
+		<key>USBSpeed</key>
+		<integer>2</integer>
+		<key>bDeviceClass</key>
+		<integer>9</integer>
+		<key>bDeviceProtocol</key>
+		<integer>0</integer>
+		<key>bDeviceSubClass</key>
+		<integer>0</integer>
+		<key>bcdUSB</key>
+		<integer>528</integer>
+		<key>idProduct</key>
+		<integer>10263</integer>
+		<key>idVendor</key>
+		<integer>8457</integer>
+		<key>kUSBProductString</key>
+		<string>USB2.0 Hub</string>
+		<key>kUSBVendorString</key>
+		<string>VIA Labs, Inc.</string>
+		<key>locationID</key>
+		<integer>18874368</integer>
+	</dict>
+	<dict>
+		<key>IOObjectClass</key>
+		<string>IOUSBHostDevice</string>
+		<key>IORegistryEntryChildren</key>
+		<array>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>14</integer>
+				<key>bInterfaceNumber</key>
+				<integer>0</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>0</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>1</integer>
+				<key>kUSBString</key>
+				<string>BRIO Video</string>
+			</dict>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>14</integer>
+				<key>bInterfaceNumber</key>
+				<integer>1</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>0</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>2</integer>
+			</dict>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>1</integer>
+				<key>bInterfaceNumber</key>
+				<integer>2</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>0</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>1</integer>
+			</dict>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>1</integer>
+				<key>bInterfaceNumber</key>
+				<integer>3</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>0</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>2</integer>
+			</dict>
+		</array>
+		<key>USB Product Name</key>
+		<string>BRIO 4K Stream Edition</string>
+		<key>USB Serial Number</key>
+		<string>8F1A2B3C</string>
+		<key>USB Vendor Name</key>
+		<string>Logitech</string>
+		<key>USBSpeed</key>
+		<integer>3</integer>
+		<key>bDeviceClass</key>
+		<integer>239</integer>
+		<key>bDeviceProtocol</key>
+		<integer>0</integer>
+		<key>bDeviceSubClass</key>
+		<integer>0</integer>
+		<key>bcdUSB</key>
+		<integer>800</integer>
+		<key>idProduct</key>
+		<integer>2142</integer>
+		<key>idVendor</key>
+		<integer>1133</integer>
+		<key>kUSBProductString</key>
+		<string>BRIO 4K Stream Edition</string>
+		<key>kUSBSerialNumberString</key>
+		<string>8F1A2B3C</string>
+		<key>kUSBVendorString</key>
+		<string>Logitech</string>
+		<key>locationID</key>
+		<integer>18939904</integer>
+	</dict>
+	<dict>
+		<key>IOObjectClass</key>
+		<string>IOUSBHostDevice</string>
+		<key>IORegistryEntryChildren</key>
+		<array>
+			<dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>6</integer>
+				<key>bInterfaceNumber</key>
+				<integer>0</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>1</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>1</integer>
+			</dict>
+		</array>
+		<key>USB Product Name</key>
+		<string>Canon Digital Camera</string>
+		<key>USB Serial Number</key>
+		<string>0123456789ABCDEF</string>
+		<key>USB Vendor Name</key>
+		<string>Canon Inc.</string>
+		<key>USBSpeed</key>
+		<integer>2</integer>
+		<key>bDeviceClass</key>
+		<integer>0</integer>
+		<key>bDeviceProtocol</key>
+		<integer>0</integer>
+		<key>bDeviceSubClass</key>
+		<integer>0</integer>
+		<key>bcdUSB</key>
+		<integer>512</integer>
+		<key>idProduct</key>
+		<integer>12948</integer>
+		<key>idVendor</key>
+		<integer>1193</integer>
+		<key>kUSBProductString</key>
+		<string>Canon Digital Camera</string>
+		<key>kUSBSerialNumberString</key>
+		<string>0123456789ABCDEF</string>
+		<key>kUSBVendorString</key>
+		<string>Canon Inc.</string>
+		<key>locationID</key>
+		<integer>19922944</integer>
+	</dict>
+	<dict>
+		<key>IOObjectClass</key>
+		<string>IOUSBHostDevice</string>
+		<key>IORegistryEntryChildren</key>
+		<array>
+			<dict>
+				<key>IOMatchedPersonality</key>
+				<dict>
+					<key>IOClass</key>
+					<string>IOUSBMassStorageDriver</string>
+					<key>bInterfaceClass</key>
+					<integer>3</integer>
+				</dict>
+				<key>IOObjectClass</key>
+				<string>IOUSBHostInterface</string>
+				<key>bInterfaceClass</key>
+				<integer>8</integer>
+				<key>bInterfaceNumber</key>
+				<integer>0</integer>
+				<key>bInterfaceProtocol</key>
+				<integer>80</integer>
+				<key>bInterfaceSubClass</key>
+				<integer>6</integer>
+			</dict>
+		</array>
+		<key>USB Product Name</key>
+		<string>Ultra Fit</string>
+		<key>USB Serial Number</key>
+		<string>4C530001</string>
+		<key>USB Vendor Name</key>
+		<string>SanDisk</string>
+		<key>USBSpeed</key>
+		<integer>3</integer>
+		<key>bDeviceClass</key>
+		<integer>0</integer>
+		<key>bDeviceProtocol</key>
+		<integer>0</integer>
+		<key>bDeviceSubClass</key>
+		<integer>0</integer>
+		<key>bcdUSB</key>
+		<integer>800</integer>
+		<key>idProduct</key>
+		<integer>21891</integer>
+		<key>idVendor</key>
+		<integer>1921</integer>
+		<key>kUSBProductString</key>
+		<string>Ultra Fit</string>
+		<key>kUSBSerialNumberString</key>
+		<string>4C530001</string>
+		<key>kUSBVendorString</key>
+		<string>SanDisk</string>
+		<key>locationID</key>
+		<integer>1048576</integer>
+	</dict>
+</array>
+</plist>

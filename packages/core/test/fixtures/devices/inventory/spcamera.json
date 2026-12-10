@@ -1,0 +1,14 @@
+{
+ "SPCameraDataType": [
+  {
+   "_name": "FaceTime HD Camera",
+   "spcamera_model-id": "FaceTime HD Camera",
+   "spcamera_unique-id": "47B4B64B70674B9CAD2BAE273A71F4B5"
+  },
+  {
+   "_name": "Cam Link 4K",
+   "spcamera_model-id": "UVC Camera VendorID_4057 ProductID_102",
+   "spcamera_unique-id": "0x1210000fd90066"
+  }
+ ]
+}

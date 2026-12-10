@@ -1,0 +1,8 @@
+ActivationState: Activated
+BuildVersion: 22C152
+DeviceClass: iPhone
+DeviceName: Ana's iPhone
+HardwareModel: D63AP
+ProductType: iPhone14,2
+ProductVersion: 18.2
+UniqueDeviceID: 00008101-001A2B3C4D5E6F70

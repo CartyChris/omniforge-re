@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>arr</key>
+	<array>
+		<integer>1</integer>
+		<string>two</string>
+		<array>
+			<integer>3</integer>
+		</array>
+		<dict>
+			<key>four</key>
+			<integer>4</integer>
+		</dict>
+	</array>
+	<key>big</key>
+	<integer>1152921504606846976</integer>
+	<key>data</key>
+	<data>
+	AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJw==
+	</data>
+	<key>date</key>
+	<date>2026-12-10T08:30:00Z</date>
+	<key>empty</key>
+	<string></string>
+	<key>emptydict</key>
+	<dict/>
+	<key>f</key>
+	<false/>
+	<key>int</key>
+	<integer>42</integer>
+	<key>neg</key>
+	<integer>-7</integer>
+	<key>nested</key>
+	<dict>
+		<key>a</key>
+		<dict>
+			<key>b</key>
+			<dict>
+				<key>c</key>
+				<array/>
+			</dict>
+		</dict>
+	</dict>
+	<key>real</key>
+	<real>3.25</real>
+	<key>str</key>
+	<string>Ünïcødé &amp; &lt;tags&gt; "q" 'a'</string>
+	<key>t</key>
+	<true/>
+</dict>
+</plist>

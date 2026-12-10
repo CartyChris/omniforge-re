@@ -1,0 +1,72 @@
+{
+ "blockdevices": [
+  {
+   "name": "nvme0n1",
+   "tran": "nvme",
+   "vendor": null,
+   "model": "Samsung SSD 980 PRO 1TB",
+   "size": "931.5G",
+   "rm": false,
+   "mountpoints": [
+    null
+   ],
+   "children": [
+    {
+     "name": "nvme0n1p1",
+     "mountpoints": [
+      "/"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sda",
+   "tran": "sata",
+   "vendor": "ATA     ",
+   "model": "WDC WD40EFRX",
+   "size": "3.6T",
+   "rm": false,
+   "mountpoints": [
+    null
+   ]
+  },
+  {
+   "name": "sdb",
+   "tran": "usb",
+   "vendor": "SanDisk ",
+   "model": "Extreme SSD",
+   "size": "931.5G",
+   "rm": false,
+   "mountpoints": [
+    null
+   ],
+   "children": [
+    {
+     "name": "sdb1",
+     "mountpoints": [
+      "/media/u/EXTREME"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sdc",
+   "tran": "usb",
+   "vendor": "Generic ",
+   "model": "SD/MMC CRW",
+   "size": "59.5G",
+   "rm": true,
+   "mountpoints": [
+    null
+   ],
+   "children": [
+    {
+     "name": "sdc1",
+     "mountpoints": [
+      "/media/u/EOS_DIGITAL"
+     ]
+    }
+   ]
+  }
+ ]
+}

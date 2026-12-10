@@ -1,0 +1,70 @@
+{
+ "SPUSBDataType": [
+  {
+   "_name": "USB31Bus",
+   "host_controller": "AppleT8103USBXHCI",
+   "_items": [
+    {
+     "_name": "iPhone",
+     "bcd_device": "12.04",
+     "bus_power": "500",
+     "bus_power_used": "500",
+     "device_speed": "high_speed",
+     "extra_current_used": "1600",
+     "location_id": "0x01100000 / 1",
+     "manufacturer": "Apple Inc.",
+     "product_id": "0x12a8",
+     "serial_num": "00008101-001A2B3C4D5E6F70",
+     "vendor_id": "apple_vendor_id"
+    }
+   ]
+  },
+  {
+   "_name": "USB30Bus",
+   "host_controller": "AppleUSBXHCIPPT",
+   "_items": [
+    {
+     "_name": "USB3.0 Hub",
+     "vendor_id": "0x2109  (VIA Labs, Inc.)",
+     "product_id": "0x0817",
+     "location_id": "0x02100000 / 2",
+     "device_speed": "super_speed",
+     "_items": [
+      {
+       "_name": "Extreme SSD",
+       "vendor_id": "0x0781  (SanDisk Corporation)",
+       "product_id": "0x5588",
+       "serial_num": "32303232",
+       "location_id": "0x02110000 / 3",
+       "device_speed": "super_speed",
+       "bus_power_used": "896",
+       "Media": [
+        {
+         "_name": "Extreme SSD",
+         "bsd_name": "disk4",
+         "removable_media": "no",
+         "size": "1 TB",
+         "volumes": [
+          {
+           "_name": "EXTREME",
+           "mount_point": "/Volumes/EXTREME"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "_name": "Galaxy",
+     "vendor_id": "0x04e8  (Samsung Electronics Co., Ltd.)",
+     "product_id": "0x6860",
+     "location_id": "0x02200000 / 4",
+     "manufacturer": "SAMSUNG",
+     "serial_num": "R58M12ABCDE",
+     "device_speed": "high_speed"
+    }
+   ]
+  }
+ ]
+}

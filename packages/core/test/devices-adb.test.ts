@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   A_AUTH, A_CLSE, A_CNXN, A_OKAY, A_OPEN, A_STLS, A_VERSION, A_WRTE, ADB_AUTH_RSAPUBLICKEY, ADB_AUTH_SIGNATURE,
   ADB_AUTH_TOKEN, ADB_HANDSHAKE_COMMANDS, AdbError, MAX_PAYLOAD, adbChecksum, adbCommandName, adbHeader, adbIdentify,
-  adbPacket, adbSignToken, adbToSensed, androidPublicKey, androidPublicKeyBlob, base64Decode, base64Encode,
+  adbPacket, adbSignToken, adbToSensed, androidPublicKey, androidPublicKeyBlob, adbBase64Decode, adbBase64Encode,
   bigintFromBase64Url, modPow, parseAdbBanner, parseAdbHeader, rsaKeyFromJwk, type AdbIo, type AdbRsaKey,
 } from "../src/hardware/devices/adb";
 
@@ -68,7 +68,7 @@ describe("ADB keys match adb_shell", () => {
     const subtle = webcrypto.subtle;
     const msg = new TextEncoder().encode("omniforge adb token check");
     const token = new Uint8Array(await subtle.digest("SHA-1", msg));
-    const b64u = (n: bigint) => base64Encode(unhex(n.toString(16).padStart(Math.ceil(n.toString(16).length / 2) * 2, "0"))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const b64u = (n: bigint) => adbBase64Encode(unhex(n.toString(16).padStart(Math.ceil(n.toString(16).length / 2) * 2, "0"))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     const pub = await subtle.importKey("jwk", { kty: "RSA", n: b64u(key.n), e: b64u(BigInt(key.e)) }, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-1" }, false, ["verify"]);
     expect(await subtle.verify("RSASSA-PKCS1-v1_5", pub, adbSignToken(token, key), msg)).toBe(true);
   });
@@ -96,11 +96,11 @@ describe("ADB keys match adb_shell", () => {
   it("base64 helpers", () => {
     for (const len of [0, 1, 2, 3, 4, 5, 255]) {
       const b = Uint8Array.from({ length: len }, (_, i) => (i * 37 + 11) & 0xff);
-      expect(base64Encode(b)).toBe(Buffer.from(b).toString("base64"));
-      expect(Array.from(base64Decode(Buffer.from(b).toString("base64url")))).toEqual(Array.from(b));
+      expect(adbBase64Encode(b)).toBe(Buffer.from(b).toString("base64"));
+      expect(Array.from(adbBase64Decode(Buffer.from(b).toString("base64url")))).toEqual(Array.from(b));
     }
     expect(bigintFromBase64Url("AQAB")).toBe(65537n);
-    expect(() => base64Decode("ab$c")).toThrow(AdbError);
+    expect(() => adbBase64Decode("ab$c")).toThrow(AdbError);
     expect(modPow(4n, 13n, 497n)).toBe(445n);
   });
 });

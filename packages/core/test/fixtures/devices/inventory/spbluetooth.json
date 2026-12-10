@@ -1,0 +1,38 @@
+{
+ "SPBluetoothDataType": [
+  {
+   "controller_properties": {
+    "controller_address": "F0:18:98:00:00:01",
+    "controller_state": "attrib_on"
+   },
+   "device_connected": [
+    {
+     "AirPods Pro": {
+      "device_address": "AA:BB:CC:DD:EE:01",
+      "device_minorType": "Headphones",
+      "device_vendorID": "0x004C",
+      "device_productID": "0x200E",
+      "device_batteryLevelMain": "100%",
+      "device_firmwareVersion": "7A305"
+     }
+    },
+    {
+     "DualSense Wireless Controller": {
+      "device_address": "AA:BB:CC:DD:EE:02",
+      "device_minorType": "Gamepad",
+      "device_vendorID": "0x054C",
+      "device_productID": "0x0CE6"
+     }
+    }
+   ],
+   "device_not_connected": [
+    {
+     "Magic Keyboard": {
+      "device_address": "AA:BB:CC:DD:EE:03",
+      "device_minorType": "Keyboard"
+     }
+    }
+   ]
+  }
+ ]
+}

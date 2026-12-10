@@ -152,7 +152,7 @@ export function parseAdbBanner(s: string): AdbBanner {
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-export function base64Encode(bytes: Uint8Array): string {
+export function adbBase64Encode(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; i += 3) {
     const a = bytes[i]!, b = bytes[i + 1], c = bytes[i + 2];
@@ -163,7 +163,7 @@ export function base64Encode(bytes: Uint8Array): string {
 }
 
 /** Decode base64 or base64url (padding optional). */
-export function base64Decode(s: string): Uint8Array {
+export function adbBase64Decode(s: string): Uint8Array {
   const clean = s.replace(/[\s=]+/g, "").replace(/-/g, "+").replace(/_/g, "/");
   if (/[^A-Za-z0-9+/]/.test(clean) || clean.length % 4 === 1) throw new AdbError("key", "not valid base64");
   const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
@@ -188,7 +188,7 @@ export function bigintToBytesBE(n: bigint, len: number): Uint8Array {
   return out;
 }
 export function bigintFromBase64Url(s: string): bigint {
-  return bigintFromBytesBE(base64Decode(s));
+  return bigintFromBytesBE(adbBase64Decode(s));
 }
 
 export interface AdbRsaKey { n: bigint; e: number; d: bigint }
@@ -249,7 +249,7 @@ export function androidPublicKeyBlob(n: bigint, e: number): Uint8Array {
 
 /** The AUTH RSAPUBLICKEY payload: base64(blob) + " " + comment + NUL (the comment shows in the phone's prompt). */
 export function androidPublicKey(n: bigint, e: number, comment: string): string {
-  return `${base64Encode(androidPublicKeyBlob(n, e))} ${comment}\0`;
+  return `${adbBase64Encode(androidPublicKeyBlob(n, e))} ${comment}\0`;
 }
 
 /** DER DigestInfo prefix for SHA-1 (RFC 8017 §9.2 note 1). */

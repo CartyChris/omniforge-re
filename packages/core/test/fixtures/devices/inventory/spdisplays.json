@@ -1,0 +1,30 @@
+{
+ "SPDisplaysDataType": [
+  {
+   "_name": "Apple M1 Pro",
+   "sppci_model": "Apple M1 Pro",
+   "spdisplays_ndrvs": [
+    {
+     "_name": "Color LCD",
+     "spdisplays_connection_type": "spdisplays_internal",
+     "_spdisplays_pixels": "3024 x 1964",
+     "_spdisplays_resolution": "1512 x 982 @ 120.00Hz",
+     "spdisplays_main": "spdisplays_yes"
+    },
+    {
+     "_name": "LG TV SSCR2",
+     "_spdisplays_display-product-id": "c0b8",
+     "_spdisplays_display-vendor-id": "1e6d",
+     "_spdisplays_display-serial-number": "1010101",
+     "_spdisplays_resolution": "3840 x 2160 @ 60.00Hz"
+    },
+    {
+     "_name": "DELL U2723QE",
+     "_spdisplays_display-product-id": "42ba",
+     "_spdisplays_display-vendor-id": "10ac",
+     "_spdisplays_resolution": "3840 x 2160 @ 60.00Hz"
+    }
+   ]
+  }
+ ]
+}

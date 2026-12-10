@@ -1,0 +1,27 @@
+{
+ "SPThunderboltDataType": [
+  {
+   "_name": "thunderboltusb4_bus_0",
+   "domain_uuid_key": "0000",
+   "device_name_key": "MacBook Pro",
+   "vendor_name_key": "Apple Inc.",
+   "_items": [
+    {
+     "_name": "TS4",
+     "device_name_key": "TS4",
+     "vendor_name_key": "CalDigit, Inc.",
+     "mode_key": "thunderbolt_three",
+     "switch_uid_key": "0x0001",
+     "_items": [
+      {
+       "_name": "Studio Display",
+       "device_name_key": "Studio Display",
+       "vendor_name_key": "Apple Inc.",
+       "switch_uid_key": "0x0002"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
