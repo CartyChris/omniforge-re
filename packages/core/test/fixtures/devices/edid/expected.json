@@ -1,0 +1,2034 @@
+{
+ "_edidDecode": "edid-decode SHA: cb74358c2896 2023-12-07 20:32:06",
+ "_generator": "scripts/devices/edid_fixture.py expected",
+ "fixtures": {
+  "crafted-bad-checksum": {
+   "bitDepth": null,
+   "checksumOk": false,
+   "digital": true,
+   "displayName": "Rony TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "4.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      97,
+      96,
+      93,
+      95,
+      94,
+      16,
+      31,
+      32,
+      34,
+      33,
+      5,
+      20,
+      4,
+      19,
+      18,
+      3,
+      17,
+      2,
+      22,
+      7,
+      21,
+      6,
+      1
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "SNY",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 594000,
+    "refreshHz": 60.0,
+    "vActive": 2160
+   },
+   "productCode": 1861,
+   "rangeLimits": {
+    "maxHkHz": 70,
+    "maxPixelClockMHz": 600,
+    "maxV": 62,
+    "minHkHz": 15,
+    "minV": 48
+   },
+   "screenCm": [
+    144,
+    81
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 19,
+   "year": 2022
+  },
+  "crafted-bad-ext-checksum": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "Sony TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": false,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "4.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      97,
+      96,
+      93,
+      95,
+      94,
+      16,
+      31,
+      32,
+      34,
+      33,
+      5,
+      20,
+      4,
+      19,
+      18,
+      3,
+      17,
+      2,
+      22,
+      7,
+      21,
+      6,
+      1
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "SNY",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 594000,
+    "refreshHz": 60.0,
+    "vActive": 2160
+   },
+   "productCode": 1861,
+   "rangeLimits": {
+    "maxHkHz": 70,
+    "maxPixelClockMHz": 600,
+    "maxV": 62,
+    "minHkHz": 15,
+    "minV": 48
+   },
+   "screenCm": [
+    144,
+    81
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 19,
+   "year": 2022
+  },
+  "crafted-bad-header": {
+   "edidDecodeOk": false,
+   "error": "no-header"
+  },
+  "crafted-interlaced-preferred": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "Sony TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "4.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      97,
+      96,
+      93,
+      95,
+      94,
+      16,
+      31,
+      32,
+      34,
+      33,
+      5,
+      20,
+      4,
+      19,
+      18,
+      3,
+      17,
+      2,
+      22,
+      7,
+      21,
+      6,
+      1
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "SNY",
+   "preferred": {
+    "hActive": 1920,
+    "interlaced": true,
+    "pixelClockKHz": 74250,
+    "refreshHz": 60.0,
+    "vActive": 1080
+   },
+   "productCode": 1861,
+   "rangeLimits": {
+    "maxHkHz": 70,
+    "maxPixelClockMHz": 600,
+    "maxV": 62,
+    "minHkHz": 15,
+    "minV": 48
+   },
+   "screenCm": [
+    144,
+    81
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 19,
+   "year": 2022
+  },
+  "crafted-model-year": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "Sony TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "4.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      97,
+      96,
+      93,
+      95,
+      94,
+      16,
+      31,
+      32,
+      34,
+      33,
+      5,
+      20,
+      4,
+      19,
+      18,
+      3,
+      17,
+      2,
+      22,
+      7,
+      21,
+      6,
+      1
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "SNY",
+   "modelYear": 2024,
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 594000,
+    "refreshHz": 60.0,
+    "vActive": 2160
+   },
+   "productCode": 1861,
+   "rangeLimits": {
+    "maxHkHz": 70,
+    "maxPixelClockMHz": 600,
+    "maxV": 62,
+    "minHkHz": 15,
+    "minV": 48
+   },
+   "screenCm": [
+    144,
+    81
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3"
+  },
+  "crafted-truncated-128": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "Sony TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [],
+   "interface": null,
+   "manufacturerId": "SNY",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 594000,
+    "refreshHz": 60.0,
+    "vActive": 2160
+   },
+   "productCode": 1861,
+   "rangeLimits": {
+    "maxHkHz": 70,
+    "maxPixelClockMHz": 600,
+    "maxV": 62,
+    "minHkHz": 15,
+    "minV": 48
+   },
+   "screenCm": [
+    144,
+    81
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 19,
+   "year": 2022
+  },
+  "crafted-truncated-200": {
+   "edidDecodeOk": false,
+   "error": "length"
+  },
+  "laptop-apple-appa044-00e7f64d4b14": {
+   "bitDepth": 10,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "Color LCD",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "checksumOk": true,
+     "index": 1,
+     "type": "DisplayID"
+    }
+   ],
+   "interface": "DisplayPort",
+   "manufacturerId": "APP",
+   "preferred": {
+    "hActive": 3072,
+    "interlaced": false,
+    "pixelClockKHz": 373510,
+    "refreshHz": 60.0,
+    "vActive": 1920
+   },
+   "productCode": 41028,
+   "rangeLimits": null,
+   "screenCm": [
+    34,
+    22
+   ],
+   "serialNumber": 0,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.4",
+   "week": 36,
+   "year": 2019
+  },
+  "laptop-auo-auo0291-bbc30dacb4de": {
+   "bitDepth": 6,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": null,
+   "edidDecodeOk": true,
+   "extensionCount": 0,
+   "extensions": [],
+   "interface": "DisplayPort",
+   "manufacturerId": "AUO",
+   "preferred": {
+    "hActive": 1920,
+    "interlaced": false,
+    "pixelClockKHz": 141000,
+    "refreshHz": 60.16,
+    "vActive": 1080
+   },
+   "productCode": 657,
+   "rangeLimits": null,
+   "screenCm": [
+    34,
+    19
+   ],
+   "serialNumber": 0,
+   "serialText": null,
+   "unspecifiedText": [
+    "AUO",
+    "B156HAB03.1"
+   ],
+   "version": "1.4",
+   "week": null,
+   "year": 2019
+  },
+  "laptop-cmn-cmn1132-62ef473f9745": {
+   "bitDepth": 8,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": null,
+   "edidDecodeOk": true,
+   "extensionCount": 0,
+   "extensions": [],
+   "interface": "DisplayPort",
+   "manufacturerId": "CMN",
+   "preferred": {
+    "hActive": 1366,
+    "interlaced": false,
+    "pixelClockKHz": 76420,
+    "refreshHz": 60.0,
+    "vActive": 768
+   },
+   "productCode": 4402,
+   "rangeLimits": null,
+   "screenCm": [
+    26,
+    14
+   ],
+   "serialNumber": 0,
+   "serialText": null,
+   "unspecifiedText": [
+    "N116BGE-EA2",
+    "CMN",
+    "N116BGE-EA2"
+   ],
+   "version": "1.4",
+   "week": 51,
+   "year": 2021
+  },
+  "laptop-lgd-lgd0555-0662cc232359": {
+   "bitDepth": 8,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": null,
+   "edidDecodeOk": true,
+   "extensionCount": 0,
+   "extensions": [],
+   "interface": "DisplayPort",
+   "manufacturerId": "LGD",
+   "preferred": {
+    "hActive": 2736,
+    "interlaced": false,
+    "pixelClockKHz": 325750,
+    "refreshHz": 59.96,
+    "vActive": 1824
+   },
+   "productCode": 1365,
+   "rangeLimits": {
+    "maxHkHz": 112,
+    "maxPixelClockMHz": 330,
+    "maxV": 60,
+    "minHkHz": 112,
+    "minV": 30
+   },
+   "screenCm": [
+    26,
+    17
+   ],
+   "serialNumber": 299680,
+   "serialText": null,
+   "unspecifiedText": [
+    "LGD_MP1.2_",
+    "LP123WQ312684"
+   ],
+   "version": "1.4",
+   "week": null,
+   "year": 2020
+  },
+  "monitor-benq-bnq772f-1087b940ec86": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "BenQ GW2490T",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [
+      2
+     ],
+     "physicalAddress": "2.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      1,
+      3,
+      2,
+      7,
+      6,
+      18,
+      17,
+      22,
+      21,
+      19,
+      4,
+      41,
+      31,
+      20,
+      16,
+      5
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "BNQ",
+   "preferred": {
+    "hActive": 1920,
+    "interlaced": false,
+    "pixelClockKHz": 148500,
+    "refreshHz": 60.0,
+    "vActive": 1080
+   },
+   "productCode": 30511,
+   "rangeLimits": {
+    "maxHkHz": 114,
+    "maxPixelClockMHz": 240,
+    "maxV": 100,
+    "minHkHz": 30,
+    "minV": 48
+   },
+   "screenCm": [
+    53,
+    30
+   ],
+   "serialNumber": 21573,
+   "serialText": "A7R0379901Q",
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 28,
+   "year": 2024
+  },
+  "monitor-dell-del2005-2a70ec304dd5": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "D1918H",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": null,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      16,
+      4,
+      19,
+      3,
+      2,
+      18,
+      17,
+      7,
+      6,
+      22,
+      21,
+      1
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "DEL",
+   "preferred": {
+    "hActive": 1366,
+    "interlaced": false,
+    "pixelClockKHz": 85500,
+    "refreshHz": 59.79,
+    "vActive": 768
+   },
+   "productCode": 8197,
+   "rangeLimits": {
+    "maxHkHz": 83,
+    "maxPixelClockMHz": 90,
+    "maxV": 75,
+    "minHkHz": 30,
+    "minV": 56
+   },
+   "screenCm": [
+    41,
+    23
+   ],
+   "serialNumber": 16843009,
+   "serialText": "KYJ232262HJE",
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 7,
+   "year": 2022
+  },
+  "monitor-samsung-sam0000-4e7a9f011e22": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "C24F390",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": 215,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [
+      16
+     ],
+     "physicalAddress": "1.1.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      16,
+      4,
+      31,
+      19,
+      18,
+      3
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "SAM",
+   "preferred": {
+    "hActive": 1920,
+    "interlaced": false,
+    "pixelClockKHz": 148500,
+    "refreshHz": 60.0,
+    "vActive": 1080
+   },
+   "productCode": 0,
+   "rangeLimits": {
+    "maxHkHz": 82,
+    "maxPixelClockMHz": 220,
+    "maxV": 72,
+    "minHkHz": 30,
+    "minV": 50
+   },
+   "screenCm": [
+    52,
+    29
+   ],
+   "serialNumber": 0,
+   "serialText": "H4ZR102434",
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 2,
+   "year": 2021
+  },
+  "projector-benq-bnq0d04-7d9c15d0eaa9": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "BenQ PJ",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": false,
+     "vics": [
+      97,
+      96,
+      95,
+      94,
+      93,
+      16,
+      31,
+      32,
+      33,
+      34,
+      4,
+      19,
+      5,
+      6,
+      21,
+      17,
+      20,
+      2,
+      63
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "BNQ",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 594000,
+    "refreshHz": 60.0,
+    "vActive": 2160
+   },
+   "productCode": 3332,
+   "rangeLimits": {
+    "maxHkHz": 135,
+    "maxPixelClockMHz": 600,
+    "maxV": 240,
+    "minHkHz": 15,
+    "minV": 23
+   },
+   "screenCm": null,
+   "serialNumber": 1,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 1,
+   "year": 2020
+  },
+  "tv-hisense-his0000-5cf3dd033d64": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "HISENSE-TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": null,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [
+      16
+     ],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": false,
+     "vics": [
+      16,
+      5,
+      4,
+      3,
+      7,
+      2,
+      6,
+      1,
+      31,
+      20,
+      19,
+      18,
+      22,
+      17,
+      21,
+      32
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "HIS",
+   "preferred": {
+    "hActive": 1920,
+    "interlaced": false,
+    "pixelClockKHz": 148500,
+    "refreshHz": 60.0,
+    "vActive": 1080
+   },
+   "productCode": 0,
+   "rangeLimits": {
+    "maxHkHz": 80,
+    "maxPixelClockMHz": 160,
+    "maxV": 76,
+    "minHkHz": 30,
+    "minV": 50
+   },
+   "screenCm": null,
+   "serialNumber": 0,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 28,
+   "year": 2019
+  },
+  "tv-hisense-hse4000-5bf3a114e063": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "Hisense",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": null,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": false,
+     "vics": [
+      34,
+      32,
+      6,
+      2,
+      4,
+      5,
+      16
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "HSE",
+   "preferred": {
+    "hActive": 1920,
+    "interlaced": false,
+    "pixelClockKHz": 148500,
+    "refreshHz": 60.0,
+    "vActive": 1080
+   },
+   "productCode": 16384,
+   "rangeLimits": {
+    "maxHkHz": 69,
+    "maxPixelClockMHz": 150,
+    "maxV": 85,
+    "minHkHz": 31,
+    "minV": 50
+   },
+   "screenCm": [
+    102,
+    58
+   ],
+   "serialNumber": 1,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 12,
+   "year": 2012
+  },
+  "tv-lg-gsm0000-70241fb501f8": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "LG TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": false,
+     "basicAudio": false,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": null,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": null,
+     "revision": 1,
+     "type": "CTA-861",
+     "underscan": false,
+     "vics": [],
+     "ycbcr422": false,
+     "ycbcr444": false
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "GSM",
+   "preferred": {
+    "hActive": 1280,
+    "interlaced": false,
+    "pixelClockKHz": 108000,
+    "refreshHz": 60.02,
+    "vActive": 1024
+   },
+   "productCode": 0,
+   "rangeLimits": {
+    "maxHkHz": 120,
+    "maxPixelClockMHz": 150,
+    "maxV": 125,
+    "minHkHz": 30,
+    "minV": 48
+   },
+   "screenCm": [
+    92,
+    52
+   ],
+   "serialNumber": 0,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.1",
+   "week": 52,
+   "year": 2003
+  },
+  "tv-lg-gsm0001-1e5a343a6beb": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "LG TV SSCR2",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 340,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "3.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      97,
+      96,
+      16,
+      31,
+      102,
+      101,
+      4,
+      19,
+      5,
+      20,
+      3,
+      2,
+      18,
+      32,
+      33,
+      34,
+      21,
+      93,
+      94,
+      95,
+      98,
+      99,
+      100
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "GSM",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 594000,
+    "refreshHz": 60.0,
+    "vActive": 2160
+   },
+   "productCode": 1,
+   "rangeLimits": {
+    "maxHkHz": 183,
+    "maxPixelClockMHz": 600,
+    "maxV": 120,
+    "minHkHz": 30,
+    "minV": 24
+   },
+   "screenCm": [
+    160,
+    90
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 1,
+   "year": 2023
+  },
+  "tv-lg-gsm0001-ab0167a373db": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "LG TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": null,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [
+      19
+     ],
+     "physicalAddress": "2.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      32,
+      34,
+      16,
+      31,
+      1,
+      2,
+      3,
+      4,
+      5,
+      18,
+      19,
+      20,
+      7,
+      22
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "GSM",
+   "preferred": {
+    "hActive": 1360,
+    "interlaced": false,
+    "pixelClockKHz": 84750,
+    "refreshHz": 59.8,
+    "vActive": 768
+   },
+   "productCode": 1,
+   "rangeLimits": {
+    "maxHkHz": 68,
+    "maxPixelClockMHz": 90,
+    "maxV": 75,
+    "minHkHz": 31,
+    "minV": 56
+   },
+   "screenCm": [
+    115,
+    65
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 14,
+   "year": 2006
+  },
+  "tv-panasonic-meia296-763bf01409bc": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "Panasonic-TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      31,
+      16,
+      4,
+      19,
+      5,
+      20,
+      3,
+      2,
+      1,
+      17,
+      18,
+      32,
+      33,
+      34,
+      21,
+      22,
+      6,
+      7,
+      93,
+      94,
+      95,
+      98,
+      99,
+      100
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "MEI",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 297000,
+    "refreshHz": 30.0,
+    "vActive": 2160
+   },
+   "productCode": 41622,
+   "rangeLimits": {
+    "maxHkHz": 70,
+    "maxPixelClockMHz": 600,
+    "maxV": 62,
+    "minHkHz": 15,
+    "minV": 48
+   },
+   "screenCm": [
+    121,
+    69
+   ],
+   "serialNumber": 0,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 3,
+   "year": 2023
+  },
+  "tv-philips-phl0000-8b067722982f": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "Philips FTV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": false,
+     "vics": [
+      16,
+      3,
+      32,
+      34,
+      4,
+      2,
+      5,
+      6,
+      7,
+      1,
+      93,
+      95,
+      98,
+      100
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "PHL",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 297000,
+    "refreshHz": 30.0,
+    "vActive": 2160
+   },
+   "productCode": 0,
+   "rangeLimits": {
+    "maxHkHz": 69,
+    "maxPixelClockMHz": 300,
+    "maxV": 63,
+    "minHkHz": 15,
+    "minV": 23
+   },
+   "screenCm": null,
+   "serialNumber": 0,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": null,
+   "year": 2022
+  },
+  "tv-samsung-sam0000-2d56a8334aa9": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "SAM-TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": 225,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [
+      16,
+      31
+     ],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      1,
+      3,
+      4,
+      5,
+      7,
+      16,
+      18,
+      19,
+      20,
+      22,
+      31,
+      32,
+      34
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "SAM",
+   "preferred": {
+    "hActive": 1920,
+    "interlaced": false,
+    "pixelClockKHz": 148500,
+    "refreshHz": 60.0,
+    "vActive": 1080
+   },
+   "productCode": 0,
+   "rangeLimits": {
+    "maxHkHz": 80,
+    "maxPixelClockMHz": 230,
+    "maxV": 75,
+    "minHkHz": 30,
+    "minV": 50
+   },
+   "screenCm": [
+    77,
+    26
+   ],
+   "serialNumber": 1,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 4,
+   "year": 2020
+  },
+  "tv-samsung-sam7202-149778e1824c": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "QBQ90",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 340,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      97,
+      96,
+      101,
+      102,
+      117,
+      118,
+      218,
+      219,
+      16,
+      31,
+      4,
+      19,
+      5,
+      20,
+      32,
+      33,
+      34,
+      64,
+      63,
+      93,
+      94,
+      95,
+      98,
+      100,
+      3,
+      18
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "SAM",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 594000,
+    "refreshHz": 60.0,
+    "vActive": 2160
+   },
+   "productCode": 29186,
+   "rangeLimits": {
+    "maxHkHz": 255,
+    "maxPixelClockMHz": 1190,
+    "maxV": 120,
+    "minHkHz": 15,
+    "minV": 24
+   },
+   "screenCm": [
+    142,
+    80
+   ],
+   "serialNumber": 16780800,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 1,
+   "year": 2022
+  },
+  "tv-sony-sny0406-8f6e66e1c454": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "SONY TV  *30",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 340,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "3.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      117,
+      118,
+      97,
+      96,
+      101,
+      102,
+      93,
+      94,
+      95,
+      98,
+      31,
+      16,
+      20,
+      5,
+      19,
+      4,
+      32,
+      34,
+      60,
+      62,
+      18,
+      3,
+      17,
+      2,
+      63,
+      64
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "SNY",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 594000,
+    "refreshHz": 60.0,
+    "vActive": 2160
+   },
+   "productCode": 1030,
+   "rangeLimits": {
+    "maxHkHz": 136,
+    "maxPixelClockMHz": 600,
+    "maxV": 121,
+    "minHkHz": 14,
+    "minV": 23
+   },
+   "screenCm": [
+    170,
+    96
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 1,
+   "year": 2021
+  },
+  "tv-sony-sny0745-893d291cecd5": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "Sony TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "4.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      97,
+      96,
+      93,
+      95,
+      94,
+      16,
+      31,
+      32,
+      34,
+      33,
+      5,
+      20,
+      4,
+      19,
+      18,
+      3,
+      17,
+      2,
+      22,
+      7,
+      21,
+      6,
+      1
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "SNY",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 594000,
+    "refreshHz": 60.0,
+    "vActive": 2160
+   },
+   "productCode": 1861,
+   "rangeLimits": {
+    "maxHkHz": 70,
+    "maxPixelClockMHz": 600,
+    "maxV": 62,
+    "minHkHz": 15,
+    "minV": 48
+   },
+   "screenCm": [
+    144,
+    81
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 19,
+   "year": 2022
+  },
+  "tv-tcl-tcl0000-0067660d05bd": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "43S451",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": false,
+     "vics": [
+      95,
+      93,
+      100,
+      98,
+      16,
+      34,
+      32,
+      5,
+      4,
+      62,
+      60,
+      2,
+      1,
+      6
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "TCL",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 297000,
+    "refreshHz": 30.0,
+    "vActive": 2160
+   },
+   "productCode": 0,
+   "rangeLimits": {
+    "maxHkHz": 81,
+    "maxPixelClockMHz": 340,
+    "maxV": 76,
+    "minHkHz": 15,
+    "minV": 23
+   },
+   "screenCm": [
+    95,
+    54
+   ],
+   "serialNumber": 0,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 1,
+   "year": 2024
+  },
+  "tv-tcl-tcl0000-34d1873d31b8": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "32S357",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": null,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [
+      16
+     ],
+     "physicalAddress": "3.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": false,
+     "vics": [
+      16,
+      34,
+      32,
+      5,
+      4,
+      62,
+      60,
+      2,
+      1,
+      6
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "TCL",
+   "preferred": {
+    "hActive": 1920,
+    "interlaced": false,
+    "pixelClockKHz": 148500,
+    "refreshHz": 60.0,
+    "vActive": 1080
+   },
+   "productCode": 0,
+   "rangeLimits": {
+    "maxHkHz": 81,
+    "maxPixelClockMHz": 150,
+    "maxV": 76,
+    "minHkHz": 15,
+    "minV": 23
+   },
+   "screenCm": [
+    71,
+    40
+   ],
+   "serialNumber": 0,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 1,
+   "year": 2023
+  },
+  "tv-toshiba-tsb0030-3d0e898630a5": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "TOSHIBA-TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 300,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      95,
+      16,
+      31,
+      20,
+      5,
+      19,
+      4,
+      32,
+      34,
+      60,
+      62,
+      18,
+      22,
+      3,
+      7,
+      17,
+      21,
+      2,
+      6,
+      1,
+      97,
+      93,
+      100,
+      101,
+      102,
+      98,
+      96,
+      94,
+      106,
+      107
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "TSB",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 297000,
+    "refreshHz": 30.0,
+    "vActive": 2160
+   },
+   "productCode": 48,
+   "rangeLimits": {
+    "maxHkHz": 140,
+    "maxPixelClockMHz": 600,
+    "maxV": 70,
+    "minHkHz": 31,
+    "minV": 59
+   },
+   "screenCm": [
+    115,
+    65
+   ],
+   "serialNumber": 1,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 20,
+   "year": 2022
+  },
+  "tv-vizio-viz0000-923a90703515": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "D32f-G4",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": null,
+     "hdrStaticMetadata": false,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [
+      16
+     ],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": false,
+     "vics": [
+      16,
+      5,
+      4,
+      3,
+      7,
+      2,
+      6,
+      1,
+      31,
+      20,
+      19,
+      18,
+      22,
+      17,
+      21,
+      32
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "VIZ",
+   "preferred": {
+    "hActive": 1920,
+    "interlaced": false,
+    "pixelClockKHz": 148500,
+    "refreshHz": 60.0,
+    "vActive": 1080
+   },
+   "productCode": 0,
+   "rangeLimits": {
+    "maxHkHz": 80,
+    "maxPixelClockMHz": 160,
+    "maxV": 76,
+    "minHkHz": 30,
+    "minV": 50
+   },
+   "screenCm": [
+    69,
+    39
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": null,
+   "year": 2019
+  },
+  "tv-vizio-viz0201-822783d519d7": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "V4K55C-0801",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": true,
+     "hdmiMaxTmdsMHz": 340,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": 600,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "3.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": false,
+     "vics": [
+      97,
+      102,
+      95,
+      93,
+      100,
+      98,
+      16,
+      34,
+      32,
+      5,
+      4,
+      3,
+      2,
+      7,
+      6
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "VIZ",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 594000,
+    "refreshHz": 60.0,
+    "vActive": 2160
+   },
+   "productCode": 513,
+   "rangeLimits": {
+    "maxHkHz": 150,
+    "maxPixelClockMHz": 600,
+    "maxV": 76,
+    "minHkHz": 14,
+    "minV": 23
+   },
+   "screenCm": [
+    121,
+    68
+   ],
+   "serialNumber": 16843009,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": null,
+   "year": 2024
+  },
+  "tv-xiaomi-xmd0030-a454b0258a8e": {
+   "bitDepth": null,
+   "checksumOk": true,
+   "digital": true,
+   "displayName": "Mi TV",
+   "edidDecodeOk": true,
+   "extensionCount": 1,
+   "extensions": [
+    {
+     "audioDataBlock": true,
+     "basicAudio": true,
+     "checksumOk": true,
+     "hdmiForumVsdb": false,
+     "hdmiMaxTmdsMHz": 340,
+     "hdrStaticMetadata": true,
+     "hfMaxTmdsMHz": null,
+     "index": 1,
+     "nativeVics": [],
+     "physicalAddress": "1.0.0.0",
+     "revision": 3,
+     "type": "CTA-861",
+     "underscan": true,
+     "vics": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      16,
+      17,
+      18,
+      19,
+      20,
+      22,
+      31,
+      32,
+      33,
+      34,
+      93,
+      94,
+      95,
+      98,
+      99,
+      100
+     ],
+     "ycbcr422": true,
+     "ycbcr444": true
+    }
+   ],
+   "interface": null,
+   "manufacturerId": "XMD",
+   "preferred": {
+    "hActive": 3840,
+    "interlaced": false,
+    "pixelClockKHz": 297000,
+    "refreshHz": 30.0,
+    "vActive": 2160
+   },
+   "productCode": 48,
+   "rangeLimits": {
+    "maxHkHz": 80,
+    "maxPixelClockMHz": 230,
+    "maxV": 75,
+    "minHkHz": 30,
+    "minV": 50
+   },
+   "screenCm": [
+    121,
+    68
+   ],
+   "serialNumber": 1,
+   "serialText": null,
+   "unspecifiedText": [],
+   "version": "1.3",
+   "week": 11,
+   "year": 2024
+  }
+ }
+}
