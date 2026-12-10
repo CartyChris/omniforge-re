@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="desc.xsl"?>
+<!-- Edge cases: every element in a prefixed namespace, CDATA, entities, comments, whitespace, 4 levels of embedded devices. -->
+<u:root xmlns:u="urn:schemas-upnp-org:device-1-0" xmlns:dlna="urn:schemas-dlna-org:device-1-0" xmlns:x="urn:example-com:vendor">
+  <u:specVersion><u:major>1</u:major><u:minor>1</u:minor></u:specVersion>
+  <u:device>
+    <u:deviceType>
+      urn:schemas-upnp-org:device:MediaRenderer:1
+    </u:deviceType>
+    <u:friendlyName><![CDATA[Den <Projector> & "Sound"]]></u:friendlyName>
+    <u:manufacturer>Caf&#233; &amp; Fils &#x263A; &lt;AV&gt; &apos;Lab&apos;</u:manufacturer>
+    <u:manufacturerURL>http://example.com/?a=1&amp;b=2</u:manufacturerURL>
+    <u:modelName>Proj<!-- comment inside text -->ector X1</u:modelName>
+    <u:modelNumber><![CDATA[X1]]>-<![CDATA[2024]]></u:modelNumber>
+    <u:serialNumber/>
+    <u:UDN>uuid:edge-0000-1111</u:UDN>
+    <dlna:X_DLNADOC>DMR-1.50</dlna:X_DLNADOC>
+    <x:Vendor_Flag>on</x:Vendor_Flag>
+    <u:serviceList>
+      <u:service><u:serviceType>urn:schemas-upnp-org:service:AVTransport:1</u:serviceType></u:service>
+      <u:service><u:serviceType>urn:schemas-upnp-org:service:AVTransport:1</u:serviceType></u:service>
+      <u:service><u:serviceType>urn:schemas-upnp-org:service:RenderingControl:1</u:serviceType></u:service>
+    </u:serviceList>
+    <u:deviceList>
+      <u:device>
+        <u:deviceType>urn:example-com:device:Level1:1</u:deviceType>
+        <u:UDN>uuid:edge-l1</u:UDN>
+        <u:deviceList>
+          <u:device>
+            <u:deviceType>urn:example-com:device:Level2:1</u:deviceType>
+            <u:deviceList>
+              <u:device>
+                <u:deviceType>urn:example-com:device:Level3:1</u:deviceType>
+                <u:deviceList>
+                  <u:device>
+                    <u:deviceType>urn:example-com:device:Level4:1</u:deviceType>
+                    <u:deviceList>
+                      <u:device><u:deviceType>urn:example-com:device:Level5TooDeep:1</u:deviceType></u:device>
+                    </u:deviceList>
+                  </u:device>
+                </u:deviceList>
+              </u:device>
+            </u:deviceList>
+          </u:device>
+        </u:deviceList>
+      </u:device>
+      <u:device>
+        <u:deviceType>urn:example-com:device:Sibling:1</u:deviceType>
+        <u:friendlyName>Sibling</u:friendlyName>
+        <u:serviceList><u:service><u:serviceType>urn:example-com:service:Thing:1</u:serviceType></u:service></u:serviceList>
+      </u:device>
+    </u:deviceList>
+  </u:device>
+</u:root>

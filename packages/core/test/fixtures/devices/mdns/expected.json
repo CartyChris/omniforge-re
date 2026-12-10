@@ -1,0 +1,1596 @@
+{
+ "generator": "scripts/devices/mdns_fixture.py",
+ "dnslib": "0.9.26",
+ "name_convention": "UTF-8 labels, '.' and '\\\\' escaped with a backslash, joined with '.', no trailing dot",
+ "packets": [
+  {
+   "name": "chromecast",
+   "from": "192.168.1.50",
+   "hex": "0000840000000001000000030b5f676f6f676c6563617374045f746370056c6f63616c00000c0001000000780034314368726f6d65636173742d556c7472612d3366316332623761396430653463356638613662316332643365346635613662c00cc02e00218001000000780032000000001f492433663163326237612d396430652d346335662d386136622d316332643365346635613662056c6f63616c00c02e001080010000119400b12369643d33663163326237613964306534633566386136623163326433653466356136622363643d304131423243334434453546363037313832393341344235433644374538463903726d3d0576653d3035136d643d4368726f6d656361737420556c7472611269633d2f73657475702f69636f6e2e706e6711666e3d4c6976696e6720526f6f6d2054560763613d343130310473743d300f62733d464138464341394531413242046e663d310372733d2433663163326237612d396430652d346335662d386136622d316332643365346635613662c01d00018001000000780004c0a80132",
+   "dnslib": {
+    "header": {
+     "id": 0,
+     "qr": true,
+     "opcode": 0,
+     "aa": true,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 0,
+     "ancount": 1,
+     "nscount": 0,
+     "arcount": 3
+    },
+    "questions": [],
+    "answers": [
+     {
+      "name": "_googlecast._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 120,
+      "data": {
+       "kind": "PTR",
+       "target": "Chromecast-Ultra-3f1c2b7a9d0e4c5f8a6b1c2d3e4f5a6b._googlecast._tcp.local"
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": [
+     {
+      "name": "Chromecast-Ultra-3f1c2b7a9d0e4c5f8a6b1c2d3e4f5a6b._googlecast._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 8009,
+       "target": "3f1c2b7a-9d0e-4c5f-8a6b-1c2d3e4f5a6b.local"
+      }
+     },
+     {
+      "name": "Chromecast-Ultra-3f1c2b7a9d0e4c5f8a6b1c2d3e4f5a6b._googlecast._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "69643d3366316332623761396430653463356638613662316332643365346635613662",
+        "63643d3041314232433344344535463630373138323933413442354336443745384639",
+        "726d3d",
+        "76653d3035",
+        "6d643d4368726f6d656361737420556c747261",
+        "69633d2f73657475702f69636f6e2e706e67",
+        "666e3d4c6976696e6720526f6f6d205456",
+        "63613d34313031",
+        "73743d30",
+        "62733d464138464341394531413242",
+        "6e663d31",
+        "72733d"
+       ],
+       "txt": {
+        "id": "3f1c2b7a9d0e4c5f8a6b1c2d3e4f5a6b",
+        "cd": "0A1B2C3D4E5F60718293A4B5C6D7E8F9",
+        "rm": "",
+        "ve": "05",
+        "md": "Chromecast Ultra",
+        "ic": "/setup/icon.png",
+        "fn": "Living Room TV",
+        "ca": "4101",
+        "st": "0",
+        "bs": "FA8FCA9E1A2B",
+        "nf": "1",
+        "rs": ""
+       }
+      }
+     },
+     {
+      "name": "3f1c2b7a-9d0e-4c5f-8a6b-1c2d3e4f5a6b.local",
+      "type": 1,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "A",
+       "address": "192.168.1.50"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "appletv",
+   "from": "192.168.1.60",
+   "hex": "000084000000000300000009085f616972706c6179045f746370056c6f63616c00000c000100001194000e0b4c6976696e6720526f6f6dc00c055f72616f70c015000c000100001194001b18413842314332443345344635404c6976696e6720526f6f6dc0390f5f636f6d70616e696f6e2d6c696e6bc015000c000100001194000e0b4c6976696e6720526f6f6dc066c02b00218001000000780019000000001b580b4c6976696e672d526f6f6d056c6f63616c00c02b001080010000119400900561636c3d301a64657669636569643d41383a42313a43323a44333a45343a46351e66656174757265733d307834413746444644352c307842433135374644450d666c6167733d30783138363434116d6f64656c3d4170706c65545631312c310b6f73766572733d31372e340d70726f746f766572733d312e3110737263766572733d3735302e31342e310476763d32c04b00218001000000780019000000001b580b4c6976696e672d526f6f6d056c6f63616c00c04b001080010000119400740a636e3d302c312c322c330764613d747275650865743d302c332c351866743d307834413746444644352c307842433135374644450e616d3d4170706c65545631312c31086d643d302c312c320a73663d307831383634340674703d55445008766e3d36353533370b76733d3735302e31342e31c0820021800100000078001900000000c0010b4c6976696e672d526f6f6d056c6f63616c00c082001080010000119400560772704d61633d30117270484e3d3663336131653266396230640c7270466c3d3078333637383211727048413d3965386637613662356334640a727056723d3533302e3611727048493d3161326233633464356536660b4c6976696e672d526f6f6dc01a00018001000000780004c0a8013cc27d001c8001000000780010fe800000000000001c2b3cfffe4d5e6fc27d001c8001000000780010fd123456789a00010000000000000060",
+   "dnslib": {
+    "header": {
+     "id": 0,
+     "qr": true,
+     "opcode": 0,
+     "aa": true,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 0,
+     "ancount": 3,
+     "nscount": 0,
+     "arcount": 9
+    },
+    "questions": [],
+    "answers": [
+     {
+      "name": "_airplay._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "Living Room._airplay._tcp.local"
+      }
+     },
+     {
+      "name": "_raop._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "A8B1C2D3E4F5@Living Room._raop._tcp.local"
+      }
+     },
+     {
+      "name": "_companion-link._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "Living Room._companion-link._tcp.local"
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": [
+     {
+      "name": "Living Room._airplay._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 7000,
+       "target": "Living-Room.local"
+      }
+     },
+     {
+      "name": "Living Room._airplay._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "61636c3d30",
+        "64657669636569643d41383a42313a43323a44333a45343a4635",
+        "66656174757265733d307834413746444644352c30784243313537464445",
+        "666c6167733d30783138363434",
+        "6d6f64656c3d4170706c65545631312c31",
+        "6f73766572733d31372e34",
+        "70726f746f766572733d312e31",
+        "737263766572733d3735302e31342e31",
+        "76763d32"
+       ],
+       "txt": {
+        "acl": "0",
+        "deviceid": "A8:B1:C2:D3:E4:F5",
+        "features": "0x4A7FDFD5,0xBC157FDE",
+        "flags": "0x18644",
+        "model": "AppleTV11,1",
+        "osvers": "17.4",
+        "protovers": "1.1",
+        "srcvers": "750.14.1",
+        "vv": "2"
+       }
+      }
+     },
+     {
+      "name": "A8B1C2D3E4F5@Living Room._raop._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 7000,
+       "target": "Living-Room.local"
+      }
+     },
+     {
+      "name": "A8B1C2D3E4F5@Living Room._raop._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "636e3d302c312c322c33",
+        "64613d74727565",
+        "65743d302c332c35",
+        "66743d307834413746444644352c30784243313537464445",
+        "616d3d4170706c65545631312c31",
+        "6d643d302c312c32",
+        "73663d30783138363434",
+        "74703d554450",
+        "766e3d3635353337",
+        "76733d3735302e31342e31"
+       ],
+       "txt": {
+        "cn": "0,1,2,3",
+        "da": "true",
+        "et": "0,3,5",
+        "ft": "0x4A7FDFD5,0xBC157FDE",
+        "am": "AppleTV11,1",
+        "md": "0,1,2",
+        "sf": "0x18644",
+        "tp": "UDP",
+        "vn": "65537",
+        "vs": "750.14.1"
+       }
+      }
+     },
+     {
+      "name": "Living Room._companion-link._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 49153,
+       "target": "Living-Room.local"
+      }
+     },
+     {
+      "name": "Living Room._companion-link._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "72704d61633d30",
+        "7270484e3d366333613165326639623064",
+        "7270466c3d30783336373832",
+        "727048413d396538663761366235633464",
+        "727056723d3533302e36",
+        "727048493d316132623363346435653666"
+       ],
+       "txt": {
+        "rpmac": "0",
+        "rphn": "6c3a1e2f9b0d",
+        "rpfl": "0x36782",
+        "rpha": "9e8f7a6b5c4d",
+        "rpvr": "530.6",
+        "rphi": "1a2b3c4d5e6f"
+       }
+      }
+     },
+     {
+      "name": "Living-Room.local",
+      "type": 1,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "A",
+       "address": "192.168.1.60"
+      }
+     },
+     {
+      "name": "Living-Room.local",
+      "type": 28,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "AAAA",
+       "address": "fe80::1c2b:3cff:fe4d:5e6f",
+       "dnslib": "fe80::1c2b:3cff:fe4d:5e6f"
+      }
+     },
+     {
+      "name": "Living-Room.local",
+      "type": 28,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "AAAA",
+       "address": "fd12:3456:789a:1::60",
+       "dnslib": "fd12:3456:789a:1::60"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "printer",
+   "from": "192.168.1.70",
+   "hex": "000084000000000300000005045f697070045f746370056c6f63616c00000c00010000119400211e4850204c617365724a65742050726f204d3430346e205b4131423243335dc00c0a5f756e6976657273616c045f737562c00c000c0001000011940002c027065f757363616ec011000c00010000119400211e4850204c617365724a65742050726f204d3430346e205b4131423243335dc066c02700218001000000780016000000000277084850413142324333056c6f63616c00c0270010800100001194013d09747874766572733d310871746f74616c3d310c72703d6970702f7072696e741874793d4850204c617365724a65742050726f204d3430346e1f70726f647563743d284850204c617365724a65742050726f204d3430346e294170646c3d6170706c69636174696f6e2f6f637465742d73747265616d2c6170706c69636174696f6e2f7064662c696d6167652f7572662c696d6167652f6a70656729555549443d35363465343333332d343833302d333933382d333733352d61306231633264336534663507436f6c6f723d46084475706c65783d540a7573625f4d46473d48501d7573625f4d444c3d4850204c617365724a65742050726f204d3430346e0b7072696f726974793d31303161646d696e75726c3d687474703a2f2f48504131423243332e6c6f63616c2e2f236849642d7067446576696365496e666fc07900218001000000780016000000001f90084850413142324333056c6f63616c00c0790010800100001194007109747874766572733d311874793d4850204c617365724a65742050726f204d3430346e0772733d6553434c09766572733d322e36331e70646c3d6170706c69636174696f6e2f7064662c696d6167652f6a7065671263733d636f6c6f722c677261797363616c650969733d706c6174656e084850413142324333c01600018001000000780004c0a80146",
+   "dnslib": {
+    "header": {
+     "id": 0,
+     "qr": true,
+     "opcode": 0,
+     "aa": true,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 0,
+     "ancount": 3,
+     "nscount": 0,
+     "arcount": 5
+    },
+    "questions": [],
+    "answers": [
+     {
+      "name": "_ipp._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "HP LaserJet Pro M404n [A1B2C3]._ipp._tcp.local"
+      }
+     },
+     {
+      "name": "_universal._sub._ipp._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "HP LaserJet Pro M404n [A1B2C3]._ipp._tcp.local"
+      }
+     },
+     {
+      "name": "_uscan._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "HP LaserJet Pro M404n [A1B2C3]._uscan._tcp.local"
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": [
+     {
+      "name": "HP LaserJet Pro M404n [A1B2C3]._ipp._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 631,
+       "target": "HPA1B2C3.local"
+      }
+     },
+     {
+      "name": "HP LaserJet Pro M404n [A1B2C3]._ipp._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "747874766572733d31",
+        "71746f74616c3d31",
+        "72703d6970702f7072696e74",
+        "74793d4850204c617365724a65742050726f204d3430346e",
+        "70726f647563743d284850204c617365724a65742050726f204d3430346e29",
+        "70646c3d6170706c69636174696f6e2f6f637465742d73747265616d2c6170706c69636174696f6e2f7064662c696d6167652f7572662c696d6167652f6a706567",
+        "555549443d35363465343333332d343833302d333933382d333733352d613062316332643365346635",
+        "436f6c6f723d46",
+        "4475706c65783d54",
+        "7573625f4d46473d4850",
+        "7573625f4d444c3d4850204c617365724a65742050726f204d3430346e",
+        "7072696f726974793d3130",
+        "61646d696e75726c3d687474703a2f2f48504131423243332e6c6f63616c2e2f236849642d7067446576696365496e666f"
+       ],
+       "txt": {
+        "txtvers": "1",
+        "qtotal": "1",
+        "rp": "ipp/print",
+        "ty": "HP LaserJet Pro M404n",
+        "product": "(HP LaserJet Pro M404n)",
+        "pdl": "application/octet-stream,application/pdf,image/urf,image/jpeg",
+        "uuid": "564e4333-4830-3938-3735-a0b1c2d3e4f5",
+        "color": "F",
+        "duplex": "T",
+        "usb_mfg": "HP",
+        "usb_mdl": "HP LaserJet Pro M404n",
+        "priority": "10",
+        "adminurl": "http://HPA1B2C3.local./#hId-pgDeviceInfo"
+       }
+      }
+     },
+     {
+      "name": "HP LaserJet Pro M404n [A1B2C3]._uscan._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 8080,
+       "target": "HPA1B2C3.local"
+      }
+     },
+     {
+      "name": "HP LaserJet Pro M404n [A1B2C3]._uscan._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "747874766572733d31",
+        "74793d4850204c617365724a65742050726f204d3430346e",
+        "72733d6553434c",
+        "766572733d322e3633",
+        "70646c3d6170706c69636174696f6e2f7064662c696d6167652f6a706567",
+        "63733d636f6c6f722c677261797363616c65",
+        "69733d706c6174656e"
+       ],
+       "txt": {
+        "txtvers": "1",
+        "ty": "HP LaserJet Pro M404n",
+        "rs": "eSCL",
+        "vers": "2.63",
+        "pdl": "application/pdf,image/jpeg",
+        "cs": "color,grayscale",
+        "is": "platen"
+       }
+      }
+     },
+     {
+      "name": "HPA1B2C3.local",
+      "type": 1,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "A",
+       "address": "192.168.1.70"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "sonos",
+   "from": "192.168.1.80",
+   "hex": "000084000000000200000005065f736f6e6f73045f746370056c6f63616c00000c00010000119400232052494e434f4e5f3438413642384330464645453031343030404b69746368656ec00c105f73706f746966792d636f6e6e656374c013000c000100001194000a074b69746368656ec04cc029002180010000007800200000000005a312536f6e6f732d343841364238433046464545056c6f63616c00c029001080010000119400be32696e666f3d2f6170692f76312f706c61796572732f52494e434f4e5f34384136423843304646454530313430302f696e666f06766572733d331070726f746f766572733d312e32342e311c6d686869643d536f6e6f735f6162636465666768696a6b6c6d6e6f70186c6f636174696f6e69643d6c635f303132333435363738393c6c6f636174696f6e3d687474703a2f2f3139322e3136382e312e38303a313430302f786d6c2f6465766963655f6465736372697074696f6e2e786d6cc0690021800100000078002000000000057812536f6e6f732d343841364238433046464545056c6f63616c00c0690010800100001194001d0b56455253494f4e3d312e301043506174683d2f73706f746966797a6312536f6e6f732d343841364238433046464545c01800018001000000780004c0a80150",
+   "dnslib": {
+    "header": {
+     "id": 0,
+     "qr": true,
+     "opcode": 0,
+     "aa": true,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 0,
+     "ancount": 2,
+     "nscount": 0,
+     "arcount": 5
+    },
+    "questions": [],
+    "answers": [
+     {
+      "name": "_sonos._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "RINCON_48A6B8C0FFEE01400@Kitchen._sonos._tcp.local"
+      }
+     },
+     {
+      "name": "_spotify-connect._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "Kitchen._spotify-connect._tcp.local"
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": [
+     {
+      "name": "RINCON_48A6B8C0FFEE01400@Kitchen._sonos._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 1443,
+       "target": "Sonos-48A6B8C0FFEE.local"
+      }
+     },
+     {
+      "name": "RINCON_48A6B8C0FFEE01400@Kitchen._sonos._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "696e666f3d2f6170692f76312f706c61796572732f52494e434f4e5f34384136423843304646454530313430302f696e666f",
+        "766572733d33",
+        "70726f746f766572733d312e32342e31",
+        "6d686869643d536f6e6f735f6162636465666768696a6b6c6d6e6f70",
+        "6c6f636174696f6e69643d6c635f30313233343536373839",
+        "6c6f636174696f6e3d687474703a2f2f3139322e3136382e312e38303a313430302f786d6c2f6465766963655f6465736372697074696f6e2e786d6c"
+       ],
+       "txt": {
+        "info": "/api/v1/players/RINCON_48A6B8C0FFEE01400/info",
+        "vers": "3",
+        "protovers": "1.24.1",
+        "mhhid": "Sonos_abcdefghijklmnop",
+        "locationid": "lc_0123456789",
+        "location": "http://192.168.1.80:1400/xml/device_description.xml"
+       }
+      }
+     },
+     {
+      "name": "Kitchen._spotify-connect._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 1400,
+       "target": "Sonos-48A6B8C0FFEE.local"
+      }
+     },
+     {
+      "name": "Kitchen._spotify-connect._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "56455253494f4e3d312e30",
+        "43506174683d2f73706f746966797a63"
+       ],
+       "txt": {
+        "version": "1.0",
+        "cpath": "/spotifyzc"
+       }
+      }
+     },
+     {
+      "name": "Sonos-48A6B8C0FFEE.local",
+      "type": 1,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "A",
+       "address": "192.168.1.80"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "androidtv",
+   "from": "192.168.1.85",
+   "hex": "000084000000000200000006115f616e64726f6964747672656d6f746532045f746370056c6f63616c00000c00010000119400100d42524156494120344b20564832c00c0b5f676f6f676c6563617374c01e000c0001000000780019164252415649412d344b2d5648322d3662316530633261c044c0340021800100000078001500000000194207416e64726f6964056c6f63616c00c034001080010000119400151462743d41303a42313a43323a44333a45343a4635c05c00218001000000780032000000001f492436623165306332612d313131312d323232322d333333332d343434343535353536363636056c6f63616c00c05c0010800100001194005c2369643d3662316530633261313131313232323233333333343434343535353536363636106d643d42524156494120344b205648320d666e3d426564726f6f6d2054560963613d3236343730390473743d300576653d30350372733d07416e64726f6964c02300018001000000780004c0a801552436623165306332612d313131312d323232322d333333332d343434343535353536363636c02300018001000000780004c0a80155",
+   "dnslib": {
+    "header": {
+     "id": 0,
+     "qr": true,
+     "opcode": 0,
+     "aa": true,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 0,
+     "ancount": 2,
+     "nscount": 0,
+     "arcount": 6
+    },
+    "questions": [],
+    "answers": [
+     {
+      "name": "_androidtvremote2._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "BRAVIA 4K VH2._androidtvremote2._tcp.local"
+      }
+     },
+     {
+      "name": "_googlecast._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 120,
+      "data": {
+       "kind": "PTR",
+       "target": "BRAVIA-4K-VH2-6b1e0c2a._googlecast._tcp.local"
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": [
+     {
+      "name": "BRAVIA 4K VH2._androidtvremote2._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 6466,
+       "target": "Android.local"
+      }
+     },
+     {
+      "name": "BRAVIA 4K VH2._androidtvremote2._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "62743d41303a42313a43323a44333a45343a4635"
+       ],
+       "txt": {
+        "bt": "A0:B1:C2:D3:E4:F5"
+       }
+      }
+     },
+     {
+      "name": "BRAVIA-4K-VH2-6b1e0c2a._googlecast._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 8009,
+       "target": "6b1e0c2a-1111-2222-3333-444455556666.local"
+      }
+     },
+     {
+      "name": "BRAVIA-4K-VH2-6b1e0c2a._googlecast._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "69643d3662316530633261313131313232323233333333343434343535353536363636",
+        "6d643d42524156494120344b20564832",
+        "666e3d426564726f6f6d205456",
+        "63613d323634373039",
+        "73743d30",
+        "76653d3035",
+        "72733d"
+       ],
+       "txt": {
+        "id": "6b1e0c2a111122223333444455556666",
+        "md": "BRAVIA 4K VH2",
+        "fn": "Bedroom TV",
+        "ca": "264709",
+        "st": "0",
+        "ve": "05",
+        "rs": ""
+       }
+      }
+     },
+     {
+      "name": "Android.local",
+      "type": 1,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "A",
+       "address": "192.168.1.85"
+      }
+     },
+     {
+      "name": "6b1e0c2a-1111-2222-3333-444455556666.local",
+      "type": 1,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "A",
+       "address": "192.168.1.85"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "adb",
+   "from": "192.168.1.90",
+   "hex": "000084000000000100000003105f6164622d746c732d636f6e6e656374045f746370056c6f63616c00000c0001000000780019166164622d5235384e313241424344452d5879315a3261c00cc0330021800100000078001700000000911909416e64726f69642d32056c6f63616c00c0330010800100000078001f1e763d4144425f5345435552455f534552564943455f56455253494f4e5f3109416e64726f69642d32c02200018001000000780004c0a8015a",
+   "dnslib": {
+    "header": {
+     "id": 0,
+     "qr": true,
+     "opcode": 0,
+     "aa": true,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 0,
+     "ancount": 1,
+     "nscount": 0,
+     "arcount": 3
+    },
+    "questions": [],
+    "answers": [
+     {
+      "name": "_adb-tls-connect._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 120,
+      "data": {
+       "kind": "PTR",
+       "target": "adb-R58N12ABCDE-Xy1Z2a._adb-tls-connect._tcp.local"
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": [
+     {
+      "name": "adb-R58N12ABCDE-Xy1Z2a._adb-tls-connect._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 37145,
+       "target": "Android-2.local"
+      }
+     },
+     {
+      "name": "adb-R58N12ABCDE-Xy1Z2a._adb-tls-connect._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "763d4144425f5345435552455f534552564943455f56455253494f4e5f31"
+       ],
+       "txt": {
+        "v": "ADB_SECURE_SERVICE_VERSION_1"
+       }
+      }
+     },
+     {
+      "name": "Android-2.local",
+      "type": 1,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "A",
+       "address": "192.168.1.90"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "homekit",
+   "from": "fe80::2a0:c9ff:fe12:3456",
+   "hex": "000084000000000100000004045f686170045f746370056c6f63616c00000c00010000119400120f45766520456e657267792031413242c00cc0270021800100000078001d0000000000500f4576652d456e657267792d31413242056c6f63616c00c027001080010000119400590463233d330466663d311469643d41413a42423a43433a44443a45453a4646176d643d45766520456e6572677920323045424f383330310670763d312e310473233d310473663d300463693d370b73683d713276345a673d3d0f4576652d456e657267792d31413242c016001c8001000000780010fe8000000000000002a0c9fffe123456c0c7001c8001000000780010fd0000000000000002a0c9fffe123456",
+   "dnslib": {
+    "header": {
+     "id": 0,
+     "qr": true,
+     "opcode": 0,
+     "aa": true,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 0,
+     "ancount": 1,
+     "nscount": 0,
+     "arcount": 4
+    },
+    "questions": [],
+    "answers": [
+     {
+      "name": "_hap._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "Eve Energy 1A2B._hap._tcp.local"
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": [
+     {
+      "name": "Eve Energy 1A2B._hap._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 80,
+       "target": "Eve-Energy-1A2B.local"
+      }
+     },
+     {
+      "name": "Eve Energy 1A2B._hap._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "63233d33",
+        "66663d31",
+        "69643d41413a42423a43433a44443a45453a4646",
+        "6d643d45766520456e6572677920323045424f38333031",
+        "70763d312e31",
+        "73233d31",
+        "73663d30",
+        "63693d37",
+        "73683d713276345a673d3d"
+       ],
+       "txt": {
+        "c#": "3",
+        "ff": "1",
+        "id": "AA:BB:CC:DD:EE:FF",
+        "md": "Eve Energy 20EBO8301",
+        "pv": "1.1",
+        "s#": "1",
+        "sf": "0",
+        "ci": "7",
+        "sh": "q2v4Zg=="
+       }
+      }
+     },
+     {
+      "name": "Eve-Energy-1A2B.local",
+      "type": 28,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "AAAA",
+       "address": "fe80::2a0:c9ff:fe12:3456",
+       "dnslib": "fe80::2a0:c9ff:fe12:3456"
+      }
+     },
+     {
+      "name": "Eve-Energy-1A2B.local",
+      "type": 28,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "AAAA",
+       "address": "fd00::2a0:c9ff:fe12:3456",
+       "dnslib": "fd00::2a0:c9ff:fe12:3456"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "mac",
+   "from": "192.168.1.100",
+   "hex": "0000840000000003000000050f5f636f6d70616e696f6e2d6c696e6b045f746370056c6f63616c00000c0001000011940017144a616e65e2809973204d6163426f6f6b2050726fc00c045f736d62c01c000c0001000011940017144a616e65e2809973204d6163426f6f6b2050726fc049144a616e65e2809973204d6163426f6f6b2050726f0c5f6465766963652d696e666fc01c00100001000011940033146d6f64656c3d4d6163426f6f6b50726f31382c330a6f7378766572733d32331265636f6c6f723d3135372c3135372c313630c0320021800100000078001f00000000d431114a616e65732d4d6163426f6f6b2d50726f056c6f63616c00c032001080010000119400320772704d61633d31117270484e3d3066316532643363346235610c7270466c3d307832303030300a727056723d3534302e31c05a0021800100000078001f0000000001bd114a616e65732d4d6163426f6f6b2d50726f056c6f63616c00c05a0010800100001194000100114a616e65732d4d6163426f6f6b2d50726fc02100018001000000780004c0a80164",
+   "dnslib": {
+    "header": {
+     "id": 0,
+     "qr": true,
+     "opcode": 0,
+     "aa": true,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 0,
+     "ancount": 3,
+     "nscount": 0,
+     "arcount": 5
+    },
+    "questions": [],
+    "answers": [
+     {
+      "name": "_companion-link._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "Jane’s MacBook Pro._companion-link._tcp.local"
+      }
+     },
+     {
+      "name": "_smb._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "Jane’s MacBook Pro._smb._tcp.local"
+      }
+     },
+     {
+      "name": "Jane’s MacBook Pro._device-info._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "6d6f64656c3d4d6163426f6f6b50726f31382c33",
+        "6f7378766572733d3233",
+        "65636f6c6f723d3135372c3135372c313630"
+       ],
+       "txt": {
+        "model": "MacBookPro18,3",
+        "osxvers": "23",
+        "ecolor": "157,157,160"
+       }
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": [
+     {
+      "name": "Jane’s MacBook Pro._companion-link._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 54321,
+       "target": "Janes-MacBook-Pro.local"
+      }
+     },
+     {
+      "name": "Jane’s MacBook Pro._companion-link._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "72704d61633d31",
+        "7270484e3d306631653264336334623561",
+        "7270466c3d30783230303030",
+        "727056723d3534302e31"
+       ],
+       "txt": {
+        "rpmac": "1",
+        "rphn": "0f1e2d3c4b5a",
+        "rpfl": "0x20000",
+        "rpvr": "540.1"
+       }
+      }
+     },
+     {
+      "name": "Jane’s MacBook Pro._smb._tcp.local",
+      "type": 33,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "SRV",
+       "priority": 0,
+       "weight": 0,
+       "port": 445,
+       "target": "Janes-MacBook-Pro.local"
+      }
+     },
+     {
+      "name": "Jane’s MacBook Pro._smb._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        ""
+       ],
+       "txt": {}
+      }
+     },
+     {
+      "name": "Janes-MacBook-Pro.local",
+      "type": 1,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "A",
+       "address": "192.168.1.100"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "query_known_answer",
+   "from": "192.168.1.20",
+   "hex": "0000000000010001000000000b5f676f6f676c6563617374045f746370056c6f63616c00000c8001c00c000c000100000bb80017144b69746368656e2d737065616b65722d30663065c00c",
+   "dnslib": {
+    "header": {
+     "id": 0,
+     "qr": false,
+     "opcode": 0,
+     "aa": false,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 1,
+     "ancount": 1,
+     "nscount": 0,
+     "arcount": 0
+    },
+    "questions": [
+     {
+      "name": "_googlecast._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     }
+    ],
+    "answers": [
+     {
+      "name": "_googlecast._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 3000,
+      "data": {
+       "kind": "PTR",
+       "target": "Kitchen-speaker-0f0e._googlecast._tcp.local"
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": []
+   }
+  },
+  {
+   "name": "goodbye",
+   "from": "192.168.1.50",
+   "hex": "0000840000000001000000000b5f676f6f676c6563617374045f746370056c6f63616c00000c0001000000000034314368726f6d65636173742d556c7472612d3366316332623761396430653463356638613662316332643365346635613662c00c",
+   "dnslib": {
+    "header": {
+     "id": 0,
+     "qr": true,
+     "opcode": 0,
+     "aa": true,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 0,
+     "ancount": 1,
+     "nscount": 0,
+     "arcount": 0
+    },
+    "questions": [],
+    "answers": [
+     {
+      "name": "_googlecast._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 0,
+      "data": {
+       "kind": "PTR",
+       "target": "Chromecast-Ultra-3f1c2b7a9d0e4c5f8a6b1c2d3e4f5a6b._googlecast._tcp.local"
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": []
+   }
+  },
+  {
+   "name": "edge",
+   "from": "192.168.1.110",
+   "hex": "2a2a840000000002000000020a4d792e5072696e746572055f68747470045f746370056c6f63616c000010000100001194003c094b65793d56616c7565076b65793d64757004666c616706656d7074793d083d6e6f76616c75650862696e3dfffe0001000a55505045523d43617365c017000c0001000011940002c00c0445646765c017002f800100000078001e0445646765055f68747470045f746370056c6f63616c0000050000800040c07d000d000100000078000c0541524d3634054c696e7578",
+   "dnslib": {
+    "header": {
+     "id": 10794,
+     "qr": true,
+     "opcode": 0,
+     "aa": true,
+     "tc": false,
+     "rd": false,
+     "ra": false,
+     "rcode": 0,
+     "qdcount": 0,
+     "ancount": 2,
+     "nscount": 0,
+     "arcount": 2
+    },
+    "questions": [],
+    "answers": [
+     {
+      "name": "My\\.Printer._http._tcp.local",
+      "type": 16,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "TXT",
+       "strings_hex": [
+        "4b65793d56616c7565",
+        "6b65793d647570",
+        "666c6167",
+        "656d7074793d",
+        "3d6e6f76616c7565",
+        "62696e3dfffe0001",
+        "",
+        "55505045523d43617365"
+       ],
+       "txt": {
+        "key": "Value",
+        "flag": true,
+        "empty": "",
+        "bin": "��\u0000\u0001",
+        "upper": "Case"
+       }
+      }
+     },
+     {
+      "name": "_http._tcp.local",
+      "type": 12,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 4500,
+      "data": {
+       "kind": "PTR",
+       "target": "My\\.Printer._http._tcp.local"
+      }
+     }
+    ],
+    "authorities": [],
+    "additionals": [
+     {
+      "name": "Edge._http._tcp.local",
+      "type": 47,
+      "class": 1,
+      "cache_flush": true,
+      "ttl": 120,
+      "data": {
+       "kind": "raw",
+       "dnslib": "Edge._http._tcp.local. TXT SRV",
+       "raw_hex": "0445646765055f68747470045f746370056c6f63616c0000050000800040"
+      }
+     },
+     {
+      "name": "Edge._http._tcp.local",
+      "type": 13,
+      "class": 1,
+      "cache_flush": false,
+      "ttl": 120,
+      "data": {
+       "kind": "raw",
+       "dnslib": "\\# 12 0541524D3634054C696E7578",
+       "raw_hex": "0541524d3634054c696e7578"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "malformed": [
+  {
+   "name": "pointer_self_loop",
+   "hex": "000084000001000000000000c00c000c0001",
+   "dnslib": "rejected",
+   "dnslib_error": "DNSError: Error unpacking DNSQuestion [offset=14]: Recursive pointer in DNSLabel [offset=14,pointer=12,length=18]"
+  },
+  {
+   "name": "pointer_two_cycle",
+   "hex": "000084000001000000000000c00ec00c000c0001",
+   "dnslib": "rejected",
+   "dnslib_error": "DNSError: Error unpacking DNSQuestion [offset=14]: Invalid pointer in DNSLabel [offset=14,pointer=14,length=20]"
+  },
+  {
+   "name": "pointer_out_of_bounds",
+   "hex": "000084000001000000000000c0ff000c0001",
+   "dnslib": "rejected",
+   "dnslib_error": "DNSError: Error unpacking DNSQuestion [offset=14]: Invalid pointer in DNSLabel [offset=14,pointer=255,length=18]"
+  },
+  {
+   "name": "truncated",
+   "hex": "0000840000000001000000030b5f676f6f676c6563617374045f746370056c6f63616c00000c0001000000780034314368726f6d65636173742d556c7472612d3366316332623761396430653463356638613662316332643365346635613662c00cc02e00218001000000780032000000001f492433663163326237612d396430652d346335662d386136622d316332643365346635613662056c6f63616c00c02e001080010000119400b12369643d33663163326237613964306534633566386136623163326433653466356136622363643d3041314232433344344535463630373138323933413442354336443745",
+   "dnslib": "rejected",
+   "dnslib_error": "DNSError: Error unpacking TXT [offset=209]: Not enough bytes [offset=209,remaining=32,requested=35]"
+  },
+  {
+   "name": "header_only_5_bytes",
+   "hex": "0000840000",
+   "dnslib": "rejected",
+   "dnslib_error": "DNSError: Error unpacking DNSHeader [offset=0]: Not enough bytes [offset=0,remaining=5,requested=12]"
+  },
+  {
+   "name": "label_type_0x40",
+   "hex": "0000840000010000000000004161626300000c0001",
+   "dnslib": "rejected",
+   "dnslib_error": "DNSError: Error unpacking DNSQuestion [offset=13]: Not enough bytes [offset=13,remaining=8,requested=65]"
+  },
+  {
+   "name": "rdlength_past_end",
+   "hex": "0000840000000001000000000161056c6f63616c00000100010000007800c8c0a80101",
+   "dnslib": "accepted",
+   "dnslib_error": null
+  },
+  {
+   "name": "a_record_3_bytes",
+   "hex": "0000840000000001000000000161056c6f63616c0000010001000000780003c0a801",
+   "dnslib": "rejected",
+   "dnslib_error": "DNSError: Error unpacking A [offset=31]: Not enough bytes [offset=31,remaining=3,requested=4]"
+  },
+  {
+   "name": "name_over_255_bytes",
+   "hex": "0000840000010000000000003f6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161613f6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161613f6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161613f6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161613f61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616100000c0001",
+   "dnslib": "accepted",
+   "dnslib_error": null
+  },
+  {
+   "name": "txt_string_past_rdata",
+   "hex": "0000840000000001000000000161056c6f63616c000010000100000078000305616263646566",
+   "dnslib": "rejected",
+   "dnslib_error": "DNSError: Invalid TXT record: len(5) > RD len(3)"
+  },
+  {
+   "name": "answer_count_too_high",
+   "hex": "0000840000000003000000000161056c6f63616c0000010001000000780004c0a80101",
+   "dnslib": "rejected",
+   "dnslib_error": "DNSError: Error unpacking RR [offset=35]: Not enough bytes [offset=35,remaining=0,requested=1]"
+  }
+ ],
+ "queries": [
+  {
+   "label": "single PTR (QM)",
+   "id": 0,
+   "hex": "0000000000010000000000000b5f676f6f676c6563617374045f746370056c6f63616c00000c0001",
+   "dnslib": {
+    "id": 0,
+    "qr": false,
+    "rd": false,
+    "questions": [
+     {
+      "name": "_googlecast._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": false
+     }
+    ]
+   }
+  },
+  {
+   "label": "single PTR with QU bit",
+   "id": 0,
+   "hex": "000000000001000000000000085f616972706c6179045f746370056c6f63616c00000c8001",
+   "dnslib": {
+    "id": 0,
+    "qr": false,
+    "rd": false,
+    "questions": [
+     {
+      "name": "_airplay._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     }
+    ]
+   }
+  },
+  {
+   "label": "service enumeration with id",
+   "id": 4660,
+   "hex": "123400000001000000000000095f7365727669636573075f646e732d7364045f756470056c6f63616c00000c0001",
+   "dnslib": {
+    "id": 4660,
+    "qr": false,
+    "rd": false,
+    "questions": [
+     {
+      "name": "_services._dns-sd._udp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": false
+     }
+    ]
+   }
+  },
+  {
+   "label": "mixed types",
+   "id": 0,
+   "hex": "0000000000060000000000000b4c6976696e6720526f6f6d085f616972706c6179045f746370056c6f63616c00002100010b4c6976696e6720526f6f6d085f616972706c6179045f746370056c6f63616c00001080010b6c6976696e672d726f6f6d056c6f63616c00000100010b6c6976696e672d726f6f6d056c6f63616c00001c00010a4d792e5072696e746572045f697070045f746370056c6f63616c0000ff000105436166c3a9055f68747470045f746370056c6f63616c0000100001",
+   "dnslib": {
+    "id": 0,
+    "qr": false,
+    "rd": false,
+    "questions": [
+     {
+      "name": "Living Room._airplay._tcp.local",
+      "type": 33,
+      "class": 1,
+      "unicastResponse": false
+     },
+     {
+      "name": "Living Room._airplay._tcp.local",
+      "type": 16,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "living-room.local",
+      "type": 1,
+      "class": 1,
+      "unicastResponse": false
+     },
+     {
+      "name": "living-room.local",
+      "type": 28,
+      "class": 1,
+      "unicastResponse": false
+     },
+     {
+      "name": "My\\.Printer._ipp._tcp.local",
+      "type": 255,
+      "class": 1,
+      "unicastResponse": false
+     },
+     {
+      "name": "Café._http._tcp.local",
+      "type": 16,
+      "class": 1,
+      "unicastResponse": false
+     }
+    ]
+   }
+  },
+  {
+   "label": "browse all MDNS_SERVICES (QU)",
+   "id": 0,
+   "hex": "0000000000160000000000000b5f676f6f676c6563617374045f746370056c6f63616c00000c8001085f616972706c6179045f746370056c6f63616c00000c8001055f72616f70045f746370056c6f63616c00000c8001115f616e64726f6964747672656d6f746532045f746370056c6f63616c00000c80010b5f616d7a6e2d77706c6179045f746370056c6f63616c00000c8001105f73706f746966792d636f6e6e656374045f746370056c6f63616c00000c8001065f736f6e6f73045f746370056c6f63616c00000c8001045f697070045f746370056c6f63616c00000c8001055f69707073045f746370056c6f63616c00000c8001085f7072696e746572045f746370056c6f63616c00000c80010f5f70646c2d6461746173747265616d045f746370056c6f63616c00000c8001085f7363616e6e6572045f746370056c6f63616c00000c8001065f757363616e045f746370056c6f63616c00000c8001045f686170045f746370056c6f63616c00000c80010f5f636f6d70616e696f6e2d6c696e6b045f746370056c6f63616c00000c80010e5f6170706c652d6d6f6264657632045f746370056c6f63616c00000c8001105f6164622d746c732d636f6e6e656374045f746370056c6f63616c00000c8001105f6164622d746c732d70616972696e67045f746370056c6f63616c00000c8001045f736d62045f746370056c6f63616c00000c80010b5f6166706f766572746370045f746370056c6f63616c00000c8001055f68747470045f746370056c6f63616c00000c80010c5f6465766963652d696e666f045f746370056c6f63616c00000c8001",
+   "dnslib": {
+    "id": 0,
+    "qr": false,
+    "rd": false,
+    "questions": [
+     {
+      "name": "_googlecast._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_airplay._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_raop._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_androidtvremote2._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_amzn-wplay._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_spotify-connect._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_sonos._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_ipp._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_ipps._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_printer._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_pdl-datastream._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_scanner._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_uscan._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_hap._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_companion-link._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_apple-mobdev2._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_adb-tls-connect._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_adb-tls-pairing._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_smb._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_afpovertcp._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_http._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     },
+     {
+      "name": "_device-info._tcp.local",
+      "type": 12,
+      "class": 1,
+      "unicastResponse": true
+     }
+    ]
+   }
+  }
+ ]
+}

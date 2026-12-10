@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<root xmlns='urn:schemas-upnp-org:device-1-0' xmlns:sec='http://www.sec.co.kr/dlna' xmlns:dlna='urn:schemas-dlna-org:device-1-0'>
+ <specVersion>
+  <major>1</major>
+  <minor>0</minor>
+ </specVersion>
+ <device>
+  <deviceType>urn:samsung.com:device:RemoteControlReceiver:1</deviceType>
+  <friendlyName>[TV] Samsung Q80 Series (65)</friendlyName>
+  <manufacturer>Samsung Electronics</manufacturer>
+  <manufacturerURL>http://www.samsung.com/sec</manufacturerURL>
+  <modelDescription>Samsung TV RCR</modelDescription>
+  <modelName>QN65Q80TAFXZA</modelName>
+  <modelNumber>1.0</modelNumber>
+  <modelURL>http://www.samsung.com/sec</modelURL>
+  <serialNumber>20090804RCR</serialNumber>
+  <UDN>uuid:2b6c4f3e-0a1b-4c2d-9e8f-7a6b5c4d3e2f</UDN>
+  <sec:deviceID>ABCDEFGHIJKLM</sec:deviceID>
+  <sec:ProductCap>Resolution:3840X2160,ImageZoom,ImageRotate,Y2020,ENC</sec:ProductCap>
+  <dlna:X_DLNADOC>DMR-1.50</dlna:X_DLNADOC>
+  <serviceList>
+   <service>
+    <serviceType>urn:samsung.com:service:MultiScreenService:1</serviceType>
+    <serviceId>urn:samsung.com:serviceId:MultiScreenService</serviceId>
+    <controlURL>/smp_9_</controlURL>
+    <eventSubURL>/smp_10_</eventSubURL>
+    <SCPDURL>/smp_8_</SCPDURL>
+   </service>
+  </serviceList>
+  <sec:Capabilities>
+   <sec:Capability name='samsung:multiscreen:1' port='8001' location='/ms/1.0/'/>
+  </sec:Capabilities>
+ </device>
+</root>
