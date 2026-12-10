@@ -120,6 +120,14 @@ describe("Linux", () => {
     const d = parseLsblk(fx("lsblk.json"));
     expect(d.map((x) => [x.name, x.details?.Mounted])).toEqual([["SanDisk Extreme SSD", "/media/u/EXTREME"], ["Generic SD/MMC CRW", "/media/u/EOS_DIGITAL"]]);
   });
+  it("lsblk (recorded, util-linux 2.39 on a VM): virtio disks and zram are not devices; the same output with a USB stick finds only the stick", () => {
+    const raw = fx("lsblk-util-linux-2.39-vm.json");
+    expect(parseLsblk(raw)).toEqual([]);
+    const j = JSON.parse(raw);
+    Object.assign(j.blockdevices.find((d: any) => d.name === "vdb"), { tran: "usb", vendor: "SanDisk ", model: "Ultra", rm: true });
+    const d = parseLsblk(JSON.stringify(j));
+    expect(d.map((x) => [x.name, x.transport, x.details?.Device, x.details?.Mounted, x.details?.Removable])).toEqual([["SanDisk Ultra", "usb", "/dev/vdb", "/mnt/vol1", "yes"]]);
+  });
   it("v4l2 names: one entry per camera", () => {
     expect(parseV4l2({ video0: "HD Pro Webcam C920\n", video1: "HD Pro Webcam C920\n", video2: "USB3.0 Video: USB3.0 Video\n" }).map((d) => [d.name, d.kind])).toEqual([["HD Pro Webcam C920", "webcam"], ["USB3.0 Video: USB3.0 Video", "capture"]]);
   });

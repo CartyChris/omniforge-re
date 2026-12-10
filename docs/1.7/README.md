@@ -136,8 +136,8 @@ A new **Devices** tab ([artifact README](../../apps/claude-artifact/README.md)):
     the custom accent and tint keep every minimum.
   - e2e `backgrounds.spec` (3): runs under the production CSP, and covers the renderer label, persistence, reduced motion,
     and None drawing no canvas.
-  - `backgrounds-webgpu.spec` drives all four 3D backgrounds on a real (SwiftShader) WebGPU adapter. It needs an adapter,
-    so it skips where there is none, including CI.
+  - `backgrounds-webgpu.spec` drives all four 3D backgrounds with SwiftShader's software WebGPU adapter. It runs in CI,
+    where all four report `webgpu` (`renderers: Aurora:webgpu Particles:webgpu Starfield:webgpu Waves:webgpu`).
 - **Cost:** 4.7 KiB gzip on the initial bundle. three.js is a separate chunk.
 
 | Aurora (dark) | Waves (light) |
@@ -169,7 +169,7 @@ A new **Devices** tab ([artifact README](../../apps/claude-artifact/README.md)):
   descriptions, and both signed binaries carry the camera and audio-input entitlements from `entitlements.plist`.
 - **The artifact's installed-app scan** was not run inside the real Claude desktop app.
 - **WebGPU on a real GPU, and the 3D backgrounds in the macOS webview.** WebGPU ran only on SwiftShader (software) here.
-  CI has no adapter, so the WebGPU spec skips there; WebGL and CSS are covered.
+  The WebGPU path runs in CI on SwiftShader, and the WebGL and CSS fallbacks are covered too.
 - **A narrow `unhandledrejection` guard.** While a WebGPU background is active, the engine ignores one kind of rejection:
   an `OperationError` whose message contains "popErrorScope". Some Chromium builds raise it even though the pipeline was
   created and renders. No other rejection is ignored.

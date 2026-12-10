@@ -113,7 +113,8 @@ export async function hostScan(o: { platform: string; exec: HostExec; sources?: 
       if (linux) {
         const x = await run(r, LINUX_SYSFS_USB_COMMAND, 15_000);
         const files = x ? parseKeyValueLines(x.stdout) : {};
-        if (!Object.keys(files).length) { r.ok = false; r.note ??= "/sys/bus/usb/devices is not readable here (container or VM without USB?)"; }
+        // exit 3 is LINUX_SYSFS_USB_COMMAND's own "no /sys/bus/usb/devices": say that, not the code; keep any other real error
+        if (!Object.keys(files).length) { r.ok = false; if (!r.note || r.note === "exit 3") r.note = "/sys/bus/usb/devices is not readable here (container or VM without USB?)"; }
         return parseSysfsUsb(files).map(usbRecordToDevice);
       }
       if (win) {

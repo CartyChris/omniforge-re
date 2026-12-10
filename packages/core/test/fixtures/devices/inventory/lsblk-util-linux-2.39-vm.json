@@ -1,0 +1,82 @@
+{
+   "blockdevices": [
+      {
+         "name": "zram0",
+         "tran": null,
+         "vendor": null,
+         "model": null,
+         "size": "0B",
+         "rm": false,
+         "mountpoints": [
+             null
+         ],
+         "label": null
+      },{
+         "name": "vda",
+         "tran": "virtio",
+         "vendor": "0x1af4",
+         "model": null,
+         "size": "256G",
+         "rm": false,
+         "mountpoints": [
+             "/"
+         ],
+         "label": null
+      },{
+         "name": "vdb",
+         "tran": "virtio",
+         "vendor": "0x1af4",
+         "model": null,
+         "size": "9.8M",
+         "rm": false,
+         "mountpoints": [
+             "/mnt/vol1"
+         ],
+         "label": null
+      },{
+         "name": "vdc",
+         "tran": "virtio",
+         "vendor": "0x1af4",
+         "model": null,
+         "size": "316.9M",
+         "rm": false,
+         "mountpoints": [
+             "/mnt/vol2"
+         ],
+         "label": null
+      },{
+         "name": "vdd",
+         "tran": "virtio",
+         "vendor": "0x1af4",
+         "model": null,
+         "size": "49.9M",
+         "rm": false,
+         "mountpoints": [
+             "/mnt/vol3"
+         ],
+         "label": null
+      },{
+         "name": "vde",
+         "tran": "virtio",
+         "vendor": "0x1af4",
+         "model": null,
+         "size": "772K",
+         "rm": false,
+         "mountpoints": [
+             "/mnt/vol4"
+         ],
+         "label": null
+      },{
+         "name": "vdf",
+         "tran": "virtio",
+         "vendor": "0x1af4",
+         "model": null,
+         "size": "8.6M",
+         "rm": false,
+         "mountpoints": [
+             "/mnt/vol5"
+         ],
+         "label": null
+      }
+   ]
+}

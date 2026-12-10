@@ -68,7 +68,8 @@ describe("hostScan: Linux, real shell commands against a fixture /sys", () => {
   it("an unreadable /sys is an honest note, not an empty success", async () => {
     const r = await hostScan({ platform: "linux", exec: shellAt(path.join(root, "nope")), sources: ["usb"] });
     expect(r.sources[0]).toMatchObject({ id: "usb", ok: false, count: 0 });
-    expect(r.sources[0]!.note).toMatch(/not readable|exit 3/);
+    // the user sees what is wrong, never the script's private exit code
+    expect(r.sources[0]!.note).toBe("/sys/bus/usb/devices is not readable here (container or VM without USB?)");
   });
 });
 
