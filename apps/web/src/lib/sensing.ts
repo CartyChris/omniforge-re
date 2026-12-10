@@ -222,7 +222,6 @@ export const METHODS: MethodDef[] = [
     support: ({ nav }) => (nav.getGamepads ? { ok: true } : { ok: false, reason: "The Gamepad API is not available here." }),
     collect: async ({ nav }) => [...(nav.getGamepads() ?? [])].filter(Boolean).map((g: any) => { const p = parseGamepadId(g.id); return { id: p.vendorId !== undefined ? `usb:${hex4(p.vendorId)}:${hex4(p.productId ?? 0)}:pad${g.index}` : `gamepad:${g.index}:${p.name}`, name: p.name, kind: "gamepad", transport: "unknown", via: ["gamepad"], ...(p.vendorId !== undefined ? { vendorId: p.vendorId, vendor: usbVendor(p.vendorId) } : {}), ...(p.productId !== undefined ? { productId: p.productId } : {}), details: { Buttons: String(g.buttons.length), Axes: String(g.axes.length), Mapping: g.mapping || "non-standard" } } satisfies SensedDevice; }),
     watch: ({ win }, changed) => { win.addEventListener("gamepadconnected", changed); win.addEventListener("gamepaddisconnected", changed); return () => { win.removeEventListener("gamepadconnected", changed); win.removeEventListener("gamepaddisconnected", changed); }; },
-    watch: ({ win }, changed) => { win.addEventListener("gamepadconnected", changed); win.addEventListener("gamepaddisconnected", changed); return () => { win.removeEventListener("gamepadconnected", changed); win.removeEventListener("gamepaddisconnected", changed); }; },
   },
   {
     id: "nfc", label: "NFC tags (Web NFC)", what: "Tap an NFC tag, card or phone to the back of an Android phone to read its serial number and NDEF records.",
