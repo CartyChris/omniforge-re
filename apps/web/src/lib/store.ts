@@ -22,7 +22,10 @@ export interface Settings {
   github: { login?: string }; vercel: { teamId?: string }; maxCostUsd?: number;
   /** Hardware Lab → Connected devices: the sensing methods the user allowed (revocable) and whether to watch for plug/unplug */
   sensing?: Partial<Record<string, boolean>>; sensingLive?: boolean;
+  /** custom accent colour (used when accent is "custom") and background tint (null/absent = none); see lib/themes */ customAccent?: string; bgTint?: string | null;
+  /** app background (lib/backgrounds; absent = "none"), how strongly it shows (0–100) and whether it moves */ background?: string; bgIntensity?: number; bgMotion?: boolean;
 }
+const userColours = (s: Partial<Settings>) => ({ customAccent: s.customAccent, tint: s.bgTint });
 export const DEFAULT_SETTINGS: Settings = {
   theme: "dark", localOnly: false, optimise: "quality", assignments: {}, defaultStack: "react-vite", crawl: { mode: "domain", maxDepth: 3, maxPages: 40, concurrency: 4, delayMs: 150, fetchAssets: true, respectRobots: true, followSitemaps: true, includeSubdomains: false, inspectExternal: false, render: false },
   onboarded: false, bridgeUrl: "http://127.0.0.1:4455", preferBridge: true, autoOpenResults: true, sidebarExpanded: false, celebrations: true, github: {}, vercel: {},
@@ -82,9 +85,9 @@ export const useApp = create<State>((set, get) => ({
     if (get().ready) return;
     const settings = { ...DEFAULT_SETTINGS, ...ls.get<Partial<Settings>>("omniforge.settings", {}) };
     settings.themeId ??= settings.theme;
-    settings.theme = applyTheme(settings.themeId, settings.accent);
+    settings.theme = applyTheme(settings.themeId, settings.accent, userColours(settings));
     // "system" follows the OS live
-    if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { const st = get().settings; if (st.themeId === "system") set({ settings: { ...st, theme: applyTheme("system", st.accent) } }); });
+    if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { const st = get().settings; if (st.themeId === "system") set({ settings: { ...st, theme: applyTheme("system", st.accent, userColours(st)) } }); });
     const providers = ls.get<ProviderConfig[]>("omniforge.providers", []);
     let projects = (await db.get<ProjectIndexItem[]>("projects:index")) ?? [];
     let project: Project | null = null;
@@ -123,7 +126,7 @@ export const useApp = create<State>((set, get) => ({
     // keep the last few configurations so "Restore previous settings" can undo a change (settings never contain secrets)
     if (JSON.stringify(prev) !== JSON.stringify(settings)) ls.set("omniforge.settings.history", [prev, ...ls.get<Settings[]>("omniforge.settings.history", [])].slice(0, 8));
     ls.set("omniforge.settings", settings);
-    if (p.theme !== undefined || p.themeId !== undefined || p.accent !== undefined) settings.theme = applyTheme(settings.themeId, settings.accent);
+    if (p.theme !== undefined || p.themeId !== undefined || p.accent !== undefined || "customAccent" in p || "bgTint" in p) settings.theme = applyTheme(settings.themeId, settings.accent, userColours(settings));
     set({ settings });
   },
 
