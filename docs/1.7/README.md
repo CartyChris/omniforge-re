@@ -1,0 +1,120 @@
+# OmniForge RE 1.7: connected hardware, and more ways to theme the app
+
+1.7 adds two things to all three versions of OmniForge (web app, Mac app, Claude artifact):
+
+1. **Sensing what is plugged in**: USB and USB-C first, plus displays and TVs, phones, cameras, docks and network media
+   devices.
+2. **More appearance options**: the 10 theme-factory palettes, a custom accent and animated backgrounds, including 3D ones.
+
+"Verified" below means the named test ran and passed on the merged build. **U** marks what could not be checked here.
+
+## How sensing works
+
+Nothing is sensed until the person allows it. Every method only **reads**: nothing is written to a device, nothing is
+flashed, and no setting is changed. Every method turns what it saw into the same `SensedDevice` shape
+(`packages/core/src/hardware/devices/types.ts`), and the same tested parsers do that in all three versions.
+
+```mermaid
+flowchart TD
+    A([Person opens Devices / Hardware Lab]) --> B{Which version?}
+
+    B -->|Web app in a browser| W1{Person clicks Allow<br/>for a method}
+    W1 -->|WebUSB| W2[Choose a device in the browser picker] --> W3[Read descriptors<br/>classifyUsb: vendor table + interface classes]
+    W3 --> W4{Camera speaking PTP?}
+    W4 -->|yes| W5[Read-only PTP session:<br/>GetDeviceInfo, GetStorageIDs, GetStorageInfo only]
+    W4 -->|Android with ADB| W6[ADB handshake with a browser-held key<br/>phone shows its own Allow prompt]
+    W1 -->|Web Serial / WebHID / Bluetooth| W7[Browser picker, identify only]
+    W1 -->|Cameras, screens, controllers| W8[mediaDevices labels, getScreenDetails, Gamepad API]
+    W1 -->|Paired Mac app| P1
+
+    B -->|Mac app| P1{Engine 'devices' scope granted?<br/>only the app's own UI can grant it}
+    P1 -->|no| P0[403: Pair a browser and allow Connected hardware]
+    P1 -->|yes| P2[Engine scan, each source in parallel]
+    P2 --> P3[ioreg + system_profiler<br/>USB, displays, cameras, Bluetooth, Thunderbolt]
+    P2 --> P4[adb / fastboot, idevice_id + ideviceinfo, gphoto2]
+    P2 --> P5[Linux: /sys USB + DRM EDID + video4linux, lsblk]
+    P2 --> P6[Network discovery on request:<br/>SSDP + UPnP description from the device's own private IP, mDNS]
+
+    B -->|Claude artifact| C1{Installed as an app<br/>with full access?}
+    C1 -->|no| C2[Offer Install / Open app<br/>browser checks + photo EXIF still work]
+    C1 -->|yes| C3[hostScan through desktop.childProcess.exec<br/>macOS / Linux / Windows Get-PnpDevice]
+
+    W3 & W5 & W6 & W7 & W8 & P3 & P4 & P5 & P6 & C3 --> M[Parse into SensedDevice<br/>tested parsers in packages/core]
+    C2 --> E[Photos folder → EXIF make/model/lens<br/>never location]
+    E --> M
+    M --> N[Merge by id, group by kind<br/>phones, cameras, TVs, docks, storage…]
+    N --> O{Missing tool?}
+    O -->|yes| Q[Say so with the install command]
+    O -->|no| R[Show devices; watch mode logs plug and unplug]
+    Q --> R
+```
+
+## What was built
+
+### Shared parsers (`packages/core/src/hardware/devices/`)
+
+| Module | What it does | Checked against |
+| --- | --- | --- |
+| `usb.ts` | Classifies a USB device from its IDs and interfaces. A 234-vendor table plus usb.org class codes give the kind and modes (MTP, PTP, ADB, fastboot, UVC, DFU, Billboard alt-mode…). | 77 unit tests |
+| `inventory.ts` | Parses OS reports into devices. macOS: `ioreg` and `system_profiler`, including macOS 26's `SPUSBHostDataType`. Linux: sysfs and `lsblk`. Windows: `Get-PnpDevice`. Also `adb`, `fastboot`, `idevice_id`, `gphoto2` and video4linux, then merges and diffs scans. | 22 unit tests on recorded and constructed fixtures |
+| `ptp.ts` | A read-only PTP/MTP client. It sends only GetDeviceInfo, OpenSession, GetStorageIDs, GetStorageInfo and CloseSession. | A scripted Canon session, built with an independent encoder |
+| `adb.ts` | The ADB handshake and `getprop` identity, using a key kept in the browser. | 18 unit tests, compared byte for byte with reference output from the `adb_shell` Python package |
+| `edid.ts` | Decodes EDID, including CTA-861, HDMI and HDR blocks, and decides TV or monitor. | `edid-decode` on 25 real EDIDs plus crafted bad ones |
+| `exif.ts` | Reads camera identity from JPEG, TIFF/raw and HEIC. Identity tags only, never GPS. | Pillow |
+| `netdisco.ts` | SSDP/UPnP and mDNS, for TVs, Chromecasts and speakers on the network. | dnslib and Python's `xml.etree` |
+| `hostscan.ts` | **New in this pass.** Runs read-only shell commands through an injected `exec` and feeds the parsers above. It is how the artifact scans when installed as an app. | 10 unit tests. They run the real Linux shell commands against a fixture `/sys` tree. Three mutations were each caught. |
+
+### Web app
+
+Hardware Lab → **Connected devices** lists each method with its own Allow button. Grants are remembered per method and can be
+revoked. Unplug events are logged. The Integrations page pairs a browser with the Mac app, and each paired site gets a
+**Connected hardware** checkbox.
+
+- **Verified:** e2e `devices-hardware.spec.ts`, 3 tests × desktop and mobile:
+  - *"browser methods: nothing until allowed; USB camera picked and identified over PTP; webcam and TV found; grants survive a
+    reload; unplug is logged; revoke forgets"*. This test also asserts that only the read-only PTP opcodes were sent.
+  - *"desktop app: the engine's own device list, with honest notes for tools that are not installed"*.
+  - *"pairing: the desktop app makes a code, lists paired sites and grants “devices” per site"*. It checks 403 → 200 → 403.
+
+### Mac app (engine routes)
+
+| Route | What it does |
+| --- | --- |
+| `GET /bridge/devices` | The engine scan, cached, with `?refresh` and `?sources=` |
+| `POST /bridge/devices/discover` | Network discovery. One discovery runs at a time; a second gets 409. |
+
+Both routes need the new dangerous scope `devices`. A paired site cannot grant that scope to itself; only the app's own UI
+can. `Info.plist` gained local-network, Bonjour, camera and microphone usage descriptions, and the entitlements gained hardened-runtime camera and audio-input access.
+
+- **Verified:** `packages/server/test/devices.test.ts` (11 tests). These include:
+  - scope refusal and grant;
+  - caching;
+  - the 409 on a second discovery;
+  - SSDP against a local responder, where the description is fetched once, a LOCATION on another host is never fetched, and
+    loopback is refused;
+  - mDNS with a real dnslib Chromecast packet.
+
+### Claude artifact
+
+A new **Devices** tab ([artifact README](../../apps/claude-artifact/README.md)):
+
+- **Installed as an app** from the Claude desktop app, with full access: it scans with `hostScan` on macOS, Linux and Windows,
+  and can watch for plug and unplug.
+- **Otherwise:** it shows an Install or Open button, honest browser capability checks, and the photo-folder camera reader.
+
+- **Verified** locally, with a stubbed `desktop` capability replaying recorded macOS output:
+  - 26 devices from 9 sources;
+  - axe clean;
+  - markup in device names renders as text.
+- **Verified in the artifact viewer:** the page starts and the tab renders. The published page is byte-identical to the
+  committed file.
+
+## Not verified here (U)
+
+- **Real hardware.** No USB device, phone, camera or TV was plugged in during development. Every path runs against recorded
+  or constructed tool output, or the browser's fakeable APIs.
+- **macOS key names** for `SPUSBHostDataType` on macOS 26 come from third-party reports. The parser accepts both the old and
+  new keys.
+- **Windows** `Get-PnpDevice` handling is checked only against a constructed fixture, and only the artifact uses it.
+- **The Mac app's `Info.plist` and entitlement changes** can't take effect on Linux, so they were not exercised.
+- **The artifact's installed-app scan** was not run inside the real Claude desktop app.
