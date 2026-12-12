@@ -35,6 +35,7 @@ export * from "./ai/providers/openai.js";
 export * from "./ai/providers/anthropic.js";
 export * from "./ai/providers/ollama.js";
 export * from "./ai/providers/webllm.js";
+export * from "./ai/providers/gguf.js";
 export * from "./ai/untrusted.js";
 export * from "./ai/codeedit.js";
 export * from "./ai/agents.js";

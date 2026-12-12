@@ -36,6 +36,8 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "@ruby/wasm-wasi": "2.10.1",
     "@tauri-apps/api": "^2.12.4",
+    "@wllama/wllama": "4.0.0",
+    "@wllama/wllama-compat": "4.0.0",
     "@xterm/addon-fit": "0.10.0",
     "@xterm/addon-search": "0.15.0",
     "@xterm/addon-unicode11": "0.8.0",

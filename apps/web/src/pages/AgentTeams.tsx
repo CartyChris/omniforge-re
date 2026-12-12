@@ -130,10 +130,10 @@ export default function AgentTeams() {
     catch (e) { toast.error((e as Error).message); }
   };
   return (
-    <div className="space-y-5">
-      <SectionTitle title="Agent Teams" sub="Build teams of agents, each on the model you pick, with its own tools and write scope. Launch them on a goal and watch them work — they write only inside their scopes." />
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="w-60"><Select label="Team" value={t?.id} onValueChange={(id) => useTeams.getState().select(id)} options={teams.map((x) => ({ value: x.id, label: x.name }))} /></div>
+    <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6" data-testid="agent-teams-page">
+      <SectionTitle className="justify-center text-center sm:justify-between sm:text-left [&_p]:mx-auto sm:[&_p]:mx-0" title="Agent Teams" sub="Build teams of agents, each on the model you pick, with its own tools and write scope. Launch them on a goal and watch them work — they write only inside their scopes." />
+      <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+        <div className="w-full sm:w-60"><Select label="Team" value={t?.id} onValueChange={(id) => useTeams.getState().select(id)} options={teams.map((x) => ({ value: x.id, label: x.name }))} /></div>
         {TEAM_TEMPLATES.map((tp) => <Button key={tp.id} size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => useTeams.getState().addFromTemplate(tp.id)}>{tp.name}</Button>)}
       </div>
       {!draft ? <EmptyState icon={<UsersRound />} title="No team yet" body="Start from a template above." /> : (

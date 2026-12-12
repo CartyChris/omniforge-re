@@ -47,6 +47,7 @@ The MIT licence text is reproduced in the gitleaks section above.
 
 - **@alexaltea/capstone-js 5.0.9** (Binary Lab disassembler) — BSD-3-Clause; Capstone engine © Nguyen Anh Quynh and contributors (BSD-3-Clause). Source: https://github.com/AlexAltea/capstone.js
 - **wabt 1.0.39** (Binary Lab WebAssembly → WAT) — Apache-2.0, © WebAssembly Community Group participants. Source: https://github.com/WebAssembly/wabt
+- **@wllama/wllama 4.0.0 and @wllama/wllama-compat 4.0.0** (in-browser GGUF engine: llama.cpp compiled to WebAssembly, served from the app itself) — MIT, © 2024 Xuan Son NGUYEN; includes llama.cpp/ggml — MIT, © The ggml authors. Source: https://github.com/ngxson/wllama. GGUF weights are downloaded on demand from Hugging Face (or uploaded by you), each under its own licence (shown before download).
 - **@mlc-ai/web-llm 0.2.89** (in-browser GPU models) — Apache-2.0, © MLC contributors. Model weights are downloaded on demand from Hugging Face, each under its own licence (shown before download).
 - **esptool-js 0.7.1** (Hardware Lab serial/ESP32 flashing) — Apache-2.0, © Espressif Systems. Includes **pako 2.2.0** — MIT AND Zlib, © Andrey Tupitsin, Vitaly Puzrin; zlib © Jean-loup Gailly, Mark Adler.
 - **@xterm/addon-search 0.15.0, @xterm/addon-web-links 0.11.0, @xterm/addon-unicode11 0.8.0** — MIT, © The xterm.js authors.

@@ -17,7 +17,7 @@ export const NAV: NavItem[] = [
   { id: "binary", to: "/binary", label: "Binary Lab", short: "Binary", icon: Binary, chord: "b", desc: "ELF, PE, Mach-O and WebAssembly: headers, sections, imports, strings, entropy, hex, disassembly, call graph, AI explanations; Ghidra/radare2 on desktop" },
   { id: "runtimes", to: "/runtimes", label: "Code Runners", short: "Run", icon: Play, chord: "u", desc: "Run Python, JS/TS, React, SQL, Lua, Ruby in the browser; Rust, Go, C/C++, Java … via Compiler Explorer" },
   { id: "tools", to: "/tools", label: "Dev Tools", short: "Tools", icon: Wrench, chord: "t", desc: "JSON, JWT, regex, diff, hashes, colours, cron, HTTP client and more" },
-  { id: "models", to: "/models", label: "Local Models", short: "Models", icon: Cpu, chord: "m", desc: "Ollama, LM Studio, llama.cpp, MLX, Unsloth, in-browser GPU (WebLLM)" },
+  { id: "models", to: "/models", label: "Local Models", short: "Models", icon: Cpu, chord: "m", desc: "Ollama, LM Studio, llama.cpp, MLX, Unsloth; in the browser: any GGUF (upload or Hugging Face) and WebLLM — on phones too" },
   { id: "connect", to: "/connect", label: "Connect", icon: Cable, chord: "o", desc: "Connect everything: API keys, local servers, subscription CLIs, OpenRouter, shell keys — one Sync" },
   { id: "hardware", to: "/hardware", label: "Hardware Lab", short: "Hardware", icon: CircuitBoard, chord: "h", desc: "Device info, GPU benchmark, model fit, serial/ESP32, USB, HID, Bluetooth, MIDI, gamepads, camera" },
   { id: "integrations", to: "/integrations", label: "Integrations", icon: Plug, chord: "n", desc: "GitHub, Vercel, REA, AI CLIs, desktop companion" },

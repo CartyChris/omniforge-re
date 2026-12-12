@@ -1,5 +1,5 @@
 /** Builds live providers from saved configs + vaulted keys; discovers models; bridges CLIs. */
-import { allModels, applySteering, buildEditPrompt, chooseModel, cliChatPrompt, collect, configFromPreset, createProvider, executeGraph, governed, memoryFS, parseEditReply, setWebLLMEngineFactory, UsageMeter, userContent, type AgentTask, type ChatEvent, type ChatRequest, type CommandRunner, type EditProposal, type EditRejection, type EditRequest, type ImageAttachment, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus, type RunContext, type Steering, type TaskKind, type WorkspaceFS } from "@omniforge/core";
+import { allModels, applySteering, buildEditPrompt, chooseModel, cliChatPrompt, collect, configFromPreset, createProvider, executeGraph, governed, memoryFS, parseEditReply, setGGUFEngineFactory, setWebLLMEngineFactory, UsageMeter, userContent, type AgentTask, type ChatEvent, type ChatRequest, type CommandRunner, type EditProposal, type EditRejection, type EditRequest, type ImageAttachment, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus, type RunContext, type Steering, type TaskKind, type WorkspaceFS } from "@omniforge/core";
 import { enabledSkills } from "./skills";
 import { mcpAgentTools } from "./mcp";
 import { useApp } from "./store";
@@ -8,10 +8,12 @@ import { smartFetch } from "./net";
 import { readSSE } from "./bridge";
 import { requestApproval } from "./approvals";
 import type { LocalWorkspace } from "./localfs";
+import { ggufClient } from "./gguf";
 import { webllmClient } from "./webllm";
 
 // In-browser GPU models: the WebLLM provider talks to a worker that is only spawned when one of its models is actually used.
 setWebLLMEngineFactory(() => webllmClient);
+setGGUFEngineFactory(() => ggufClient);
 
 export const meters = new Map<string, UsageMeter>();
 export const keyName = (id: string) => `provider:${id}`;

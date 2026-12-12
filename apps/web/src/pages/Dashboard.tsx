@@ -12,6 +12,7 @@ import { QuickStart } from "@/components/dashboard/QuickStart";
 import { ActivityTimeline } from "@/components/dashboard/ActivityTimeline";
 import { sortPinnedFirst } from "@omniforge/core";
 import { Star } from "lucide-react";
+import { NAV } from "@/nav";
 
 export default function Dashboard() {
   const { project, jobs, models, providers, bridgeState, bridgeInfo, settings } = useApp();
@@ -36,6 +37,13 @@ export default function Dashboard() {
           </div>
         </div>
       </section>
+
+      {/* phones and small tablets have no sidebar: every section is one tap away from the Dashboard */}
+      <nav aria-label="All sections" className="md:hidden" data-testid="dashboard-nav">
+        <ul className="grid grid-cols-4 gap-2 min-[420px]:grid-cols-5">{NAV.filter((n) => n.id !== "dashboard").map((n) => (
+          <li key={n.id}><Link to={n.to} title={n.desc} className="flex min-h-[4.25rem] flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface p-1.5 text-center text-[11px] font-medium leading-tight text-muted transition active:scale-95 hover:text-fg"><n.icon className="size-5 shrink-0 text-accent" aria-hidden /><span className="line-clamp-2 break-words">{n.short ?? n.label}</span></Link></li>
+        ))}</ul>
+      </nav>
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card className="p-4"><Stat label="Investigations" value={invs.length} icon={<Microscope className="size-3" />} sub={`${invs.filter((i) => i.status === "done").length} complete`} /></Card>

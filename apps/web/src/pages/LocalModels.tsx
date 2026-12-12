@@ -9,6 +9,7 @@ import { cn, fmtBytes } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, SectionTitle, StatusDot } from "@/components/ui/primitives";
 import { CopyButton } from "@/components/ui/primitives";
 import { BrowserModels } from "@/components/hardware/BrowserModels";
+import { GGUFModels } from "@/components/hardware/GGUFModels";
 
 const INFO: Record<string, { name: string; blurb: string; install: string; link: string }> = {
   ollama: { name: "Ollama", blurb: "Easiest way to run open models on a Mac.", install: "brew install ollama && ollama serve", link: "https://ollama.com/download" },
@@ -66,6 +67,8 @@ export default function LocalModels() {
           );
         })}
       </section>
+
+      <GGUFModels />
 
       <BrowserModels deviceMemoryGB={(navigator as Navigator & { deviceMemory?: number }).deviceMemory} />
 

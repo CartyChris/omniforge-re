@@ -92,7 +92,7 @@ export interface Provider {
   health(signal?: AbortSignal): Promise<ProviderStatus>;
 }
 
-export type ProviderKind = "openai-compat" | "anthropic" | "ollama" | "webllm";
+export type ProviderKind = "openai-compat" | "anthropic" | "ollama" | "webllm" | "gguf";
 
 export interface ProviderConfig {
   id: string;

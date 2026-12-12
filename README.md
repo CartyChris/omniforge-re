@@ -32,6 +32,15 @@ Two apps, one engine and one project format:
 
 **More than a crawler:** page copy is kept as Markdown for faithful rebuilds · jQuery/Angular/lodash/… versions and their known vulnerabilities are identified (retire.js rules) · Python/Java/Go/Rust/C#/TS source is parsed with tree-sitter · minified or obfuscated JS can be made readable in a sandbox (desktop) · a pixel + structure compare checks a rebuild against its reference · your installed **Claude Code, Codex CLI, Gemini CLI, OpenCode or Aider** can rebuild or edit a private copy of a folder (with its own sign-in, using your existing subscription), with a per-file diff you approve before anything is written, optionally with pinned **MCP** tools · OmniForge's own agents load **Agent Skills** (`SKILL.md`, from `~/.claude/skills` and friends on the Mac) and call **MCP servers** directly, with tool pinning · **Sign in with OpenRouter** (no key to paste) next to Anthropic, OpenAI, Gemini, xAI, Moonshot and local Ollama/LM Studio/llama.cpp/MLX/vLLM · **Ask AI** retrieves the evidence, page copy and source passages that match your question · on the Mac, **OWASP Noir** (if installed) adds endpoints from 50+ frameworks to folder analysis · secrets are redacted with our rules plus all 221 **gitleaks** rules · and OmniForge itself is an **MCP server** (`omniforge-bridge mcp`, setup on the Integrations page) so Claude Code, Cursor or Claude Desktop can analyse a site and ask for a rebuild brief.
 
+**New since 1.7.1 (web app / PWA):**
+- **Run any GGUF model in the browser — on a phone too.** Upload a `.gguf` from your iPhone, iPad or Mac, or pick any
+  GGUF repo on Hugging Face, and chat with it on the device (llama.cpp via WebAssembly; WebGPU when available). A curated
+  list covers LFM3 (official, uncensored, coder), MiniCPM5 2B, Nanbeige4.3 3B, Ornith 1.5 9B and other 8–9B uncensored
+  and coding models, and the bigger Inkling 2 Mini, MiniCPM5 15B-A2.5B and Qwen4 35B-A3B (with Ollama/llama.cpp commands
+  for running those natively). Each file says whether it fits your device before you download it.
+- **Install as an app:** Share → Add to Home Screen (iOS) now gives a proper icon and full-screen app.
+- The mobile Dashboard links every section; Agent Teams has proper page spacing.
+
 **New in 1.7** ([details](docs/1.7/README.md)):
 - **Connected hardware, in every version.** OmniForge can now sense what is plugged into or near your machine: USB and
   USB-C devices, displays and TVs (with their EDID names), cameras, phones (Android over ADB, iPhone over usbmuxd), PTP

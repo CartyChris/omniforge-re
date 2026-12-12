@@ -2,6 +2,7 @@ import { AnthropicProvider } from "./providers/anthropic.js";
 import { OllamaProvider } from "./providers/ollama.js";
 import { OpenAICompatProvider } from "./providers/openai.js";
 import { WebLLMProvider } from "./providers/webllm.js";
+import { GGUFProvider } from "./providers/gguf.js";
 import { ProviderError, type ChatEvent, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type ProviderKind, type ProviderStatus } from "./types.js";
 import { uid } from "../util/index.js";
 
@@ -77,6 +78,7 @@ export const PRESETS: Preset[] = [
   { id: "venice", label: "Venice", kind: "openai-compat", baseUrl: "https://api.venice.ai/api/v1", local: false, needsKey: true, keyUrl: "https://venice.ai/settings/api", docs: "https://docs.venice.ai", note: "Paid API with private and unrestricted model options. Capabilities and data handling differ by model; check the provider documentation." },
   { id: "chutes", label: "Chutes", kind: "openai-compat", baseUrl: "https://llm.chutes.ai/v1", local: false, needsKey: true, keyUrl: "https://chutes.ai", docs: "https://chutes.ai/docs", note: "Pay-as-you-go open-model inference. Model availability, tool support and prices come from the provider, not an uncensored guarantee." },
   { id: "webllm", label: "In-browser GPU (WebLLM)", kind: "webllm", baseUrl: "webllm://browser", local: true, needsKey: false, docs: "https://webllm.mlc.ai", note: "Runs open models on this device's GPU inside the browser (WebGPU). Weights download once from huggingface.co into the browser cache; nothing you type leaves the device. Download models on the Local Models page." },
+  { id: "gguf", label: "In-browser GGUF (llama.cpp)", kind: "gguf", baseUrl: "gguf://browser", local: true, needsKey: false, docs: "https://github.com/ngxson/wllama", note: "Runs any GGUF model inside the browser with llama.cpp (WebAssembly, WebGPU when available) — on laptops and phones. Upload a .gguf from this device or download one from Hugging Face on the Local Models page; it stays in this browser's storage and nothing you type leaves the device." },
   { id: "custom", label: "Custom OpenAI-compatible", kind: "openai-compat", baseUrl: "https://", local: false, needsKey: false },
 ].map((p) => ({ ...p, keyUrl: p.keyUrl ?? KEY_URLS[p.id] })) as Preset[];
 
@@ -90,6 +92,7 @@ export function createProvider(cfg: ProviderConfig, fetchImpl: typeof fetch = gl
     case "anthropic": return new AnthropicProvider(cfg, fetchImpl);
     case "ollama": return new OllamaProvider(cfg, fetchImpl);
     case "webllm": return new WebLLMProvider(cfg);
+    case "gguf": return new GGUFProvider(cfg);
     default: return new OpenAICompatProvider(cfg, fetchImpl);
   }
 }

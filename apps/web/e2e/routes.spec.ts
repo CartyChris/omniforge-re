@@ -63,3 +63,34 @@ test("integrations: the MCP card shows copyable, consistent setup commands for C
   expect(cfg).toEqual({ mcpServers: { omniforge: { command: "/Applications/OmniForge RE.app/Contents/MacOS/omniforge-bridge", args: ["mcp"] } } });
   noErrors(errors);
 });
+
+test("agent teams: content sits inside the page gutter (not flush top-left) and the heading is centred on phones", async ({ page }, info) => {
+  await prepare(page);
+  await page.goto("/#/agents");
+  const h = page.getByRole("heading", { level: 1, name: "Agent Teams" });
+  await expect(h).toBeVisible();
+  const main = (await page.locator("main").boundingBox())!; const hb = (await h.boundingBox())!;
+  expect(hb.y - main.y, "top gutter").toBeGreaterThanOrEqual(16);
+  const mobile = info.project.name === "mobile";
+  if (mobile) {
+    expect(await h.evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
+    expect(Math.abs((hb.x + hb.width / 2) - (main.x + main.width / 2)), "heading centred").toBeLessThan(4);
+  } else {
+    expect(hb.x - main.x, "left gutter").toBeGreaterThanOrEqual(16);
+  }
+});
+
+test("dashboard: on phones every section is one tap away; on desktop the sidebar does that job", async ({ page }, info) => {
+  await prepare(page);
+  await page.goto("/#/");
+  const grid = page.getByTestId("dashboard-nav");
+  if (info.project.name !== "mobile") { await expect(grid).toBeHidden(); return; }
+  await expect(grid).toBeVisible();
+  const { NAV } = await import("../src/nav");
+  const want = NAV.filter((n) => n.id !== "dashboard");
+  await expect(grid.getByRole("link")).toHaveCount(want.length);
+  for (const n of want) await expect(grid.getByRole("link", { name: n.short ?? n.label, exact: true })).toHaveAttribute("href", `#${n.to}`);
+  await grid.getByRole("link", { name: "Models", exact: true }).click();
+  await expect(page).toHaveURL(/#\/models$/);
+  await expect(page.getByTestId("gguf-card")).toBeVisible();
+});
