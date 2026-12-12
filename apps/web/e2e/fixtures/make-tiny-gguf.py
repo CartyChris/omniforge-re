@@ -16,7 +16,11 @@ w.add_tokenizer_model("llama"); w.add_token_list(tokens); w.add_token_scores(sco
 w.add_unk_token_id(0); w.add_bos_token_id(1); w.add_eos_token_id(2); w.add_add_bos_token(True)
 w.add_chat_template("{% for m in messages %}<|{{ m['role'] }}|>{{ m['content'] }}\n{% endfor %}{% if add_generation_prompt %}<|assistant|>{% endif %}")
 r = lambda *s: (rng.standard_normal(s) * 0.05).astype(np.float16)
-w.add_tensor("token_embd.weight", r(V, E))
+# Every embedding carries a large constant in dimension 0, so the final hidden state always points the same way there; the
+# output rows of the byte tokens 0x80-0xFF get a strongly negative weight in that dimension. Random weights would otherwise
+# sometimes sample a lone byte >= 0x80, which is not valid UTF-8 and which llama.cpp refuses to put into its JSON reply.
+emb = r(V, E); emb[:, 0] = 1.0
+w.add_tensor("token_embd.weight", emb)
 for i in range(L):
     p = f"blk.{i}."
     w.add_tensor(p + "attn_norm.weight", np.ones(E, np.float32))
@@ -24,5 +28,6 @@ for i in range(L):
     w.add_tensor(p + "ffn_norm.weight", np.ones(E, np.float32))
     w.add_tensor(p + "ffn_gate.weight", r(FF, E)); w.add_tensor(p + "ffn_up.weight", r(FF, E)); w.add_tensor(p + "ffn_down.weight", r(E, FF))
 w.add_tensor("output_norm.weight", np.ones(E, np.float32))
-w.add_tensor("output.weight", r(V, E))
+out = r(V, E); out[3 + 0x80 : 3 + 256, 0] = -4.0
+w.add_tensor("output.weight", out)
 w.write_header_to_file(); w.write_kv_data_to_file(); w.write_tensors_to_file(); w.close()

@@ -189,11 +189,11 @@ function TryGGUF({ modelKey, name, onClose }: { modelKey: string; name: string; 
   const [ctrl, setCtrl] = useState<AbortController | null>(null);
   const run = async () => {
     const c = new AbortController(); setCtrl(c); setOut("");
-    const t0 = performance.now(); let first = 0; let text = ""; let toks = 0;
+    const t0 = performance.now(); let first = 0; let text = ""; let toks = 0; let loaded = false;
     try {
       setStat("Loading the model…");
       await ggufClient.load(modelKey, (p) => setStat(p.text));
-      const loadS = (performance.now() - t0) / 1000;
+      const loadS = (performance.now() - t0) / 1000; loaded = true;
       setStat("Generating…");
       const p = createProvider(newProviderConfig("gguf", { id: "gguf-try" }));
       const t1 = performance.now();
@@ -206,7 +206,11 @@ function TryGGUF({ modelKey, name, onClose }: { modelKey: string; name: string; 
       setStat(msg); recordOutcome(modelKey, { ok: true, at: Date.now(), detail: msg, tokensPerSec: tps, gpu: ggufClient.usingGpu() });
     } catch (e) {
       if (isAbort(e)) setStat("Stopped");
-      else { const m = (e as Error).message; setStat(`Failed: ${m}`); recordOutcome(modelKey, { ok: false, at: Date.now(), detail: m }); }
+      else {
+        const m = (e as Error).message; setStat(`Failed: ${m}`);
+        // only a model that could not be loaded is marked "failed here"; an error mid-answer says nothing about whether it fits
+        if (!loaded) recordOutcome(modelKey, { ok: false, at: Date.now(), detail: m });
+      }
     } finally { setCtrl(null); }
   };
   return (

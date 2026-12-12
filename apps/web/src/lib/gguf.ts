@@ -78,6 +78,16 @@ async function newEngine(): Promise<Wllama> {
 
 async function unload() { const e = engine; engine = null; loadedKey = null; if (e) await e.exit().catch(() => undefined); }
 
+/** llama.cpp refuses to put a byte that isn't valid UTF-8 into its JSON reply and throws `[json.exception.type_error.316]`;
+ *  say what happened instead of showing that text. The text streamed before it has already been shown. */
+export async function* guardStream<T>(it: AsyncIterable<T>): AsyncIterable<T> {
+  try { yield* it; } catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    if (/invalid UTF-8|type_error\.316/i.test(m)) throw new Error("The model produced a byte that isn't valid text, so llama.cpp stopped the answer. The text before it is kept; run it again or lower the temperature.");
+    throw e;
+  }
+}
+
 export const ggufClient: GGUFEngineLike & {
   upload(file: File, onProgress?: (p: GGUFProgress) => void, signal?: AbortSignal): Promise<GGUFInstalled>;
   downloadHF(repo: string, files: string[], onProgress?: (p: GGUFProgress) => void, signal?: AbortSignal): Promise<GGUFInstalled>;
@@ -138,7 +148,7 @@ export const ggufClient: GGUFEngineLike & {
     if (!engine) throw new Error("No GGUF model is loaded");
     const it = await engine.createChatCompletion({ messages: params.messages, max_tokens: params.max_tokens ?? 512, temperature: params.temperature ?? 0.7, stream: true, abortSignal: signal });
     let finish: string | null | undefined; let usage: { input: number; output: number } | undefined; let pieces = 0;
-    for await (const c of it) {
+    for await (const c of guardStream(it)) {
       const ch = c.choices?.[0];
       const text = ch?.delta?.content;
       if (text) { pieces++; yield { text }; }

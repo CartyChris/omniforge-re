@@ -28,6 +28,7 @@ test("insights: an analysed site shows accessible charts and a readiness badge o
   await expect(page.getByRole("table", { name: "Evidence items by kind" })).toBeAttached();
   await expect(page.getByRole("list", { name: "Why this readiness score" }).getByRole("listitem")).toHaveCount(5);
 
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))); // measure the settled page, not mid-fade
   const axe = await new AxeBuilder({ page }).include("[data-testid=insights]").withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id), "a11y").toEqual([]);
 
