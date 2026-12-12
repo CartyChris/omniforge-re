@@ -69,6 +69,7 @@ test("agent teams: content sits inside the page gutter (not flush top-left) and 
   await page.goto("/#/agents");
   const h = page.getByRole("heading", { level: 1, name: "Agent Teams" });
   await expect(h).toBeVisible();
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))); // the page slides in: measure where it settles
   const main = (await page.locator("main").boundingBox())!; const hb = (await h.boundingBox())!;
   expect(hb.y - main.y, "top gutter").toBeGreaterThanOrEqual(16);
   const mobile = info.project.name === "mobile";
