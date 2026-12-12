@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { noErrors, prepare, underProductionCsp } from "./helpers";
+import { mockModelSettings, mockProvider, noErrors, prepare, underProductionCsp } from "./helpers";
 
 const ROUTES = ["", "analyze", "chat", "agents", "repo-rip", "investigations", "applications", "features", "studio", "workspace", "linux", "tools", "models", "integrations", "deployments", "settings"];
 
@@ -95,3 +95,20 @@ test("dashboard: on phones every section is one tap away; on desktop the sidebar
   await expect(page).toHaveURL(/#\/models$/);
   await expect(page.getByTestId("gguf-card")).toBeVisible();
 });
+
+test("chat: a toast never covers the Send button (it used to swallow the click and stay while hovered)", async ({ page }) => {
+  await prepare(page, mockModelSettings);
+  await page.addInitScript((p) => { try { localStorage.setItem("omniforge.providers", JSON.stringify(p)); } catch { /* sandboxed frame */ } }, mockProvider);
+  await page.goto("/#/chat");
+  await page.getByLabel("Message", { exact: true }).fill("a reusable prompt");
+  await page.getByRole("button", { name: "Save as prompt" }).click();
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Saved: type /" });
+  await expect(toast).toBeVisible();
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+  const t = (await toast.boundingBox())!; const s = (await page.getByRole("button", { name: "Send", exact: true }).boundingBox())!;
+  const overlap = t.x < s.x + s.width && s.x < t.x + t.width && t.y < s.y + s.height && s.y < t.y + t.height;
+  expect(overlap, `toast ${JSON.stringify(t)} over Send ${JSON.stringify(s)}`).toBe(false);
+  await page.getByRole("button", { name: "Send", exact: true }).click({ timeout: 5_000 }); // and the click lands
+  await expect(page.locator('[data-testid="chat-message"][data-role="user"]')).toHaveCount(1);
+});
+

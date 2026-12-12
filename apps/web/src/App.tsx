@@ -76,7 +76,8 @@ export default function App() {
           </Route>
         </Routes>
       </Suspense>
-      <Toaster theme={theme} position="bottom-right" richColors closeButton toastOptions={{ classNames: { toast: "!rounded-xl !border-line !bg-elevated !text-fg" } }} />
+      {/* lifted above the chat composers: a toast over Send swallowed the click, and hovering it pauses its timer, so it never left */}
+      <Toaster theme={theme} position="bottom-right" offset={{ bottom: "6.5rem", right: "1.5rem" }} mobileOffset={{ bottom: "11rem" }} richColors closeButton toastOptions={{ classNames: { toast: "!rounded-xl !border-line !bg-elevated !text-fg" } }} />
     </HashRouter>
   );
 }
