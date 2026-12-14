@@ -2,6 +2,7 @@
 /**
  * On-device engines that need no DOM, in one Web Worker (terminated and recreated when a run is stopped or times out):
  *   - "bundle": esbuild-wasm (MIT) transpiles + bundles TypeScript/JSX from the virtual file tree (bare imports → esm.sh URLs)
+ *   - "transform": esbuild-wasm turns one TypeScript block into JavaScript (the single-file finalizer)
  *   - "sql":    sql.js (SQLite → WebAssembly, MIT)
  *   - "lua":    wasmoon (Lua 5.4 → WebAssembly, MIT)
  *   - "ruby":   ruby.wasm (CRuby 3.4 → WASI, MIT) on @bjorn3/browser_wasi_shim (MIT/Apache-2.0)
@@ -145,6 +146,13 @@ self.onmessage = async (e: MessageEvent<WorkerJob>) => {
       const t = performance.now();
       const r = await bundle(job.files, job.entry, job.bare as "keep" | "url", !!job.jsx);
       post({ id: job.id, type: "result", result: { code: r.ok ? 0 : 1, engine: `esbuild ${VERSIONS.esbuild}` }, data: { ...r, ms: Math.round(performance.now() - t) } });
+    } else if (job.op === "transform") {
+      // single-file finalizer: one TypeScript block → JavaScript (types stripped, not checked); errors keep their line/column
+      await esbuildReady();
+      const data = await esbuild.transform(String(job.code ?? ""), { loader: "ts", target: "es2022", sourcefile: job.entry, logLevel: "silent" })
+        .then((r) => ({ ok: true as const, code: r.code }))
+        .catch((e: { errors?: esbuild.Message[] }) => ({ ok: false as const, errors: (e.errors ?? [{ text: String(e) } as esbuild.Message]).map((m) => ({ text: m.text, line: m.location?.line, column: m.location ? m.location.column + 1 : undefined })) }));
+      post({ id: job.id, type: "result", result: { code: data.ok ? 0 : 1, engine: `esbuild ${VERSIONS.esbuild}` }, data });
     } else if (job.op === "sql") {
       const SQL = await sqlReady();
       const r = runSql(SQL, job);

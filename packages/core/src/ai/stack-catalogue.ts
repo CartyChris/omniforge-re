@@ -16,6 +16,13 @@ const none = (note: string): StackPreview => ({ mode: "none", note });
 const runner = (note: string): StackPreview => ({ mode: "runner", via: "python", note });
 const CDN = "Loads the engine from a pinned CDN URL, so the preview needs internet.";
 const DEV = "Needs its dev server: on the desktop app run it in an approved folder; here you get the code.";
+/**
+ * The contract between generated pages and OmniForge's single-file finalizer (preview/singlefile.ts): WAT blocks are assembled
+ * to wasm and inlined with a tiny loader. Quoted verbatim in the presets' idioms so the model writes code that matches it.
+ */
+export const WAT_LOADER_CONTRACT = "Loader: OmniForge assembles each <script type=\"text/wat\" data-module=\"NAME\"> to wasm and inlines it; in JS `const m = await __wasm.load(\"NAME\", imports?)` returns the WebAssembly.Instance (m.exports.fn(…)); after `await __wasm.ready`, `__wasm.NAME` is the instance of each module without imports.";
+/** How a toolchain-built .wasm becomes one HTML file (the build-mode WASM presets). */
+const INLINE_STEP = "then open the files' Live Preview and attach the built .wasm: OmniForge inlines it (base64) so the page runs and downloads as one HTML file.";
 
 /** Gallery metadata for the presets that already existed before the catalogue grew. */
 export const STACK_META: Record<string, Meta> = {
@@ -93,6 +100,71 @@ export const EXTRA_STACKS: Extra[] = [
   { id: "single-vue-html", label: "Vue 3 in one HTML file (no build)", kind: "static", singleFile: true, tags: ["single-file", "web"], preview: live("html", `Renders in the sandboxed preview. ${CDN}`),
     hint: "One index.html that loads Vue 3 from a pinned ESM CDN URL via an import map and mounts a Composition-API app with an in-DOM template.",
     files: ["index.html"], layout: "index.html only — <script type=\"importmap\"> {\"imports\":{\"vue\":\"https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.esm-browser.prod.js\"}}, <div id=\"app\">, <script type=\"module\">.", versions: "Vue 3.5.13 ESM browser build.", idioms: ["createApp({ setup() { … } }).mount('#app')", "Inline <style>; no other files."], packs: ["vuejs/core"] },
+
+  /* ---------- single HTML file + WebAssembly / TypeScript / GPU / in-page AI ---------- */
+  { id: "single-custom", label: "Custom single file (you or the AI choose the stack)", kind: "static", singleFile: true, tags: ["single-file", "web"],
+    preview: live("html", "Live in the sandboxed preview: OmniForge assembles text/wat blocks and transpiles TypeScript blocks first; CDN libraries, WebGPU and WebLLM need internet and a browser that supports them."),
+    hint: "One self-contained index.html built with the languages and frameworks named in the brief — or, when none are named, with the stack that best fits one HTML file, stated with a one-line reason.",
+    files: ["index.html"], layout: "index.html only — <style>, markup, then scripts: plain JS, <script type=\"module\" lang=\"ts\"> (TypeScript), <script type=\"text/wat\" data-module=\"NAME\"> (WebAssembly text), and libraries from pinned CDN URLs (import map).",
+    versions: "Evergreen browsers (ES2022); every CDN URL pinned to an exact version.",
+    idioms: ["First line after <!doctype html>: an HTML comment naming the chosen stack and the one-line reason.", WAT_LOADER_CONTRACT, "TypeScript blocks are transpiled by esbuild without type-checking.", "No other files: inline SVG/CSS instead of assets; no build step."] },
+  { id: "single-wat", label: "WebAssembly text (WAT) in one HTML file", kind: "static", singleFile: true, tags: ["single-file", "wasm", "web"],
+    preview: live("html", "Live: OmniForge assembles each text/wat block to wasm in the browser (wabt) and inlines it as base64 before the preview and the single-file download."),
+    hint: "One index.html whose hot code is hand-written WebAssembly text: each module in a <script type=\"text/wat\" data-module=\"NAME\"> block, plus plain JS glue that loads it through OmniForge's __wasm loader and drives the UI.",
+    files: ["index.html"], layout: "index.html only — <style>; markup; one <script type=\"text/wat\" data-module=\"NAME\"> per module holding a complete (module …); then <script type=\"module\"> glue at the end of <body>.",
+    versions: "WebAssembly 2.0 (multi-value, bulk memory, SIMD, sign extension), assembled by wabt 1.0.39; evergreen browsers.",
+    idioms: [WAT_LOADER_CONTRACT, "Imports: (import \"env\" \"log\" (func $log (param i32))) → __wasm.load(\"NAME\", { env: { log: (x) => console.log(x) } }).", "Named params/locals ($x), (export \"name\") on functions; share data through (memory (export \"memory\") 1) read as new Float32Array(m.exports.memory.buffer, ptr, n).", "Keep DOM, events and drawing in JS; put the numeric hot loop in WAT."], packs: ["WebAssembly/wabt"] },
+  { id: "single-typescript", label: "TypeScript in one HTML file (no build)", kind: "static", singleFile: true, tags: ["single-file", "web"],
+    preview: live("html", "Live: OmniForge transpiles the TypeScript blocks to inline JavaScript with esbuild in the browser before the preview and the single-file download."),
+    hint: "One index.html with the app logic written in TypeScript inside <script type=\"module\" lang=\"ts\"> (type=\"text/typescript\" also works): typed state, no framework, no external files.",
+    files: ["index.html"], layout: "index.html only — <style>; semantic markup; one <script type=\"module\" lang=\"ts\"> at the end of <body> with types, state, render and event wiring.",
+    versions: "TypeScript 5 syntax, transpiled by esbuild 0.28 (types stripped, not checked) to ES2022.",
+    idioms: ["Types only describe the code: interfaces, unions, generics, `as const` and `satisfies` are fine; nothing is type-checked, so keep the logic obviously correct.", "Typed query helper: const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;", "A module script: top-level await works and names are module-scoped (wire events with addEventListener, not inline onclick).", "Keep state in one typed object and render from it."] },
+  { id: "single-webgpu", label: "WebGPU (WGSL shaders) in one HTML file", kind: "static", singleFile: true, tags: ["single-file", "web", "game"],
+    preview: live("html", "Live in the sandboxed preview only when the browser has WebGPU (Chrome/Edge 113+, recent Safari); elsewhere the page must show its own fallback message."),
+    hint: "One index.html using WebGPU directly: WGSL compute and/or render shaders in template strings, a <canvas>, and a clear fallback (message, or a 2D/WebGL path) when navigator.gpu or an adapter is missing.",
+    files: ["index.html"], layout: "index.html only — <canvas>, a #fallback element; <script type=\"module\">: feature check → requestAdapter/requestDevice → context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat() }) → pipelines → requestAnimationFrame loop.",
+    versions: "WebGPU + WGSL as shipped in Chrome 113+; no wrapper library.",
+    idioms: ["const adapter = navigator.gpu && await navigator.gpu.requestAdapter(); if (!adapter) show the fallback and stop.", "device.lost.then(…) and device.addEventListener(\"uncapturederror\", …) to surface errors.", "Uniforms in a GPUBuffer via device.queue.writeBuffer; WGSL struct members aligned to 16 bytes.", "Compute: @compute @workgroup_size(64); read results through a MAP_READ staging buffer and mapAsync."], packs: ["webgpu/webgpu-samples"] },
+  { id: "single-webllm", label: "In-page LLM (WebLLM) in one HTML file", kind: "static", singleFile: true, tags: ["single-file", "web"],
+    preview: live("html", "Live, but the preview needs internet (WebLLM from a pinned CDN plus a 0.3–1 GB model download on first run) and WebGPU (Chrome/Edge 113+)."),
+    hint: "One index.html that runs a small chat model entirely in the page with @mlc-ai/web-llm imported from a pinned CDN ESM URL: model picker, load progress, streaming chat, Stop, and a WebGPU check.",
+    files: ["index.html"], layout: "index.html only — <script type=\"module\">: import { CreateMLCEngine } from \"https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm\"; UI: model <select>, <progress>, message list, textarea, Send/Stop buttons.",
+    versions: "@mlc-ai/web-llm 0.2.89 (OpenAI-style engine.chat.completions.create); prebuilt ids such as Qwen3-0.6B-q4f16_1-MLC, Llama-3.2-1B-Instruct-q4f16_1-MLC, SmolLM2-360M-Instruct-q4f16_1-MLC.",
+    idioms: ["const engine = await CreateMLCEngine(id, { initProgressCallback: (p) => { bar.value = p.progress; label.textContent = p.text; } });", "Stream: for await (const c of await engine.chat.completions.create({ messages, stream: true })) out += c.choices[0]?.delta?.content ?? \"\";", "engine.interruptGenerate() for Stop; keep the whole messages array for context.", "Check navigator.gpu before loading and explain the requirement instead of failing silently."], packs: ["mlc-ai/web-llm"] },
+  { id: "single-threejs", label: "Three.js scene in one HTML file", kind: "static", singleFile: true, tags: ["single-file", "game", "web"], preview: live("html", `Renders in the sandboxed preview (WebGL). ${CDN}`),
+    hint: "One index.html: an import map to a pinned three.js build and one module script with scene, camera, renderer, lights, meshes, controls and the animation loop.",
+    files: ["index.html"], layout: "index.html only — <style> (full-viewport canvas); <script type=\"importmap\"> (three → https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js, three/addons/ → https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/); one <script type=\"module\">.",
+    versions: "three r170 (0.170.0).", idioms: ["renderer.setAnimationLoop(tick); THREE.Clock for dt; resize on window resize.", "Primitive geometries and CanvasTexture instead of missing asset files.", "OrbitControls from three/addons/controls/OrbitControls.js."], packs: ["mrdoob/three.js"] },
+  { id: "single-threejs-wasm", label: "Three.js + WAT kernel in one HTML file", kind: "static", singleFile: true, tags: ["single-file", "wasm", "game", "web"],
+    preview: live("html", `Live: the WAT kernel is assembled by OmniForge (wabt) and inlined; three.js comes from a pinned CDN, so the preview needs internet (WebGL).`),
+    hint: "One index.html: a three.js scene whose per-frame physics or maths (particles, n-body, collisions, terrain) runs in a hand-written WAT kernel over linear memory; JS copies the results into an InstancedMesh or BufferGeometry.",
+    files: ["index.html"], layout: "index.html only — <script type=\"importmap\"> (three → https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js); <script type=\"text/wat\" data-module=\"physics\"> exporting memory and step(dt f32, n i32); <script type=\"module\">: scene, `const k = await __wasm.load(\"physics\")`, renderer.setAnimationLoop.",
+    versions: "three r170 (0.170.0); WebAssembly 2.0 assembled by wabt 1.0.39.",
+    idioms: [WAT_LOADER_CONTRACT, "Bodies as f32 records in exported memory (x,y,z,vx,vy,vz); JS views them with new Float32Array(k.exports.memory.buffer, 0, n * 6).", "One k.exports.step(dt, n) per frame, then write InstancedMesh matrices and set instanceMatrix.needsUpdate = true.", "Clamp dt: Math.min(clock.getDelta(), 1 / 30)."], packs: ["mrdoob/three.js"] },
+
+  /* ---------- compiled to WebAssembly by a native toolchain, then inlined into one HTML file ---------- */
+  { id: "single-rust-wasm", label: "Rust → WebAssembly, inlined into one HTML file", kind: "static", tags: ["wasm", "web"],
+    preview: build(`Rust can't be compiled in the browser here. Build it with \`cargo build --target wasm32-unknown-unknown --release\` (on the desktop app, in its terminal in an approved folder), ${INLINE_STEP}`),
+    hint: "A tiny Rust cdylib with raw #[no_mangle] pub extern \"C\" exports (numbers and pointers only; no wasm-bindgen, no wasm-pack) plus an index.html that instantiates app.wasm and calls the exports.",
+    files: ["Cargo.toml", "src/lib.rs", "index.html"], build: "cargo build --target wasm32-unknown-unknown --release",
+    layout: "Cargo.toml ([package] name = \"app\", edition = \"2021\"; [lib] crate-type = [\"cdylib\"]; [profile.release] opt-level = \"s\", lto = true, panic = \"abort\"; no dependencies); src/lib.rs; index.html (WebAssembly.instantiateStreaming(fetch(\"app.wasm\"), {}) then the UI); README.md: `rustup target add wasm32-unknown-unknown`, the build, then copy target/wasm32-unknown-unknown/release/app.wasm next to index.html.",
+    versions: "Rust stable (1.80+), target wasm32-unknown-unknown, edition 2021 (edition 2024 needs #[unsafe(no_mangle)]).",
+    idioms: ["#[no_mangle] pub extern \"C\" fn step(dt: f32) -> i32 — only i32/i64/f32/f64 and pointers cross the boundary.", "Export alloc(len: usize) -> *mut u8; JS writes into new Uint8Array(exports.memory.buffer, ptr, len) and passes (ptr, len).", "State in thread_local!/static; no println!, files or threads.", "Re-read exports.memory.buffer after calls that may grow memory."] },
+  { id: "single-zig-wasm", label: "Zig → WebAssembly, inlined into one HTML file", kind: "static", tags: ["wasm", "web"],
+    preview: build(`Zig can't be compiled in the browser here. Build main.wasm with \`zig build-exe main.zig -target wasm32-freestanding -fno-entry -rdynamic -O ReleaseSmall\` (on the desktop app, in its terminal in an approved folder), ${INLINE_STEP}`),
+    hint: "One main.zig with `export fn` entry points (C-ABI numbers and pointers only) compiled for wasm32-freestanding, plus an index.html that instantiates main.wasm and calls the exports.",
+    files: ["main.zig", "index.html"], build: "zig build-exe main.zig -target wasm32-freestanding -fno-entry -rdynamic -O ReleaseSmall",
+    layout: "main.zig (no main(); `export fn` functions; module-level `var` state; fixed arrays or std.heap.wasm_allocator); index.html (WebAssembly.instantiateStreaming(fetch(\"main.wasm\"), { env: { … } }) then the UI); README.md with the build command.",
+    versions: "Zig 0.15 (`-fno-entry -rdynamic`; Zig 0.11 used `build-lib -dynamic`).",
+    idioms: ["export fn add(a: i32, b: i32) i32 — only i32/i64/f32/f64/bool and pointers cross the boundary.", "JS imports: extern \"env\" fn log(x: i32) void; then pass { env: { log } } when instantiating.", "Share buffers through exported pointers into exports.memory; export alloc via std.heap.wasm_allocator.", "@intCast/@floatFromInt for conversions; no std.debug.print in freestanding."] },
+  { id: "single-c-wasm", label: "C → WebAssembly (clang), inlined into one HTML file", kind: "static", tags: ["wasm", "web"],
+    preview: build(`C can't be compiled in the browser here. Build main.wasm with \`clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry -o main.wasm main.c\` (on the desktop app, in its terminal in an approved folder), ${INLINE_STEP}`),
+    hint: "One main.c with no libc (-nostdlib): functions exported with __attribute__((export_name(\"…\"))), JS functions imported with import_module/import_name, plus an index.html that instantiates main.wasm.",
+    files: ["main.c", "index.html"], build: "clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry -o main.wasm main.c",
+    layout: "main.c (#define EXPORT(n) __attribute__((export_name(n))) and #define IMPORT(n) __attribute__((import_module(\"env\"), import_name(n))); static buffers instead of malloc); index.html (WebAssembly.instantiateStreaming(fetch(\"main.wasm\"), { env: { … } })); README.md with the clang command (LLVM clang + wasm-ld; Apple's Xcode clang has no wasm32 target, use Homebrew llvm).",
+    versions: "C17, clang/LLVM 15+ with the wasm32 target and wasm-ld.",
+    idioms: ["EXPORT(\"step\") int step(float dt) { … } — ints, floats and pointers only.", "IMPORT(\"log\") void js_log(int v); → { env: { log: (v) => console.log(v) } }.", "No libc: no printf/malloc/string.h — write small helpers; static unsigned char buf[65536] with an exported pointer for data exchange.", "The module exports `memory` by default: new Uint8Array(exports.memory.buffer, ptr, len)."] },
 
   /* ---------- game stacks ---------- */
   { id: "phaser", label: "Phaser 3 game (HTML5, no build)", kind: "static", tags: ["game", "web"], preview: live("html", `Plays in the sandboxed preview. ${CDN}`),

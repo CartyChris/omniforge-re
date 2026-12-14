@@ -29,6 +29,8 @@ export interface RemakeOptions {
   packs?: FrameworkPack[];
   /** characters of pack passages per task (default 12 000) */
   packBudget?: number;
+  /** extra brief for the build (e.g. singleFileBrief: chosen languages/frameworks, examples, references); travels with the references */
+  brief?: string;
 }
 
 export interface RemakePlan { tasks: AgentTask[]; mode: RebuildMode; cites: PackCite[]; references: string; query: string }
@@ -48,7 +50,7 @@ export function buildRemakePlan(o: RemakeOptions): RemakePlan {
   const query = remakeQuery({ ...o, featureIds });
   const ctx = packContext(o.packs ?? [], query, { budget: o.packBudget ?? 12_000 });
   const stack = stackById(o.stackId);
-  const tasks = buildRebuildPlan({ inv: o.inv, mode, stackId: o.stackId, stackNote: [o.note, o.fidelity === "pixel" ? "Pixel-close: reproduce spacing, colours, typography and copy exactly where the analysis shows them." : ""].filter(Boolean).join(" ") || undefined, featureIds, improvements: mode === "enhanced" ? o.improvements : undefined, references: ctx.text || undefined });
+  const tasks = buildRebuildPlan({ inv: o.inv, mode, stackId: o.stackId, stackNote: [o.note, o.fidelity === "pixel" ? "Pixel-close: reproduce spacing, colours, typography and copy exactly where the analysis shows them." : ""].filter(Boolean).join(" ") || undefined, featureIds, improvements: mode === "enhanced" ? o.improvements : undefined, references: [o.brief, ctx.text].filter(Boolean).join("\n\n") || undefined });
   // the stack guide always reaches the scaffold (buildRebuildPlan adds it only for presets that carry layout hints)
   const scaffold = tasks[1];
   if (scaffold && !scaffold.inputs.some((i) => i.includes("STACK GUIDE"))) scaffold.inputs = [...scaffold.inputs, stackGuide(stack)];

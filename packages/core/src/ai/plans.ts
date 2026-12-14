@@ -8,8 +8,8 @@ import { untrusted } from "./untrusted.js";
 import { EXTRA_STACKS, STACK_META } from "./stack-catalogue.js";
 
 /** Gallery filters for the stack catalogue. */
-export type StackTag = "web" | "game" | "mobile" | "desktop" | "backend" | "single-file" | "cli" | "extension";
-export const STACK_TAGS: StackTag[] = ["web", "game", "mobile", "desktop", "backend", "single-file", "cli", "extension"];
+export type StackTag = "web" | "game" | "mobile" | "desktop" | "backend" | "single-file" | "wasm" | "cli" | "extension";
+export const STACK_TAGS: StackTag[] = ["web", "game", "mobile", "desktop", "backend", "single-file", "wasm", "cli", "extension"];
 /** What OmniForge itself can show: live (Live Preview), runner (Code Runners / Python in the browser), build (needs a dev server), none (code only). */
 export interface StackPreview { mode: "live" | "runner" | "build" | "none"; via?: "html" | "react" | "python"; note: string }
 
@@ -291,14 +291,28 @@ export const DEV_MODES: { id: DevMode; letter: string; label: string; blurb: str
   { id: "autonomous", letter: "H", label: "Autonomous development", blurb: "Complete an approved spec within resource and deploy limits", needs: "spec" },
 ];
 
-export function buildDevPlan(mode: DevMode, o: { prompt: string; stackId: string; files?: string[]; inv?: Investigation; targetStackId?: string }): AgentTask[] {
+/**
+ * brief: extra context for the request (e.g. a custom single-file brief with the chosen stack, examples and references); it reaches
+ * the spec and the implementation tasks.
+ */
+export function buildDevPlan(mode: DevMode, o: { prompt: string; stackId: string; files?: string[]; inv?: Investigation; targetStackId?: string; brief?: string }): AgentTask[] {
   const stack = stackById(o.stackId);
-  const ctx = `User request:\n${o.prompt}\n\nStack: ${stack.label}. ${stack.hint}\nFiles:\n${(o.files ?? []).slice(0, 200).join("\n") || "(none)"}`;
+  const ctx = `User request:\n${o.prompt}\n\nStack: ${stack.label}. ${stack.hint}\nFiles:\n${(o.files ?? []).slice(0, 200).join("\n") || "(none)"}${o.brief ? `\n\n${o.brief}` : ""}`;
+  // presets with precise generation hints (layout, versions, the single-file rule) hand their guide to the implementation
+  const guide = stack.layout || stack.singleFile || stack.versions ? [stackGuide(stack)] : [];
+  const one = stack.singleFile ? stack.files[0]! : undefined;
   switch (mode) {
     case "scratch":
     case "autonomous": {
-      const spec = task({ role: "architecture", objective: "Turn the request into SPEC.md (goals, users, pages/screens, data model, API, acceptance tests).", inputs: [ctx], acceptance: ["file_exists:SPEC.md"] });
-      const scaffold = task({ role: "development", objective: `Scaffold ${stack.label} and implement the spec end to end with complete files, README.md and .env.example (names only).`, dependsOn: [spec.id], acceptance: stack.files.map((f) => `file_exists:${f}`) });
+      const spec = task({ role: "architecture", objective: "Turn the request into SPEC.md (goals, users, pages/screens, data model, API, acceptance tests).", inputs: [ctx, ...guide], acceptance: ["file_exists:SPEC.md"] });
+      if (one) {
+        const build = task({ role: "development", objective: `Write the complete app as ONE file, ${one}, following SPEC.md: every screen, style and behaviour inline in that file. Create no other source, config or package files.`, dependsOn: [spec.id], inputs: [ctx, ...guide], acceptance: [`file_exists:${one}`] });
+        const ui = task({ role: "uiux", objective: `Polish the interface: hierarchy, responsive layout, accessibility, empty/loading/error states. Edit only ${one}.`, dependsOn: [build.id], inputs: guide });
+        const check = task({ role: "testing", objective: `Self-check ${one}: re-read it and verify every requirement in SPEC.md is implemented and wired up, with no syntax errors, dead references or placeholder stubs. Fix defects in place; do not add test files to a single-file deliverable. Report what you checked.`, dependsOn: [ui.id], inputs: guide });
+        const review = task({ role: "review", objective: "Independent review against SPEC.md and the security rules.", dependsOn: [check.id] });
+        return [spec, build, ui, check, review];
+      }
+      const scaffold = task({ role: "development", objective: `Scaffold ${stack.label} and implement the spec end to end with complete files, README.md and .env.example (names only).`, dependsOn: [spec.id], inputs: [...guide, ...(o.brief ? [o.brief] : [])], acceptance: stack.files.map((f) => `file_exists:${f}`) });
       const ui = task({ role: "uiux", objective: "Polish the interface: hierarchy, responsive layout, accessibility, empty/loading/error states.", dependsOn: [scaffold.id] });
       const tests = task({ role: "testing", objective: `Write and run tests${stack.test ? ` (\`${stack.test}\`)` : ""}.`, dependsOn: [ui.id], acceptance: stack.test ? [`run:${stack.test}`] : [] });
       const review = task({ role: "review", objective: "Independent review against SPEC.md and the security rules.", dependsOn: [tests.id] });
@@ -306,7 +320,7 @@ export function buildDevPlan(mode: DevMode, o: { prompt: string; stackId: string
     }
     case "reference":
       if (!o.inv) throw new Error("Build-from-reference needs a completed investigation");
-      return buildRebuildPlan({ inv: o.inv, mode: "functional", stackId: o.stackId, stackNote: o.prompt });
+      return buildRebuildPlan({ inv: o.inv, mode: "functional", stackId: o.stackId, stackNote: o.prompt, references: o.brief });
     case "improve": {
       const audit = task({ role: "reverse", objective: "Analyse the existing codebase: structure, quality, bugs, performance and accessibility issues. Write IMPROVEMENTS.md with prioritised, concrete proposals.", inputs: [ctx], acceptance: ["file_exists:IMPROVEMENTS.md"] });
       const impl = task({ role: "development", objective: "Implement the proposals in IMPROVEMENTS.md that are low-risk and in scope of the user's request. Minimal, reviewable edits.", dependsOn: [audit.id], inputs: [ctx] });

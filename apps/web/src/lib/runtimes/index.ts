@@ -76,6 +76,19 @@ class WorkerHost {
 const python = new WorkerHost(() => new Worker(new URL("./python.worker.ts", import.meta.url), { type: "module", name: "python" }));
 const engines = new WorkerHost(() => new Worker(new URL("./engines.worker.ts", import.meta.url), { type: "module", name: "engines" }));
 
+/**
+ * TypeScript → JavaScript with esbuild in the engines worker (types stripped, not checked). Throws an Error carrying the 1-based
+ * line/column of the first syntax error, as the single-file finalizer expects.
+ */
+export async function transformTs(code: string, o: { name: string; signal?: AbortSignal }): Promise<string> {
+  const r = await engines.run({ op: "transform", files: {}, entry: o.name, code }, { signal: o.signal }, 60_000);
+  const d = r.data as { ok: true; code: string } | { ok: false; errors: { text: string; line?: number; column?: number }[] } | undefined;
+  if (r.stopped) throw new Error(r.stopped === "abort" ? "Stopped." : "Transpiling TypeScript timed out.");
+  if (!d) throw new Error("The TypeScript transpiler returned nothing.");
+  if (!d.ok) { const e = d.errors[0]; throw Object.assign(new Error(e?.text ?? "TypeScript did not transpile"), { line: e?.line, column: e?.column }); }
+  return d.code;
+}
+
 const decode = (files: Record<string, Uint8Array | string>) => Object.fromEntries(Object.entries(files).map(([p, c]) => [p.replace(/^\.?\/+/, ""), typeof c === "string" ? c : new TextDecoder().decode(c)]));
 
 /** Run code. Resolves with the program's output and exit code (non-zero for errors); rejects only when the runtime itself can't run (e.g. ConsentRequiredError, network failure). */

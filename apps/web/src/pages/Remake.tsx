@@ -9,6 +9,7 @@ import { analyzeRepoForRemake, screenshotInvestigation, visionModel } from "@/li
 import { usePacks } from "@/lib/packs";
 import { useKept } from "@/lib/kept";
 import { runTrackedPlan, usePlanRun } from "@/lib/planRun";
+import { CustomSingleFile, type CustomSingleFileValue } from "@/components/ai/CustomSingleFile";
 import { BUILD_SCOPE, steeringFor } from "@/lib/steering";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Field, Input, Progress, SectionTitle, Segmented, Textarea } from "@/components/ui/primitives";
@@ -42,6 +43,7 @@ export default function Remake() {
   const [tasks, setTasks] = useKept<AgentTask[]>("remake:tasks", []); const [skip, setSkip] = useKept<Set<string>>("remake:skip", new Set()); const { running, stop } = usePlanRun("remake"); const [cites, setCites] = useKept<PackCite[]>("remake:cites", []);
   const [publish, setPublish] = useState(false);
   const [created, setCreated] = useKept("remake:created", false);
+  const [custom, setCustom] = useKept<CustomSingleFileValue | null>("remake:custom", null);
   const { guard, dialog } = useAuthorization();
   const stack = stackById(stackId);
   useEffect(() => { void packs.load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -74,7 +76,9 @@ export default function Remake() {
   const generate = () => {
     if (!inv) return;
     try {
-      const r = buildRemakePlan({ inv, stackId, fidelity, featureIds, improvements: improvements || undefined, note: note || undefined, packs: attached });
+      // "Custom single file": the chosen languages/frameworks pick the preset to plan with, and the brief travels with the tasks
+      const c = stackId === "single-custom" ? custom : null;
+      const r = buildRemakePlan({ inv, stackId: c?.stackId ?? stackId, fidelity, featureIds, improvements: improvements || undefined, note: note || undefined, packs: attached, brief: c?.brief });
       // the browser cannot run commands: run: checks are dropped (shown as dropped, not faked)
       setTasks(r.tasks.map((t) => ({ ...t, acceptance: t.acceptance.filter((a) => !a.startsWith("run:")) }))); setCites(r.cites); setSkip(new Set()); setCreated(false);
     } catch (e) { toast.error((e as Error).message); }
@@ -130,6 +134,7 @@ export default function Remake() {
             {!gallery.length && <p className="text-[13px] text-muted">No stack matches.</p>}
           </div>
           <p className="text-xs text-muted" data-testid="stack-preview-note"><b>{stack.label}:</b> {stack.preview.note}{stack.versions ? ` Targets ${stack.versions}` : ""}</p>
+          {stackId === "single-custom" && <CustomSingleFile goal={[inv ? `Remake ${inv.name}: ${inv.features.slice(0, 12).map((f) => f.name).join(", ")}` : "", note].filter(Boolean).join(". ")} onChange={(v) => { setCustom(v); setTasks([]); }} />}
         </CardBody>
       </Card>
 
