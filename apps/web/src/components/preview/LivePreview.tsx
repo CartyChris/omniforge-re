@@ -94,6 +94,7 @@ export function LivePreview({ files, streaming = false, name = "preview", runSlo
   let body: ReactNode;
   if (shown) body = <CodeView file={shown} />;
   else if (devUrl) body = <iframe title="Dev server preview" src={devUrl} className="size-full bg-white" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" />;
+  else if (kind === "html" && sf.waitingFor.length > 0) body = <div className="grid h-full place-items-center p-4 text-center text-xs text-muted" role="status" data-testid="singlefile-waiting">Not run yet: the page loads {sf.waitingFor.join(", ")}, which has to be built with its toolchain. Attach the .wasm above to run it here and inline it into the single-file download.</div>;
   else if (kind === "html" && sf.preparing && doc === undefined) body = <div className="grid h-full place-items-center text-xs text-muted" role="status"><span className="inline-flex items-center gap-2"><Spinner />Preparing the single-file page (assembling WebAssembly, transpiling TypeScript)…</span></div>;
   else if (kind === "html" && doc !== undefined) body = <DeviceFrame device={device} orientation={orientation} zoom={zoom} html={doc} reloadKey={reload} onMessage={onMessage} colorScheme={dark} />;
   else if (kind === "react") body = <DeviceFrame device={device} orientation={orientation} zoom={zoom}><Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><SandpackPreview key={reload} paths={live.map((f) => f.path)} get={(p) => live.find((f) => f.path === p)?.content} /></Suspense></DeviceFrame>;

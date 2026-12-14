@@ -31,6 +31,8 @@ export function useSingleFilePage(files: GeneratedFile[], enabled: boolean) {
   const doc = useMemo(() => {
     if (!enabled) return undefined;
     if (!needs) return buildHtmlDocument(files);
+    // a page whose .wasm is missing can only fail: hold it back until the file is attached (the banner says so)
+    if (state?.page?.result?.errors.some((e) => e.missing)) return undefined;
     return state?.page ? singleFileDocument(state.files, state.page) : undefined;
   }, [enabled, needs, files, state]);
   const current = !!state && state.files === files && state.att === attachments;
@@ -42,7 +44,8 @@ export function useSingleFilePage(files: GeneratedFile[], enabled: boolean) {
     setAttachments((a) => ({ ...a, [target]: bytes }));
     return null;
   };
-  return { doc, needs, preparing: needs && !current, page: needs ? state?.page ?? null : null, failure: needs ? state?.failure : undefined, download, attach, attached: Object.keys(attachments) };
+  const waitingFor = needs ? state?.page?.result?.errors.filter((e) => e.missing).map((e) => e.missing!) ?? [] : [];
+  return { doc, needs, waitingFor, preparing: needs && !current, page: needs ? state?.page ?? null : null, failure: needs ? state?.failure : undefined, download, attach, attached: Object.keys(attachments) };
 }
 
 /** Problems the finalizer found (with page line numbers), and the "Attach .wasm" step for modules that must be built elsewhere. */
