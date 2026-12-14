@@ -58,6 +58,9 @@ jobs:
 
       - name: Build the app (.app + .dmg)
         shell: bash
+        # the UI bundle outgrew Node's default ~2 GB heap on the macOS runners (1.8: vite build aborted with "heap out of memory")
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           set -o pipefail
           pnpm --filter @omniforge/desktop exec tauri build --target ${{ matrix.target }} --bundles app,dmg 2>&1 | tee build.log
