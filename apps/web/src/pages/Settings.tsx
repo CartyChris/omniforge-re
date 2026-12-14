@@ -1,27 +1,28 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { Download, Eye, FileClock, History, KeyRound, Lock, LockOpen, RotateCcw, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { exportProject, importProject, type Project } from "@omniforge/core";
-import { strToU8, unzipSync, zipSync } from "fflate";
+import { Download, Eye, FileClock, HardDrive, History, KeyRound, Lock, LockOpen, RotateCcw, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { DEFAULT_SETTINGS, useApp, type Settings as S } from "@/lib/store";
 import { ThemePicker } from "@/components/settings/ThemePicker";
-import { db, ls } from "@/lib/storage";
+import { db, ls, unsavedKeys } from "@/lib/storage";
+import { exportEverything, restoreBackup } from "@/lib/backup";
+import { bytes, checkQuota, requestPersistence, useQuota } from "@/lib/quota";
+import { journal } from "@/lib/trace";
 import { vault } from "@/lib/vault";
 import { appLog } from "@/lib/log";
 import { clearAudit, readAudit, subscribeAudit, type AuditEntry } from "@/lib/audit";
 import { download } from "@/lib/utils";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, SectionTitle, Segmented, CopyButton } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, Progress, SectionTitle, Segmented, CopyButton } from "@/components/ui/primitives";
 import { Dialog, DialogContent, Tabs, TabsContent, TabsList, TabsTrigger, ToggleRow } from "@/components/ui/overlay";
 import { CrawlSettings } from "@/components/domain/CrawlSettings";
 import { DEFAULT_CRAWL } from "@omniforge/core";
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
-
 export default function Settings() {
+  const [params] = useSearchParams();
   return (
     <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
       <SectionTitle title="Settings" sub="Appearance, privacy, security, data and diagnostics. Nothing here is sent anywhere." right={<a href="#/connect" className="text-sm text-accent underline" data-testid="settings-connect-link">Connect everything (models & keys) →</a>} />
-      <Tabs defaultValue="general">
+      <Tabs defaultValue={params.get("tab") ?? "general"}>
         <TabsList><TabsTrigger value="general">General</TabsTrigger><TabsTrigger value="privacy">Privacy & security</TabsTrigger><TabsTrigger value="crawl">Crawling</TabsTrigger><TabsTrigger value="data">Data</TabsTrigger><TabsTrigger value="diag">Diagnostics</TabsTrigger></TabsList>
         <div className="space-y-5 pt-5">
           <TabsContent value="general"><General /></TabsContent>
@@ -84,29 +85,36 @@ function Privacy() {
 }
 
 function Data() {
-  const { projects, project, importProjectFile } = useApp(); const fileRef = useRef<HTMLInputElement>(null); const restoreRef = useRef<HTMLInputElement>(null);
-  const [wipe, setWipe] = useState(false); const [usage, setUsage] = useState<string>("");
-  useEffect(() => { void navigator.storage?.estimate?.().then((e) => setUsage(`${((e.usage ?? 0) / 1e6).toFixed(1)} MB used${e.quota ? ` of ${(e.quota / 1e9).toFixed(1)} GB` : ""}`)).catch(() => {}); }, []);
-  const backupAll = async () => {
-    const files: Record<string, Uint8Array> = {};
-    for (const i of projects) { const p = i.id === project?.id ? project : await db.get<Project>(`project:${i.id}`); if (p) files[`${slug(p.name)}-${p.id.slice(-6)}.omniforge.zip`] = exportProject(p); }
-    files["BACKUP.txt"] = strToU8(`OmniForge RE backup — ${new Date().toISOString()}\n${Object.keys(files).length} project(s). Restore from Settings → Data. Credentials are never included.\n`);
-    download(`omniforge-backup-${new Date().toISOString().slice(0, 10)}.zip`, zipSync(files, { level: 0 }), "application/zip");
-  };
+  const { projects, importProjectFile } = useApp(); const fileRef = useRef<HTMLInputElement>(null); const restoreRef = useRef<HTMLInputElement>(null);
+  const [wipe, setWipe] = useState(false); const [busy, setBusy] = useState(false);
+  const q = useQuota(); const nav = useNavigate();
+  const [hist, setHist] = useState<{ runs: number; events: number; bytes: number; blobs: number } | null>(null);
+  const refresh = () => { void checkQuota(); void journal.stats().then(setHist).catch(() => setHist(null)); };
+  useEffect(refresh, []);
+  const backupAll = async () => { setBusy(true); try { const b = await exportEverything(); toast.success(`Exported ${b.projects} project(s) and ${b.runs} recorded run(s)`); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); } };
   const restore = async (f?: File) => {
     if (!f) return;
-    try { const z = unzipSync(new Uint8Array(await f.arrayBuffer())); let n = 0; for (const [k, v] of Object.entries(z)) if (k.endsWith(".omniforge.zip")) { importProject(v); await importProjectFile(v); n++; } n ? toast.success(`Restored ${n} project(s)`) : toast.error("That isn't an OmniForge backup (no project files inside)."); }
+    try { const r = await restoreBackup(new Uint8Array(await f.arrayBuffer())); toast.success(`Restored ${r.projects} project(s)${r.skipped ? ` (${r.skipped} already up to date)` : ""} and ${r.runs} recorded run(s)`); refresh(); }
     catch (e) { toast.error((e as Error).message); }
   };
+  const prune = async (days: number) => { const r = await journal.prune({ olderThanDays: days }); toast.success(`Deleted ${r.runs} recorded run(s) and ${r.blobs} unused file version(s)`); refresh(); };
+  const unsaved = unsavedKeys();
   return (
     <div className="space-y-5">
-      <Card><CardHeader><CardTitle>Backup & restore</CardTitle><span className="text-xs text-muted">{usage}</span></CardHeader><CardBody className="space-y-3">
-        <p className="text-[13px] text-muted">Everything is stored in this browser. Back up all {projects.length} project{projects.length === 1 ? "" : "s"} to one ZIP (credentials excluded), and restore it here or in the macOS app.</p>
-        <div className="flex flex-wrap gap-2"><Button variant="primary" icon={<Download className="size-4" />} onClick={backupAll}>Back up everything</Button><input ref={restoreRef} type="file" accept=".zip" hidden onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} /><Button variant="secondary" icon={<Upload className="size-4" />} onClick={() => restoreRef.current?.click()}>Restore backup</Button><input ref={fileRef} type="file" accept=".zip,.json" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) { try { await importProjectFile(new Uint8Array(await f.arrayBuffer())); toast.success("Project imported"); } catch (er) { toast.error((er as Error).message); } } e.target.value = ""; }} /><Button variant="ghost" onClick={() => fileRef.current?.click()}>Import one project…</Button></div>
+      <Card><CardHeader><CardTitle className="flex items-center gap-2"><HardDrive className="size-4" />Storage</CardTitle><Badge tone={q.level.level === "ok" ? "ok" : q.level.level === "high" ? "warn" : "bad"} dot>{q.level.level === "ok" ? "Plenty of room" : q.level.level === "high" ? "Getting full" : q.level.level === "critical" ? "Nearly full" : "Full"}</Badge></CardHeader><CardBody className="space-y-3" data-testid="storage-card">
+        <div className="space-y-1.5"><Progress value={Math.round(q.level.ratio * 100)} /><p className="text-[13px] text-muted">{q.quota ? `${bytes(q.usage)} of ${bytes(q.quota)} used (${Math.round(q.level.ratio * 100)}%).` : "This browser doesn't report how much room is left."} You are warned at 80%, 90% and 95%.</p></div>
+        <p className="text-[13px] text-muted">{q.persisted ? "The browser has agreed to keep this data (it won't be cleared to make room for other sites)." : "The browser may clear this data when the device runs low on space."}{!q.persisted && <> <button type="button" className="text-accent underline" onClick={() => void requestPersistence().then((ok) => (ok ? toast.success("The browser will keep OmniForge's data") : toast.info("The browser didn't agree right now; it usually does once you use the app more, or install it")))}>Ask it to keep the data</button></>}</p>
+        {hist && <p className="text-[13px] text-muted" data-testid="history-stats">History: {hist.runs.toLocaleString()} recorded run(s), {hist.events.toLocaleString()} step(s), {hist.blobs.toLocaleString()} stored file version(s).</p>}
+        <div className="flex flex-wrap gap-2"><Button variant="ghost" size="sm" icon={<History className="size-4" />} onClick={() => nav("/history")}>Open History</Button><Button variant="ghost" size="sm" onClick={() => void prune(30)}>Delete history older than 30 days</Button><Button variant="ghost" size="sm" onClick={() => void prune(7)}>…older than 7 days</Button></div>
+        {unsaved.length > 0 && <p className="text-xs text-bad">{unsaved.length} change(s) could not be saved to this browser and live only in this tab. Export everything now.</p>}
+      </CardBody></Card>
+      <Card><CardHeader><CardTitle>Backup & restore</CardTitle></CardHeader><CardBody className="space-y-3">
+        <p className="text-[13px] text-muted">Everything is stored in this browser. Export all {projects.length} project{projects.length === 1 ? "" : "s"} and the run history (every AI run, tool call and file version) to one ZIP (credentials excluded), and restore it here or in the macOS app.</p>
+        <div className="flex flex-wrap gap-2"><Button variant="primary" icon={<Download className="size-4" />} disabled={busy} onClick={() => void backupAll()}>Export everything</Button><input ref={restoreRef} type="file" accept=".zip" hidden onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} /><Button variant="secondary" icon={<Upload className="size-4" />} onClick={() => restoreRef.current?.click()}>Restore backup</Button><input ref={fileRef} type="file" accept=".zip,.json" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) { try { await importProjectFile(new Uint8Array(await f.arrayBuffer())); toast.success("Project imported"); } catch (er) { toast.error((er as Error).message); } } e.target.value = ""; }} /><Button variant="ghost" onClick={() => fileRef.current?.click()}>Import one project…</Button></div>
         {!db.persistent() && <p className="text-xs text-warn">Browser storage is unavailable (private window?). Your work lives in memory only — back up before closing the tab.</p>}
       </CardBody></Card>
-      <Card className="border-bad/30"><CardHeader><CardTitle className="text-bad">Danger zone</CardTitle></CardHeader><CardBody className="flex flex-wrap items-center justify-between gap-3"><p className="text-[13px] text-muted">Delete every project, setting and credential stored by OmniForge in this browser.</p><Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setWipe(true)}>Erase all local data</Button></CardBody></Card>
-      <Dialog open={wipe} onOpenChange={setWipe}><DialogContent title="Erase all local data?" description="This cannot be undone. Make a backup first if you need anything."><div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setWipe(false)}>Cancel</Button><Button variant="danger" onClick={async () => { for (const k of await db.keys()) await db.del(k); try { Object.keys(localStorage).filter((k) => k.startsWith("omniforge")).forEach((k) => localStorage.removeItem(k)); } catch { /* blocked */ } location.reload(); }}>Erase everything</Button></div></DialogContent></Dialog>
+      <Card className="border-bad/30"><CardHeader><CardTitle className="text-bad">Danger zone</CardTitle></CardHeader><CardBody className="flex flex-wrap items-center justify-between gap-3"><p className="text-[13px] text-muted">Delete every project, setting, credential and recorded run stored by OmniForge in this browser.</p><Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setWipe(true)}>Erase all local data</Button></CardBody></Card>
+      <Dialog open={wipe} onOpenChange={setWipe}><DialogContent title="Erase all local data?" description="This cannot be undone. Make a backup first if you need anything."><div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setWipe(false)}>Cancel</Button><Button variant="danger" onClick={async () => { for (const k of await db.keys()) await db.del(k); for (const n of ["omniforge-trace-runs", "omniforge-trace-events", "omniforge-blobs"]) { try { indexedDB.deleteDatabase(n); } catch { /* blocked */ } } try { Object.keys(localStorage).filter((k) => k.startsWith("omniforge")).forEach((k) => localStorage.removeItem(k)); } catch { /* blocked */ } location.reload(); }}>Erase everything</Button></div></DialogContent></Dialog>
     </div>
   );
 }

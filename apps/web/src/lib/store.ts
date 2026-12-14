@@ -7,6 +7,8 @@ import { Bridge, desktopLog, isTauri, probe, tauriBridge, type BridgeConn } from
 import { debounce } from "./utils";
 import { appLog } from "./log";
 import { audit } from "./audit";
+import { journal, recordWorkspaceChange } from "./trace";
+import { recoverInterrupted } from "./recovery";
 
 export interface ProjectIndexItem { id: string; name: string; updatedAt: string; stats: ReturnType<typeof projectStats>; localOnly: boolean }
 export interface LivePage { id: string; url: string; status: number; title: string; depth: number; via: string }
@@ -100,6 +102,8 @@ export const useApp = create<State>((set, get) => ({
       project = { ...project, investigations: project.investigations.map((i) => ((i as Investigation).status === "running" ? ({ ...(i as Investigation), status: "interrupted", finishedAt: new Date().toISOString() } as unknown as typeof i) : i)) };
       await db.set(`project:${project.id}`, project);
     }
+    // runs a closed, crashed or reloaded page left unfinished: their answers so far go back into their chats, marked interrupted
+    try { project = await recoverInterrupted(project, await journal.recover()); } catch (e) { appLog.push("warn", "recovery", (e as Error).message); }
     ls.setRaw("omniforge.activeProject", project.id);
     set({ settings, providers, projects, project, ready: true });
     // bridge: desktop app first, else a previously paired companion
@@ -146,7 +150,13 @@ export const useApp = create<State>((set, get) => ({
     if (get().project?.id === id) { if (projects[0]) await get().openProject(projects[0].id); else { const n = await get().newProject("My workspace"); projects = get().projects; void n; } }
     set({ projects });
   },
-  mutate(fn) { const cur = get().project; if (!cur) return; const next = { ...fn(cur), updatedAt: new Date().toISOString() }; set({ project: next }); persistProject(next); },
+  mutate(fn) {
+    const cur = get().project; if (!cur) return;
+    const next = { ...fn(cur), updatedAt: new Date().toISOString() };
+    set({ project: next }); persistProject(next);
+    // every file change is traced (History): which run made it, or the user, and each version's content
+    if (next.id === cur.id && next.workspace.files !== cur.workspace.files) { try { recordWorkspaceChange(cur.id, cur.workspace.files, next.workspace.files); } catch { /* tracing must never block an edit */ } }
+  },
   async importProjectFile(bytes) {
     const p = coreImport(bytes);
     void audit("project imported", p.name);

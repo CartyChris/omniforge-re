@@ -1,8 +1,8 @@
-import { forwardRef, useEffect, useMemo, useState, type ComponentProps } from "react";
+import { forwardRef, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Command } from "cmdk";
 import { toast } from "sonner";
-import { Activity, Check, ChevronDown, Cpu, FolderPlus, Keyboard, ListChecks, Loader2, MoreHorizontal, Moon, PanelLeft, Plug, Plus, Search, ShieldCheck, Sun, X, Zap } from "lucide-react";
+import { Activity, Bot, Check, ChevronDown, Cpu, FolderPlus, Keyboard, ListChecks, Loader2, MoreHorizontal, Moon, PanelLeft, Plug, Plus, Search, ShieldCheck, Square, Sun, X, Zap } from "lucide-react";
 import { NAV } from "@/nav";
 import { ShortcutsDialog, SHORTCUTS_EVENT } from "@/components/layout/ShortcutsDialog";
 import { Celebrate } from "@/components/fx/Celebrate";
@@ -12,6 +12,8 @@ import { CHUNK_TAB, searchInvestigations, type Investigation } from "@omniforge/
 import { cn, ago } from "@/lib/utils";
 import { useApp } from "@/lib/store";
 import { useApprovals } from "@/lib/approvals";
+import { onRunFinished, stopRun, useRuns } from "@/lib/runs";
+import { StorageBanner } from "@/components/layout/StorageBanner";
 import { setQuickStartHidden } from "@/lib/workflow";
 import { detectInput, analyzeWebsites } from "@/lib/analyze";
 import { Button, Kbd, Progress, StatusDot } from "@/components/ui/primitives";
@@ -43,21 +45,40 @@ function ProjectSwitcher() {
 }
 
 /* ----------------------------- jobs popover ----------------------------- */
+const KIND_LABEL: Record<string, string> = { chat: "AI Chat", mission: "Mission", plan: "Build", team: "Agent team", "studio-chat": "Studio chat", ask: "Ask", panel: "Workspace AI", cli: "CLI agent", analysis: "Analysis" };
+/** AI runs still going, as a stable key (changes only when one starts or ends, not on every streamed word). */
+const useRunList = () => {
+  const key = useRuns((s) => Object.values(s.runs).map((r) => [r.id, r.kind, r.startedAt, r.route, r.title].join("\u0001")).join("\u0002"));
+  return useMemo(() => (key ? key.split("\u0002").map((x) => { const [id, kind, startedAt, route, title] = x.split("\u0001"); return { id: id!, kind: kind!, startedAt: Number(startedAt), route: route!, title: title! }; }) : []), [key]);
+};
 function JobsIndicator() {
   const jobs = useApp((s) => s.jobs);
   const { cancelJob, dismissJob } = useApp.getState();
   const nav = useNavigate();
   const list = Object.values(jobs).sort((a, b) => b.startedAt - a.startedAt);
   const running = list.filter((j) => j.status === "running");
+  const runs = useRunList();
+  const busy = running.length + runs.length;
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button className={cn("relative grid h-9 min-w-9 place-items-center rounded-lg border border-line bg-surface px-2 text-muted transition hover:text-fg", running.length && "border-accent/40 text-accent")} aria-label={`Jobs (${running.length} running)`}>
-          {running.length ? <span className="flex items-center gap-1.5 text-xs font-semibold"><Loader2 className="size-3.5 animate-spin" />{running.length}</span> : <Activity className="size-4" />}
+        <button className={cn("relative grid h-9 min-w-9 place-items-center rounded-lg border border-line bg-surface px-2 text-muted transition hover:text-fg", busy && "border-accent/40 text-accent")} aria-label={`Jobs (${running.length} running)${runs.length ? `, ${runs.length} AI run${runs.length > 1 ? "s" : ""} going` : ""}`} data-testid="jobs-indicator">
+          {busy ? <span className="flex items-center gap-1.5 text-xs font-semibold"><Loader2 className="size-3.5 animate-spin" />{busy}</span> : <Activity className="size-4" />}
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[22rem] p-0">
-        <div className="border-b border-line px-3 py-2.5 text-[13px] font-semibold">Jobs</div>
+        {runs.length > 0 && <>
+          <div className="border-b border-line px-3 py-2.5 text-[13px] font-semibold">AI runs still going</div>
+          <ul className="max-h-60 divide-y divide-line overflow-y-auto" data-testid="ai-runs">
+            {runs.map((r) => <li key={r.id} className="flex items-center gap-2 px-3 py-2.5">
+              <Bot className="size-4 shrink-0 text-accent" />
+              <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium">{r.title || KIND_LABEL[r.kind] || r.kind}</span><span className="block text-[11px] text-muted">{KIND_LABEL[r.kind] ?? r.kind} · started {ago(r.startedAt)}</span></span>
+              <Button size="xs" variant="soft" onClick={() => nav(r.route)}>Open</Button>
+              <Button size="icon-sm" variant="ghost" aria-label={`Stop ${r.title || KIND_LABEL[r.kind] || "run"}`} title="Stop" onClick={() => stopRun(r.id)}><Square className="size-3.5" /></Button>
+            </li>)}
+          </ul>
+        </>}
+        <div className={cn("flex items-center justify-between border-b border-line px-3 py-2.5 text-[13px] font-semibold", runs.length > 0 && "border-t")}>Jobs<button className="text-xs font-normal text-accent hover:underline" onClick={() => nav("/history")}>History</button></div>
         {!list.length && <p className="px-3 py-6 text-center text-[13px] text-muted">Nothing running. Start one from Analyze.</p>}
         <div className="max-h-80 divide-y divide-line overflow-y-auto">
           {list.map((j) => (
@@ -73,6 +94,19 @@ function JobsIndicator() {
       </PopoverContent>
     </Popover>
   );
+}
+
+/** When a run you left behind finishes, say so (with a way back to it). */
+function RunFinishedNotices() {
+  const nav = useNavigate(); const loc = useLocation();
+  const here = useRef(loc.pathname); here.current = loc.pathname;
+  useEffect(() => onRunFinished((r, status) => {
+    if (r.route.split("?")[0] === here.current) return; // the page that shows it already says so
+    const what = r.title || KIND_LABEL[r.kind] || "AI run";
+    const msg = status === "done" ? `${KIND_LABEL[r.kind] ?? "AI run"} finished: ${what}` : status === "stopped" ? `${KIND_LABEL[r.kind] ?? "AI run"} stopped: ${what}` : `${KIND_LABEL[r.kind] ?? "AI run"} failed: ${what}`;
+    (status === "done" ? toast.success : status === "stopped" ? toast.info : toast.error)(msg, { action: { label: "Open", onClick: () => nav(r.route) } });
+  }), [nav]);
+  return null;
 }
 
 /* ----------------------------- status chips ----------------------------- */
@@ -234,6 +268,7 @@ export function Shell() {
             </div>
           </header>
 
+          <StorageBanner />
           <main id="main" className="page-enter min-h-0 flex-1 overflow-y-auto pb-20 lg:pb-0" key={loc.pathname.split("/")[1]}><Outlet /></main>
 
           {/* bottom nav (mobile) */}
@@ -255,6 +290,7 @@ export function Shell() {
       <CommandPalette open={palette} setOpen={setPalette} />
       <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
       <Celebrate />
+      <RunFinishedNotices />
       <ApprovalDialog />
       <Onboarding />
     </TooltipProvider>

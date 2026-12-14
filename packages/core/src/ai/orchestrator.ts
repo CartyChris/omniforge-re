@@ -43,7 +43,7 @@ export interface TeamsHost {
 export type OrchestratorEvent =
   | { type: "text"; text: string } // accumulated text of the current assistant turn
   | { type: "tool"; id: string; name: string; args: Record<string, unknown>; agent?: string }
-  | { type: "tool_result"; id: string; name: string; ok: boolean; summary: string; agent?: string }
+  | { type: "tool_result"; id: string; name: string; ok: boolean; summary: string; agent?: string; /** the tool's full output (for run traces; capped) */ output?: string }
   | { type: "subagent"; id: string; role: AgentRole; objective: string; status: "running" | "done" | "failed"; output?: string }
   | { type: "team_agent"; id: string; name: string; model?: string; objective: string; status: "running" | "done" | "failed"; detail?: string };
 
@@ -208,7 +208,7 @@ async function loop(p: { provider: Provider; model: ModelInfo; system: string; m
       else try { out = await tool.run(call.args ?? {}, { signal: p.signal, agent: p.agent }); good = !/^Error:/.test(out); }
       catch (e) { if ((e as Error).name === "AbortError") throw e; out = `Error: ${(e as Error).message}`; good = false; }
       p.trace?.push({ name: call.name, ok: good });
-      p.emit({ type: "tool_result", id: call.id, name: call.name, ok: good, summary: out.split("\n").find((l) => l.trim() && !l.startsWith("<<<"))?.replace(/^#+\s*/, "").slice(0, 200) ?? "", agent: p.agent });
+      p.emit({ type: "tool_result", id: call.id, name: call.name, ok: good, summary: out.split("\n").find((l) => l.trim() && !l.startsWith("<<<"))?.replace(/^#+\s*/, "").slice(0, 200) ?? "", agent: p.agent, output: out.length > 20_000 ? `${out.slice(0, 20_000)}\n… [output cut at 20,000 characters]` : out });
       return { call, out };
     }));
     for (const { call, out } of outs) p.messages.push({ role: "tool", toolCallId: call.id, name: call.name, content: ok(out) });
