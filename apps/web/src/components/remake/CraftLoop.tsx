@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { ExternalLink, Hammer, Loader2, Square } from "lucide-react";
+import { Download, ExternalLink, Hammer, Loader2, Square } from "lucide-react";
 import { buildPage, MAX_CRAFT_ROUNDS, slugify, type CraftEvent, type CraftFiles, type Likeness } from "@omniforge/core";
 import { useApp } from "@/lib/store";
+import { exportFolder, saveExport } from "@/lib/exportWork";
 import { craftAnythingStatus, runCraft, runCraftAnything, type CraftAnythingStatus, type Study } from "@/lib/craft";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, Segmented, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
@@ -91,6 +92,7 @@ export function CraftLoop({ defaultUrl }: { defaultUrl?: string }) {
           {engine === "app" && !models.length && <span className="text-xs text-muted">Connect an AI model first (AI Studio → Providers, or a local model).</span>}
           {result && <Button variant="soft" size="sm" icon={<ExternalLink className="size-3.5" />} onClick={() => { const path = `${result.folder}/index.html`; useApp.getState().mutate((p) => ({ ...p, workspace: { ...p.workspace, open: p.workspace.open.includes(path) ? p.workspace.open : [...p.workspace.open, path], active: path } })); nav("/workspace"); }}>Open {result.folder}</Button>}
           {result && <Button variant="ghost" size="sm" onClick={() => nav("/history")}>Every round in History</Button>}
+          {result && <Button variant="ghost" size="sm" icon={<Download className="size-3.5" />} onClick={() => { try { const f = saveExport(exportFolder(useApp.getState().project?.workspace.files ?? {}, result.folder)); toast.success(`Exported ${f.name}`); } catch (e) { toast.error((e as Error).message); } }}>Download result</Button>}
         </div>
 
         {engine === "desktop" && (!bridge ? <p className="text-[13px] text-muted">Craft Anything runs on your computer: open OmniForge's desktop app (it starts the real <code>craft-anything-cli</code> you installed, with your coding agent's own sign-in).</p>

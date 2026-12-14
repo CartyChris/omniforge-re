@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { BookmarkPlus, Bot, Check, CheckCircle2, CircleAlert, Copy, Download, ExternalLink, Eye, FolderOpen, Gauge, Loader2, MessageSquarePlus, Navigation, Network, PanelRightClose, Paperclip, Pencil, Pin, PinOff, Play, RefreshCw, Send, StopCircle, Trash2, User, Workflow, X, Zap } from "lucide-react";
+import { Upload, BookmarkPlus, Bot, Check, CheckCircle2, CircleAlert, Copy, Download, ExternalLink, Eye, FolderOpen, Gauge, Loader2, MessageSquarePlus, Navigation, Network, PanelRightClose, Paperclip, Pencil, Pin, PinOff, Play, RefreshCw, Send, StopCircle, Trash2, User, Workflow, X, Zap } from "lucide-react";
 import { bestOfN, buildHtmlDocument, chatWithContinuation, collect, composeMessage, CONTINUE_PROMPT, createSnapshot, detectPreview, extractFiles, missionTools, modelKey, oneShotRequest, pickFastModel, revertCompaction, runMission, runOrchestrator, runToolTurn, singleChatRequest, slugify, stitchContinuation, uid, visionAlternative, visionCheck, type ChatMessage, type Conversation, type GeneratedFile, type ImageAttachment, type MissionToolImpl, type ModelInfo, type OrchestratorEvent } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { loadProviders } from "@/lib/ai";
@@ -16,6 +16,8 @@ import { Badge, Button, Card, EmptyState, Input, SectionTitle, Segmented, Textar
 import { Select } from "@/components/ui/overlay";
 import { Markdown } from "@/components/ui/Markdown";
 import { LivePreview, zipFiles, type ConsoleEntry } from "@/components/preview/LivePreview";
+import { ExportMenu, type ExportOption } from "@/components/ui/ExportMenu";
+import { exportChat as exportWorkChat, readWork } from "@/lib/exportWork";
 import { SteeringPanel } from "@/components/ai/SteeringPanel";
 import { steeredProvider } from "@/lib/steering";
 import { openInNewTab } from "@/components/preview/DeviceFrame";
@@ -133,6 +135,19 @@ export default function ChatPage() {
     return { ...p, conversations: list.some((c) => c.id === id) ? list.map((c) => (c.id === id ? f(c) : c)) : [...list, f({ id, title: title ?? "New chat", messages: [], mode })] };
   });
   const newChat = () => { setActiveId(`${PREFIX}${uid("c")}`); att.clear(); };
+  const importChat = async (f: File) => {
+    try {
+      const w = readWork(f.name, new Uint8Array(await f.arrayBuffer()));
+      if (w.kind !== "chat") throw new Error(`That is a ${w.kind} export. Import it in ${w.kind === "run" ? "History" : "Settings → Data"}.`);
+      const id = `${PREFIX}${uid("c")}`; const c = w.conversation as Chat;
+      save(id, () => ({ ...c, id, title: `${c.title || "Chat"} (imported)`, messages: c.messages.map((m) => ({ ...m })) }));
+      setActiveId(id); toast.success(`Imported “${c.title}” with ${c.messages.length} message(s).`);
+    } catch (e) { toast.error((e as Error).message); }
+  };
+  const chatExports = (c: Chat): ExportOption[] => [
+    { label: "Markdown", hint: "readable transcript", build: () => ({ name: chatFileName(c.title), data: chatToMarkdown(c), type: "text/markdown" }) },
+    { label: "JSON", hint: "re-importable here or in another browser", build: () => exportWorkChat(c, "json") },
+  ];
   const del = (id: string) => { const r = runByScope(id); if (r) stopRun(r.id); mutate((p) => ({ ...p, conversations: p.conversations.filter((c) => c.id !== id) })); if (active?.id === id) setActiveId(null); };
   const selected = usable.find((m) => modelKey(m) === modelId);
   const blockedImages = att.vision(selected).blocked;
@@ -361,7 +376,7 @@ export default function ChatPage() {
         {pvOpen && <div className="lg:hidden" role="group" aria-label="Chat or preview"><Segmented size="sm" value={mobileTab} onChange={setMobileTab} options={[{ value: "chat", label: "Chat" }, { value: "preview", label: live ? "Preview · building" : "Preview" }]} /></div>}
         <div className={cn("grid min-h-0 flex-1 gap-4", pvOpen ? "lg:grid-cols-[16rem_minmax(0,1fr)_var(--pv-w)]" : "lg:grid-cols-[16rem_1fr]")} style={{ "--pv-w": `${pvWidth}px` } as React.CSSProperties}>
           <Card className="hidden min-h-0 flex-col lg:flex" aria-label="Conversations">
-            <div className="space-y-2 border-b border-line p-2"><Button className="w-full" size="sm" icon={<MessageSquarePlus className="size-4" />} onClick={newChat}>New chat</Button>{chats.length > 1 && <Input type="search" aria-label="Search chats" placeholder="Search chats…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 text-[13px]" />}</div>
+            <div className="space-y-2 border-b border-line p-2"><div className="flex gap-1.5"><Button className="flex-1" size="sm" icon={<MessageSquarePlus className="size-4" />} onClick={newChat}>New chat</Button><label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line px-2.5 text-[13px] text-muted hover:text-fg" title="Import a chat exported as JSON"><Upload className="size-3.5" />Import<input type="file" accept=".json,application/json" aria-label="Import chat" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importChat(f); e.target.value = ""; }} /></label></div>{chats.length > 1 && <Input type="search" aria-label="Search chats" placeholder="Search chats…" value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 text-[13px]" />}</div>
             <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5" data-testid="chat-list">
               {listed.map((c) => <li key={c.id} className="group flex items-center gap-0.5" data-testid="chat-item">
                 {renaming?.id === c.id
@@ -387,7 +402,7 @@ export default function ChatPage() {
               {scopeId && <ReferencesDrawer scope={scopeId} />}
               {mode === "quick" && selected && <Button size="sm" variant={prefs.fast.includes(modelKey(selected)) ? "soft" : "ghost"} icon={<Zap className="size-3.5" />} aria-pressed={prefs.fast.includes(modelKey(selected))} title="Mark this model as fast: Quick mode picks your fastest marked model" onClick={() => { const k = modelKey(selected); setPrefs({ fast: prefs.fast.includes(k) ? prefs.fast.filter((x) => x !== k) : [...prefs.fast, k] }); }}>{prefs.fast.includes(modelKey(selected)) ? "Fast" : "Mark fast"}</Button>}
               {mode === "quick" && <div className="w-36"><Select label="Best of N" value={String(prefs.bestOf)} onValueChange={(v) => setPrefs({ bestOf: Number(v) })} options={[{ value: "1", label: "One answer" }, { value: "3", label: "Best of 3" }, { value: "5", label: "Best of 5" }]} /></div>}
-              {active && active.messages.length > 0 && <Button size="sm" variant="ghost" className="lg:hidden" icon={<Download className="size-4" />} onClick={() => exportChat(active)}>Export</Button>}
+              {active && active.messages.length > 0 && <ExportMenu what="this chat" options={chatExports(active)} />}
               <Button size="sm" variant="ghost" className="lg:hidden" icon={<MessageSquarePlus className="size-4" />} onClick={newChat}>New</Button>
               {pvFiles.length > 0 && pvHidden && <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => setPvHidden(false)}>Show preview</Button>}
             </div>

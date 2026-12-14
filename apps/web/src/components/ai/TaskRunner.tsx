@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Ban, CheckCircle2, ChevronDown, CircleDashed, CircleX, Loader2, Lock, Pencil, Play, SkipForward, Square, Undo2 } from "lucide-react";
 import { ROLES, type AgentTask } from "@omniforge/core";
 import { cn } from "@/lib/utils";
+import { exportTasks } from "@/lib/exportWork";
+import { ExportMenu } from "@/components/ui/ExportMenu";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Progress, Textarea } from "@/components/ui/primitives";
 
 const ICON: Record<AgentTask["status"], React.ReactNode> = {
@@ -24,7 +26,8 @@ export function TaskRunner({ tasks, setTasks, running, onRun, onStop, skip, setS
     <Card>
       <CardHeader>
         <div className="flex min-w-0 items-center gap-3"><CardTitle>{title}</CardTitle><span className="text-xs text-muted">{done}/{tasks.length} done{failed ? ` · ${failed} need attention` : ""}</span></div>
-        {running ? <Button size="sm" variant="danger" icon={<Square className="size-3.5" />} onClick={onStop}>Stop</Button> : <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRun} disabled={!!disabledReason || tasks.length === 0} title={disabledReason}>{tasks.some((t) => t.status === "failed" || t.status === "blocked") ? "Resume" : runLabel}</Button>}
+        <div className="flex items-center gap-1.5">{tasks.length > 0 && <ExportMenu what="this plan" options={[{ label: "Markdown", hint: "tasks, status, acceptance, tests and outputs", build: () => exportTasks(tasks, "md", title.split(" — ")[0]) }, { label: "JSON", hint: "machine-readable task list", build: () => exportTasks(tasks, "json", title.split(" — ")[0]) }]} />}
+        {running ? <Button size="sm" variant="danger" icon={<Square className="size-3.5" />} onClick={onStop}>Stop</Button> : <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRun} disabled={!!disabledReason || tasks.length === 0} title={disabledReason}>{tasks.some((t) => t.status === "failed" || t.status === "blocked") ? "Resume" : runLabel}</Button>}</div>
       </CardHeader>
       {(running || done > 0) && <div className="px-4 pt-3"><Progress value={tasks.length ? done / tasks.length : 0} tone={failed ? "warn" : "accent"} /></div>}
       {disabledReason && !running && <p className="px-4 pt-3 text-xs text-warn">{disabledReason}</p>}

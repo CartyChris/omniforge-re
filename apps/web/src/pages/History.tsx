@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { ArrowLeft, Download, FileDiff, GitBranch, History as HistoryIcon, RotateCcw, Search, Trash2, Upload, Undo2 } from "lucide-react";
+import { ArrowLeft, FileDiff, GitBranch, History as HistoryIcon, RotateCcw, Search, Trash2, Upload, Undo2 } from "lucide-react";
 import { describeEvent, lineDiff, textAt, type TraceEvent, type TraceRun } from "@omniforge/core";
 import { journal, flushJournal } from "@/lib/trace";
 import { useRuns } from "@/lib/runs";
 import { useApp } from "@/lib/store";
 import { branchChat, pointBefore, previewRewind, restoreFile, rewindWorkspace, type RewindPreview } from "@/lib/history";
-import { ago, cn, download, fmtBytes } from "@/lib/utils";
+import { ago, cn, fmtBytes } from "@/lib/utils";
+import { exportRunZip, readWork, runMarkdown, slug, type RunExport } from "@/lib/exportWork";
+import { ExportMenu, type ExportOption } from "@/components/ui/ExportMenu";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Input, SectionTitle, Segmented, Spinner } from "@/components/ui/primitives";
 
 type Filter = "all" | "chat" | "build" | "edits";
@@ -29,9 +31,10 @@ export default function History() {
 
   const importFile = async (f: File) => {
     try {
-      const data = JSON.parse(await f.text()) as unknown;
-      const items = Array.isArray(data) ? data : [data];
-      const n = await journal.importRuns(items as Parameters<typeof journal.importRuns>[0]);
+      const bytes = new Uint8Array(await f.arrayBuffer()); let items: RunExport[];
+      try { const w = readWork(f.name, bytes); if (w.kind !== "run") throw new Error(`that is a ${w.kind} export, not a run`); items = w.runs; }
+      catch (e) { const data = (() => { try { return JSON.parse(new TextDecoder().decode(bytes)) as unknown; } catch { return null; } })(); if (!Array.isArray(data)) throw e; items = data as RunExport[]; } // an array of runs
+      const n = await journal.importRuns(items);
       toast.success(n ? `Imported ${n} run${n === 1 ? "" : "s"}.` : "Nothing new to import (those runs are already here)."); reload();
     } catch (e) { toast.error(`That file is not a run export: ${(e as Error).message}`); }
   };
@@ -39,7 +42,7 @@ export default function History() {
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
       <SectionTitle title="History" sub="Every AI run, tool call and file change, kept in this browser. Scrub any run to any point, see each file's diff, restore a version, rewind the whole workspace, or branch a chat. Nothing here is lost when you switch sections or reload."
-        right={<label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[13px] text-muted hover:text-fg"><Upload className="size-4" />Import run<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></label>} />
+        right={<label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[13px] text-muted hover:text-fg"><Upload className="size-4" />Import run<input type="file" accept="application/json,.json,.zip" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></label>} />
       <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_1fr]">
         <Card className={cn(selected && "hidden lg:block")}>
           <CardHeader className="flex-col items-stretch gap-2">
@@ -131,7 +134,12 @@ function RunView({ id, onBack, onChanged }: { id: string; onBack: () => void; on
     mutate(() => b.project);
     nav(`/chat?c=${encodeURIComponent(b.chatId)}`);
   };
-  const exportRun = async () => { const d = await journal.exportRun(id); if (d) download(`omniforge-run-${id}.json`, JSON.stringify(d, null, 2), "application/json"); };
+  const runData = async () => { await flushJournal(); return journal.exportRun(id); };
+  const exportOptions: ExportOption[] = [
+    { label: "Run ZIP", hint: "transcript, every file it wrote, and run.json to import elsewhere", build: async () => { const d = await runData(); return d && exportRunZip(d); } },
+    { label: "Transcript (Markdown)", hint: "timeline of tool calls, files and the final text", build: async () => { const d = await runData(); return d && { name: `run-${slug(d.run.title, "run")}.md`, data: runMarkdown(d), type: "text/markdown" }; } },
+    { label: "JSON", hint: "the full trace, re-importable in History", build: async () => { const d = await runData(); return d && { name: `omniforge-run-${id}.json`, data: JSON.stringify(d, null, 2), type: "application/json" }; } },
+  ];
   const remove = async () => { if (liveRun) { toast.error("Stop the run first."); return; } await journal.remove([id]); toast.success("Run deleted."); onChanged(); onBack(); };
 
   return (
@@ -148,7 +156,7 @@ function RunView({ id, onBack, onChanged }: { id: string; onBack: () => void; on
           <div className="flex flex-wrap gap-2">
             {run.route && <Button size="sm" variant="secondary" onClick={() => nav(run.route!)}>Open in its section</Button>}
             {run.kind === "chat" && <Button size="sm" variant="secondary" icon={<GitBranch className="size-4" />} onClick={branch} disabled={!point}>Branch chat from this point</Button>}
-            <Button size="sm" variant="secondary" icon={<Download className="size-4" />} onClick={() => void exportRun()}>Export JSON</Button>
+            <ExportMenu what="this run" options={exportOptions} />
             <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => void remove()}>Delete</Button>
           </div>
         </CardBody>

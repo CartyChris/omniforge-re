@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from "react";
-import { ChevronRight, FilePlus2, FileText, Folder, FolderOpen, Pencil, Search, Trash2, Upload } from "lucide-react";
+import { ChevronRight, Download, FilePlus2, FileText, Folder, FolderOpen, Pencil, Search, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button, Input } from "@/components/ui/primitives";
 import type { WorkspaceApi } from "@/lib/workspace";
+import { exportFile, exportFolder, saveExport } from "@/lib/exportWork";
 
 interface Node { name: string; path: string; dir: boolean; children: Node[] }
 function build(paths: string[]): Node[] {
@@ -19,6 +20,13 @@ export function FileTree({ ws, active, onOpen, onClosed }: { ws: WorkspaceApi; a
   const paths = useMemo(() => (q ? ws.paths.filter((p) => p.toLowerCase().includes(q.toLowerCase())) : ws.paths), [ws.paths, q]);
   const tree = useMemo(() => build(paths), [paths]);
   const submit = () => { try { if (editing?.mode === "new") { ws.add(val); onOpen(val.replace(/^\/+/, "")); } else if (editing) { ws.rename(editing.path, val); onClosed(editing.path); onOpen(val); } setEditing(null); } catch (e) { toast.error((e as Error).message); } };
+  const save = (n: Node) => {
+    try {
+      if (!n.dir) { saveExport(exportFile(n.path, ws.get(n.path) ?? "")); return; }
+      const files: Record<string, string> = {}; for (const p of ws.paths) if (p.startsWith(`${n.path}/`)) files[p] = ws.get(p) ?? "";
+      const f = saveExport(exportFolder(files, n.path, ws.label)); toast.success(`Exported ${f.name}`);
+    } catch (e) { toast.error((e as Error).message); }
+  };
   const row = (n: Node, depth: number): React.ReactNode => {
     const isOpen = q ? true : open.has(n.path);
     return (
@@ -27,6 +35,7 @@ export function FileTree({ ws, active, onOpen, onClosed }: { ws: WorkspaceApi; a
           {n.dir ? <><ChevronRight className={cn("size-3.5 shrink-0 text-faint transition", isOpen && "rotate-90")} />{isOpen ? <FolderOpen className="size-4 shrink-0 text-warn/80" /> : <Folder className="size-4 shrink-0 text-warn/80" />}</> : <><span className="w-3.5" /><FileText className="size-4 shrink-0 text-muted" /></>}
           <span className="min-w-0 flex-1 truncate">{n.name}</span>
           {!n.dir && ws.readonly.has(n.path) && <span className="text-[10px] text-faint">ro</span>}
+          <button aria-label={`Download ${n.dir ? "folder" : "file"} ${n.path}`} title={n.dir ? "Download this folder as a ZIP" : "Download this file"} className="hidden rounded p-0.5 text-faint hover:text-fg group-hover:block group-focus-within:block focus-visible:block" onClick={(e) => { e.stopPropagation(); save(n); }}><Download className="size-3.5" /></button>
           {!n.dir && <span className="hidden gap-0.5 group-hover:flex"><button aria-label={`Rename ${n.name}`} className="rounded p-0.5 text-faint hover:text-fg" onClick={(e) => { e.stopPropagation(); setEditing({ mode: "rename", path: n.path }); setVal(n.path); }}><Pencil className="size-3.5" /></button><button aria-label={`Delete ${n.name}`} className="rounded p-0.5 text-faint hover:text-bad" onClick={(e) => { e.stopPropagation(); if (window.confirm(`Delete ${n.path}?${ws.kind === "local" ? " This deletes the file on disk." : ""}`)) { ws.remove(n.path); onClosed(n.path); } }}><Trash2 className="size-3.5" /></button></span>}
         </div>
         {n.dir && isOpen && <ul>{n.children.map((c) => row(c, depth + 1))}</ul>}
