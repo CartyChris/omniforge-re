@@ -41,6 +41,7 @@ export * from "./ai/codeedit.js";
 export * from "./ai/agents.js";
 export * from "./ai/steering.js";
 export * from "./ai/plans.js";
+export * from "./ai/singlefile-brief.js";
 export * from "./ai/skills.js";
 export * from "./ai/plugins.js";
 export * from "./ai/skills-builtin.js";
