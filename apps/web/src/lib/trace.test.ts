@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hashText, rewindPlan, textAt, type Project } from "@omniforge/core";
 import { Journal, memoryKV, type KV } from "./trace";
-import { INTERRUPTED_NOTE, addInterruptedAnswer, stepsFromEvents, type Interrupted } from "./recovery";
+import { INTERRUPTED_NOTE, addInterruptedAnswer, missingFinished, stepsFromEvents, type Interrupted } from "./recovery";
 import { storageProblem } from "./storage";
 
 const kvs = () => ({ runs: memoryKV(), events: memoryKV(), blobs: memoryKV() });
@@ -73,6 +73,16 @@ describe("run journal", () => {
     expect(got[0]).toMatchObject({ id, status: "interrupted", text: "Part one of the answer", projectId: "p1" });
     expect((await tabB.run(id))?.status).toBe("interrupted");
     expect(await tabB.recover()).toEqual([]); // only once
+  });
+
+  it("recovers a reloaded page's runs at once (the page said goodbye), without waiting for it to go quiet", async () => {
+    const k = kvs(); const c = clock();
+    const before = new Journal(k, c.now);
+    const id = before.start({ kind: "chat", title: "t", scope: "aichat:y" }); before.text(id, "so far"); await before.flush();
+    const after = new Journal(k, c.now); c.t += 1_000;
+    expect(await after.recover()).toEqual([]); // could be another open tab
+    after.goneTabs.add(before.tab);
+    expect((await after.recover()).map((r) => r.text)).toEqual(["so far"]);
   });
 
   it("does not mark its own live runs interrupted, and closes the user's edit runs as done", async () => {
@@ -169,6 +179,29 @@ describe("recovering interrupted chat answers", () => {
     expect(msgs[1]!.content.split(INTERRUPTED_NOTE)).toHaveLength(2); // one note, at the end
     expect(msgs[1]!.contRuns).toEqual(["run_2"]);
     expect(addInterruptedAnswer(out, run({ id: "run_2", text: "Second half.", data: { continues: "m2" } }))).toBe(out);
+  });
+
+  it("puts back a finished continuation whose save was lost, completing the answer (no interrupted note, no Continue)", () => {
+    const p = { ...project([{ id: "aichat:1", title: "Q", messages: [{ id: "m1", role: "user", content: "Q", at: "x" }, { id: "m2", role: "assistant", content: `First half.\n\n${INTERRUPTED_NOTE}`, at: "y", runId: "run_0", interrupted: true }] }]), updatedAt: new Date(1500).toISOString() };
+    const done = run({ id: "run_3", status: "done", text: " Second half.", data: { continues: "m2" }, endedAt: 3000 });
+    const missing = missingFinished(p, [done]);
+    expect(missing).toHaveLength(1);
+    const out = missing.reduce(addInterruptedAnswer, p);
+    const m = (out.conversations[0] as unknown as { messages: { content: string; interrupted?: boolean; contRuns?: string[] }[] }).messages[1]!;
+    expect(m.content).toBe("First half. Second half.");
+    expect(m.interrupted).toBe(false);
+    expect(m.contRuns).toEqual(["run_3"]);
+  });
+
+  it("does not bring back a finished answer the project was saved after (the user may have deleted it)", () => {
+    const p = { ...project([{ id: "aichat:1", title: "Q", messages: [] }]), updatedAt: new Date(5000).toISOString() };
+    expect(missingFinished(p, [run({ status: "done", endedAt: 3000 })])).toEqual([]);
+    expect(missingFinished(p, [run({ status: "done", endedAt: 6000, projectId: "other" })])).toEqual([]);
+    const later = missingFinished(p, [run({ status: "error", error: "rate limited", endedAt: 6000 })]).reduce(addInterruptedAnswer, p);
+    const m = (later.conversations[0] as unknown as { messages: { role: string; content: string; interrupted?: boolean }[] }).messages;
+    expect(m.map((x) => x.role)).toEqual(["user", "assistant"]);
+    expect(m[1]!.content).toBe("Half an answer\n\n_(error: rate limited)_");
+    expect(m[1]!.interrupted).toBeUndefined();
   });
 
   it("rebuilds steps: finished ones keep their result, unfinished ones are marked interrupted", () => {

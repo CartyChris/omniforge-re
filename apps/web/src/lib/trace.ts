@@ -86,6 +86,8 @@ export class Journal {
   /** true after the browser refused a write, until a later write succeeds */
   paused = false;
   readonly tab = `tab_${Math.random().toString(36).slice(2, 10)}`;
+  /** pages known to be gone (this tab before a reload): their runs are recovered at once, without waiting for them to go quiet */
+  goneTabs = new Set<string>();
 
   constructor(private kv: { runs: KV; events: KV; blobs: KV }, private now: () => number = () => Date.now()) {}
 
@@ -227,12 +229,25 @@ export class Journal {
     const out: (TraceRun & { text: string; lastEvents: TraceEvent[] })[] = [];
     for (const r of await this.kv.runs.values<Stored>()) {
       if (r.status !== "running" || this.runs.has(r.id)) continue;
-      if (r.tab && r.tab !== this.tab && r.beat && this.now() - r.beat < STALE_MS) continue;
+      if (r.tab && r.tab !== this.tab && !this.goneTabs.has(r.tab) && r.beat && this.now() - r.beat < STALE_MS) continue;
       const evs = await this.events(r.id);
       const status: RunStatus = r.kind === "edit" ? "done" : "interrupted";
       const fixed: Stored = { ...r, status, endedAt: evs.at(-1)?.t ?? r.startedAt };
       await this.kv.runs.set(r.id, fixed);
       if (status === "interrupted") out.push({ ...fixed, text: textAt(evs), lastEvents: evs });
+    }
+    return out;
+  }
+
+  /** Finished runs (done, stopped or failed) of these kinds that ended after `t`, with their final text: used on load to put
+   *  back an answer whose project save was lost (the page was reloaded or closed within a moment of the answer finishing). */
+  async endedSince(t: number, kinds: readonly RunKind[] = ["chat"]): Promise<(TraceRun & { text: string; lastEvents: TraceEvent[] })[]> {
+    await this.flush();
+    const out: (TraceRun & { text: string; lastEvents: TraceEvent[] })[] = [];
+    for (const r of await this.list()) {
+      if (!r.endedAt || r.endedAt <= t || r.status === "running" || r.status === "interrupted" || !kinds.includes(r.kind)) continue;
+      const evs = await this.events(r.id);
+      out.push({ ...r, text: textAt(evs), lastEvents: evs });
     }
     return out;
   }
@@ -342,6 +357,10 @@ export function recordWorkspaceChange(projectId: string, before: Record<string, 
 export async function flushJournal() { flushEdits(); await journal.flush(); }
 
 if (typeof window !== "undefined") {
+  // a reload is the same tab: the page before it said goodbye (pagehide), so its unfinished runs are recovered right away
+  const GONE = "omniforge.trace.goneTab";
+  try { const g = sessionStorage.getItem(GONE); if (g) journal.goneTabs.add(g); } catch { /* storage blocked */ }
+  window.addEventListener("pagehide", () => { try { sessionStorage.setItem(GONE, journal.tab); } catch { /* storage blocked */ } });
   const hide = () => { flushEdits(); void journal.flush(); };
   window.addEventListener("pagehide", hide);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") hide(); });

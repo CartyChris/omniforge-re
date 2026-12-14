@@ -106,3 +106,5 @@ export * from "./machine/envkeys.js";
 export * from "./machine/containers.js";
 export * from "./ai/continuation.js";
 export * from "./trace/journal.js";
+export * from "./craft/likeness.js";
+export * from "./craft/loop.js";

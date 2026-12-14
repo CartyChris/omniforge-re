@@ -31,6 +31,7 @@ const DevTools = lazy(() => import("@/pages/DevTools"));
 const CodeRunners = lazy(() => import("@/pages/CodeRunners"));
 const HardwareLab = lazy(() => import("@/pages/HardwareLab"));
 const BinaryLab = lazy(() => import("@/pages/BinaryLab"));
+const History = lazy(() => import("@/pages/History"));
 
 function DesktopBridge() { const nav = useNavigate(); useEffect(() => { let un: (() => void) | undefined; void initDesktop(nav).then((u) => (un = u)); return () => un?.(); }, [nav]); return null; }
 
@@ -70,6 +71,7 @@ export default function App() {
             <Route path="binary" element={<BinaryLab />} />
             <Route path="integrations" element={<Integrations />} />
             <Route path="deployments" element={<Deployments />} />
+            <Route path="history" element={<History />} />
             <Route path="settings" element={<Settings />} />
             <Route path="connect" element={<Connect />} />
             <Route path="*" element={<Dashboard />} />

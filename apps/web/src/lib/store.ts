@@ -8,7 +8,8 @@ import { debounce } from "./utils";
 import { appLog } from "./log";
 import { audit } from "./audit";
 import { journal, recordWorkspaceChange } from "./trace";
-import { recoverInterrupted } from "./recovery";
+import { applyRecovered, reconcileFinished, recoverInterrupted, recoverStored } from "./recovery";
+import { onRunFinished } from "./runs";
 
 export interface ProjectIndexItem { id: string; name: string; updatedAt: string; stats: ReturnType<typeof projectStats>; localOnly: boolean }
 export interface LivePage { id: string; url: string; status: number; title: string; depth: number; via: string }
@@ -104,8 +105,18 @@ export const useApp = create<State>((set, get) => ({
     }
     // runs a closed, crashed or reloaded page left unfinished: their answers so far go back into their chats, marked interrupted
     try { project = await recoverInterrupted(project, await journal.recover()); } catch (e) { appLog.push("warn", "recovery", (e as Error).message); }
+    // answers that finished but whose project save was lost (reloaded or closed a moment after the answer ended): the journal has them
+    try { project = await reconcileFinished(project, await journal.endedSince(Date.now() - 7 * 86_400_000)); } catch (e) { appLog.push("warn", "recovery", (e as Error).message); }
     ls.setRaw("omniforge.activeProject", project.id);
     set({ settings, providers, projects, project, ready: true });
+    // a page that crashed (no pagehide) still looks alive for a few seconds: check again once it has gone quiet
+    setTimeout(() => void (async () => {
+      try {
+        const late = await journal.recover(); if (!late.length) return;
+        await recoverStored(get().project?.id, late);
+        if (get().project) get().mutate((p) => applyRecovered(p, late));
+      } catch (e) { appLog.push("warn", "recovery", (e as Error).message); }
+    })(), 16_000);
     // bridge: desktop app first, else a previously paired companion
     set({ bridgeState: "checking" });
     if (isTauri()) {
@@ -213,6 +224,8 @@ export const useApp = create<State>((set, get) => ({
   },
 }));
 
+// a finished AI run is saved at once, not after the usual short delay, so a reload right after an answer cannot lose it
+onRunFinished(() => persistProject.flush());
 if (typeof window !== "undefined") { const flush = () => persistProject.flush(); window.addEventListener("pagehide", flush); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); }); }
 
 export const CELEBRATE_EVENT = "omniforge:celebrate";

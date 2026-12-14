@@ -1,4 +1,4 @@
-import { Binary, Bot, Boxes, Cable, CircuitBoard, CodeXml, Cpu, GitFork, LayoutDashboard, MessagesSquare, Microscope, Play, Plug, Puzzle, Rocket, ScanSearch, Settings, SquareTerminal, UsersRound, Wand2, Wrench, type LucideIcon } from "lucide-react";
+import { Binary, Bot, Boxes, Cable, CircuitBoard, CodeXml, Cpu, GitFork, History, LayoutDashboard, MessagesSquare, Microscope, Play, Plug, Puzzle, Rocket, ScanSearch, Settings, SquareTerminal, UsersRound, Wand2, Wrench, type LucideIcon } from "lucide-react";
 
 export interface NavItem { id: string; to: string; label: string; short?: string; icon: LucideIcon; chord: string; desc: string; mobile?: boolean }
 export const NAV: NavItem[] = [
@@ -22,5 +22,6 @@ export const NAV: NavItem[] = [
   { id: "hardware", to: "/hardware", label: "Hardware Lab", short: "Hardware", icon: CircuitBoard, chord: "h", desc: "Device info, GPU benchmark, model fit, serial/ESP32, USB, HID, Bluetooth, MIDI, gamepads, camera" },
   { id: "integrations", to: "/integrations", label: "Integrations", icon: Plug, chord: "n", desc: "GitHub, Vercel, REA, AI CLIs, desktop companion" },
   { id: "deployments", to: "/deployments", label: "Deployments", icon: Rocket, chord: "y", desc: "Ship to Vercel/GitHub with verified URLs" },
+  { id: "history", to: "/history", label: "History", icon: History, chord: "j", desc: "Every AI run, tool call and file change: replay any point, diff, restore, rewind, branch" },
   { id: "settings", to: "/settings", label: "Settings", icon: Settings, chord: "e", desc: "Theme, privacy, security, data" },
 ];

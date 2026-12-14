@@ -150,6 +150,7 @@ export default function ChatPage() {
     const q = raw.trim(); const model = usable.find((m) => modelKey(m) === modelId) as ModelInfo | undefined;
     const id = chatId ?? (isNew ? activeId! : active?.id ?? draftId);
     // one answer at a time per chat (another chat can run meanwhile)
+    if (q && !model && !runByScope(id)) { toast.error(usable.length ? "Pick a model first." : "No chat model is available yet: models are still loading, or none is set up (Connect)."); return null; }
     if (!q || runByScope(id) || !model || att.busy) return null;
     const extra = o.extra; const cont = o.cont;
     const fl = extra?.items ?? (base || o.auto || cont ? [] : att.items);
