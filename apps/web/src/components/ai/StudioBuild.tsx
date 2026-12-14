@@ -20,6 +20,7 @@ import { VerifyReportView } from "./AnswerChecks";
 import { buildGrounding, verifyBuild } from "@/lib/mission";
 import type { VerifyReport } from "@omniforge/core";
 import { useComposerAttachments } from "./useComposerAttachments";
+import { CustomSingleFile, type CustomSingleFileValue } from "./CustomSingleFile";
 import { AttachmentTray } from "./AttachmentTray";
 import { textParts } from "@omniforge/core";
 
@@ -44,6 +45,7 @@ export function BuildPanel() {
   const [fresh, setFresh] = useState(true);
   const [tasks, setTasks] = useState<AgentTask[]>([]); const [skip, setSkip] = useState<Set<string>>(new Set()); const [running, setRunning] = useState(false); const [loading, setLoading] = useState<string | null>(null);
   const [verify, setVerify] = useState<VerifyReport | null>(null);
+  const [custom, setCustom] = useState<CustomSingleFileValue | null>(null);
   const att = useComposerAttachments();
   const abort = useRef<AbortController | null>(null); const created = useRef(false); const local = useRef<LocalWorkspace | null>(null);
   const desktop = bridgeState === "connected" && !!bridge && bridge.conn.kind === "ui";
@@ -59,9 +61,11 @@ export function BuildPanel() {
     try {
       let plan: AgentTask[];
       const ctxFiles = files;
-      if (kind === "rebuild") plan = buildRebuildPlan({ inv: inv!, mode: rebuildMode, stackId, stackNote: note || undefined, featureIds: ["feature-only", "synthesis"].includes(rebuildMode) ? featureIds : undefined, improvements: rebuildMode === "enhanced" ? improvements : undefined });
+      // "Custom single file": the chosen languages/frameworks pick the preset to plan with, and the brief travels with the tasks
+      const c = stackId === "single-custom" && kind !== "extract" ? custom : null; const planStack = c?.stackId ?? stackId;
+      if (kind === "rebuild") plan = buildRebuildPlan({ inv: inv!, mode: rebuildMode, stackId: planStack, references: c?.brief, stackNote: note || undefined, featureIds: ["feature-only", "synthesis"].includes(rebuildMode) ? featureIds : undefined, improvements: rebuildMode === "enhanced" ? improvements : undefined });
       else if (kind === "extract") plan = buildFeatureExtractionPlan({ inv: inv!, featureId, destStack: stackId, destFiles: ctxFiles, request, note: note || undefined });
-      else plan = buildDevPlan(devMode, { prompt: prompt + (note ? `\n${note}` : ""), stackId, files: ctxFiles, inv, targetStackId });
+      else plan = buildDevPlan(devMode, { prompt: prompt + (note ? `\n${note}` : ""), stackId: planStack, files: ctxFiles, inv, targetStackId, brief: c?.brief });
       // The browser can't run commands: keep the checks visible instead of failing the whole plan on a check that can never run.
       if (!hasRunner) plan = plan.map((t) => ({ ...t, acceptance: t.acceptance.filter((a) => !a.startsWith("run:")) }));
       setTasks(plan); setSkip(new Set()); created.current = false;
@@ -103,6 +107,7 @@ export function BuildPanel() {
             {kind === "extract" && <Field label="What to do"><Select value={request} onValueChange={(v) => setRequest(v as typeof request)} options={[{ value: "extract", label: "Recreate it" }, { value: "improve", label: "Recreate and improve it" }, { value: "adapt", label: "Adapt it to the target stack" }, { value: "implement-existing", label: "Implement inside my existing app" }]} /></Field>}
             <Field label={kind === "dev" && devMode === "convert" ? "Convert from (current project) to" : "Target stack"}>{kind === "dev" && devMode === "convert" ? <Select value={targetStackId} onValueChange={setTargetStackId} options={stackOptions} /> : <Select value={stackId} onValueChange={setStackId} options={stackOptions} />}</Field>
           </div>
+          {stackId === "single-custom" && kind !== "extract" && !(kind === "dev" && devMode === "convert") && <CustomSingleFile goal={kind === "dev" ? prompt : inv ? `Rebuild ${inv.name}` : ""} onChange={(v) => { setCustom(v); setTasks([]); }} />}
           {kind === "rebuild" && ["feature-only", "synthesis"].includes(rebuildMode) && inv && <div><p className="mb-2 text-xs font-medium text-muted">Features to include</p><div className="flex flex-wrap gap-2">{inv.features.map((f) => <label key={f.id} className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13px]", featureIds.includes(f.id) ? "border-accent bg-accent-soft" : "border-line")}><input type="checkbox" checked={featureIds.includes(f.id)} onChange={(e) => setFeatureIds(e.target.checked ? [...featureIds, f.id] : featureIds.filter((x) => x !== f.id))} />{f.name}</label>)}</div></div>}
           {kind === "rebuild" && rebuildMode === "enhanced" && <Field label="Improvements to add"><Textarea rows={2} value={improvements} onChange={(e) => setImprovements(e.target.value)} onPaste={att.onPaste} placeholder="e.g. add dark mode, make it accessible, add offline support" /></Field>}
           {kind === "dev" && <Field label={devMode === "scratch" || devMode === "autonomous" ? "Describe the app" : devMode === "debug" ? "What's broken?" : "Instructions"} hint={devMode === "autonomous" ? "Autonomous mode still pauses for approval before any command, and never deploys by itself." : undefined}><Textarea rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} onPaste={att.onPaste} placeholder={devMode === "scratch" ? "A habit tracker with streaks, a calendar heat-map, and CSV export" : devMode === "debug" ? "npm run build fails with a type error in src/App.tsx" : "What should change?"} /></Field>}
