@@ -52,7 +52,7 @@ describe("transport security", () => {
     expect((await call("POST", "/bridge/pair", { body: { code: "X" }, origin: WEB, csrf: false })).status).toBe(403);
   });
   it("is unauthenticated by default: protected routes need a token", async () => {
-    for (const p of ["/bridge/info", "/bridge/roots", "/bridge/cli", "/bridge/jobs", "/bridge/rea/status"]) expect((await call("GET", p)).status, p).toBe(401);
+    for (const p of ["/bridge/info", "/bridge/roots", "/bridge/cli", "/bridge/jobs", "/bridge/rea/status", "/bridge/craft/status"]) expect((await call("GET", p)).status, p).toBe(401);
     expect((await call("GET", "/bridge/info", { token: "wrong-token" })).status).toBe(401);
     expect((await call("GET", "/bridge/nope", { token: bridge.auth.uiToken, origin: "tauri://localhost" })).status).toBe(404);
   });
@@ -83,7 +83,7 @@ describe("pairing → approval → scoped access", () => {
     expect(info.json).toMatchObject({ version: "0.1.0", system: { platform: process.platform } });
     expect(info.json.tools.some((t: any) => t.id === "node" && t.status === "available")).toBe(true);
     expect(info.json.roots).toEqual([]);
-    for (const [m, p, b] of [["GET", "/bridge/roots"], ["POST", "/bridge/jobs", { root: "x", cmd: "ls" }], ["GET", "/bridge/cli"], ["GET", "/bridge/rea/status"], ["POST", "/bridge/git/status", { root: "x" }]] as const)
+    for (const [m, p, b] of [["GET", "/bridge/roots"], ["POST", "/bridge/jobs", { root: "x", cmd: "ls" }], ["GET", "/bridge/cli"], ["GET", "/bridge/rea/status"], ["GET", "/bridge/craft/status"], ["POST", "/bridge/craft/rebuild", { target: "https://e.com", request: "x" }], ["POST", "/bridge/git/status", { root: "x" }]] as const)
       expect((await call(m, p, { token, origin: WEB, body: b })).status, p).toBe(403);
     expect((await call("GET", "/bridge/info", { token, origin: "https://evil.example" })).status).toBe(403); // stolen token, wrong site
     expect((await call("POST", "/bridge/roots", { token, origin: WEB, body: { path: proj } })).status).toBe(403); // cannot approve its own folder
@@ -328,6 +328,17 @@ describe("privileged capabilities through the bridge (desktop UI token)", () => 
     } finally { mock.close(); delete process.env.OMNIFORGE_LOCAL_PORTS; }
   });
 
+  it("Craft Anything: the desktop UI sees its status; a rebuild is validated before anything runs", async () => {
+    const keep = process.env.CRAFT_ANYTHING_BIN; process.env.CRAFT_ANYTHING_BIN = path.join(tmp, "no-craft-here");
+    try {
+      const st = await ui("GET", "/bridge/craft/status?light=1");
+      expect(st.status).toBe(200); expect(st.json).toMatchObject({ status: "not-installed" });
+      expect(st.json.install.url).toMatch(/craft-anything\/releases/);
+      const run = await ui("POST", "/bridge/craft/rebuild", { target: "https://example.com", request: "Recreate it" });
+      expect(run.status).toBe(400); expect(run.json.error).toMatch(/not installed/);
+      expect((await ui("GET", "/bridge/craft/0123abcd/checks")).status).toBe(404);
+    } finally { if (keep === undefined) delete process.env.CRAFT_ANYTHING_BIN; else process.env.CRAFT_ANYTHING_BIN = keep; }
+  });
   it("only the desktop UI can read the change log or restore backups", async () => {
     expect((await call("GET", "/bridge/changes")).status).toBe(401);
     expect((await ui("GET", "/bridge/changes")).json).toHaveProperty("backups");

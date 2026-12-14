@@ -94,11 +94,12 @@ describe("MCP servers for an agent run", () => {
     expect(() => mcpConfigJson([{ name: "x", command: "bash" }])).toThrow(/cannot be used/);
     expect(describeMcpServer(ok)).toBe("docs: npx -y some-mcp@1.2.3");
   });
-  it("presets use pinned packages or the explicitly installed REA CLI and pass input checks", () => {
-    expect(MCP_PRESETS.map((p) => p.id)).toEqual(["rea", "chrome-devtools", "playwright", "context7"]);
+  it("presets use pinned packages or the explicitly installed REA / Craft Anything CLIs and pass input checks", () => {
+    expect(MCP_PRESETS.map((p) => p.id)).toEqual(["rea", "craft-anything", "chrome-devtools", "playwright", "context7"]);
     for (const p of MCP_PRESETS) {
       expect(mcpServerProblem(p.server), p.id).toBeNull();
       if (p.id === "rea") expect(p.server).toEqual({ name: "rea", command: "rea", args: ["mcp"] });
+      else if (p.id === "craft-anything") expect(p.server).toEqual({ name: "craft-anything", command: "craft-anything-cli", args: ["mcp", "--restricted", "--allow-web", "--allow-capture"] }); // restricted: no machine-acting tools
       else expect("command" in p.server && p.server.args!.some((a) => /@\d+\.\d+\.\d+$/.test(a)), `${p.id} is pinned`).toBe(true);
       expect(p.server.name).toBe(p.id);
     }

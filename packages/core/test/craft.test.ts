@@ -15,10 +15,13 @@ const POOR = `<html><body><div><h1>Bakery</h1><p>Welcome to our site.</p></div><
 describe("page fingerprint", () => {
   it("reads words, headings, section order, navigation, colours, fonts, controls and media", () => {
     const f = pageFingerprint(ORIGINAL);
-    expect(f.title).toBe("acme bakery");
-    expect(f.headings).toEqual(["fresh sourdough every morning", "our breads", "visit the bakery", "order for pickup"]);
+    expect(f.title).toBe("Acme Bakery");
+    expect(f.headings).toEqual(["Fresh sourdough every morning", "Our breads", "Visit the bakery", "Order for pickup"]); // the original wording, for "keep this wording"
     expect(f.skeleton).toEqual(["header", "nav", "main", "h1", "section", "h2", "section", "h2", "form", "h2", "footer"]);
-    expect(f.nav).toEqual(["home", "menu", "order online", "contact"]);
+    expect(f.nav).toEqual(["Home", "Menu", "Order online", "Contact"]);
+    // text from neighbouring elements stays separate words ("Home"+"Menu", not "homemenu"); alt text counts
+    expect(f.words.homemenu).toBeUndefined();
+    expect(f.words.home).toBe(1); expect(f.words.menu).toBe(1); expect(f.words.loaf).toBe(2);
     expect(f.colours).toEqual(expect.arrayContaining(["#2b2118", "#fff8ef", "#d65a31", "#ffffff"]));
     expect(f.fonts).toEqual(expect.arrayContaining(["playfair display", "georgia", "inter"]));
     expect(f.fonts).not.toContain("serif");
@@ -43,14 +46,14 @@ describe("likeness", () => {
     expect(likeness(o, pageFingerprint(GOOD)).score).toBe(100);
     const poor = likeness(o, pageFingerprint(POOR));
     expect(poor.score).toBeLessThan(30);
-    expect(poor.missing.headings).toEqual(expect.arrayContaining(["our breads", "visit the bakery", "order for pickup"]));
-    expect(poor.missing.nav).toEqual(["home", "menu", "order online", "contact"]);
+    expect(poor.missing.headings).toEqual(expect.arrayContaining(["Our breads", "Visit the bakery", "Order for pickup"]));
+    expect(poor.missing.nav).toEqual(["Home", "Menu", "Order online", "Contact"]);
     expect(poor.missing.sections).toEqual(expect.arrayContaining(["header", "nav", "form", "footer"]));
     expect(poor.missing.words).toContain("sourdough");
     const text = refineInstructions(1, poor);
     expect(text).toMatch(/Check 1: .* \d+% alike/);
-    expect(text).toContain('"order for pickup"');
-    expect(text).toContain("order online");
+    expect(text).toContain('"Order for pickup"');
+    expect(text).toContain("Order online");
   });
 
   it("counts near colours as the same, and leaves out parts the original does not have", () => {

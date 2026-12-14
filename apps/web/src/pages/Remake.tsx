@@ -16,6 +16,7 @@ import { TaskRunner } from "@/components/ai/TaskRunner";
 import { LivePreview } from "@/components/preview/LivePreview";
 import { PublishDialog } from "@/components/deploy/PublishDialog";
 import { useAuthorization } from "@/components/domain/Omnibox";
+import { CraftLoop } from "@/components/remake/CraftLoop";
 
 type Source = "url" | "repo" | "inv" | "files" | "image";
 const PREVIEW_LABEL = { live: "Live preview", runner: "Code Runners", build: "Needs build", none: "Code only" } as const;
@@ -166,6 +167,7 @@ export default function Remake() {
         <Card className="h-[32rem] overflow-hidden" data-testid="remake-preview">{Object.keys(files).length ? <LivePreview files={files} streaming={running} name={(project?.name ?? "remake").replace(/[^\w-]+/g, "-").toLowerCase()} onOpenWorkspace={() => nav("/workspace")} /> : <EmptyState icon={<Sparkles className="size-5" />} title="Building…" body="Files appear here as the agents write them." />}</Card>
       </div>}
       {finished && <Card><CardBody className="flex flex-wrap items-center gap-3"><span className="text-sm font-medium">Remake is in your workspace.</span><div className="ml-auto flex gap-2"><Button variant="secondary" icon={<FolderOpen className="size-4" />} onClick={() => nav("/workspace")}>Open workspace</Button><Button variant="primary" icon={<Github className="size-4" />} onClick={() => setPublish(true)}>Publish…</Button></div></CardBody></Card>}
+      <CraftLoop defaultUrl={url.trim() || inv?.targets.find((t) => /^https?:/.test(t.value))?.value} />
       <PublishDialog open={publish} onOpenChange={setPublish} files={files} name={project?.name.replace(/^Remake:\s*/, "") ?? "remake"} />
       {dialog}
     </div>

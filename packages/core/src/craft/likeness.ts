@@ -39,7 +39,10 @@ export interface Likeness {
 const SKELETON = "header, nav, main, section, article, aside, footer, form, h1, h2, table, video, canvas, iframe, dialog";
 const GENERIC_FONTS = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace", "ui-rounded", "emoji", "math", "fangsong", "-apple-system", "blinkmacsystemfont", "inherit", "initial", "unset", "revert", "var"]);
 const STOP = new Set("the a an and or of for to in on at by with from is are be as it this that your you our we us".split(" "));
-const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+const norm = (s: string) => tidy(s).toLowerCase();
+/** compare text case-insensitively, keep its wording for instructions */
+const sameText = (x: string, y: string) => looseText(norm(x), norm(y));
 
 function hex2(n: number) { return Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0"); }
 /** #rgb, #rrggbb, #rrggbbaa, rgb()/rgba() → #rrggbb (transparent and invalid values → null). */
@@ -79,15 +82,21 @@ export function pageFingerprint(html: string, css: string[] = []): PageFingerpri
   const $ = cheerio.load(html);
   const styleText = [...$("style").toArray().map((e) => $(e).text()), ...$("[style]").toArray().map((e) => `x{${$(e).attr("style") ?? ""}}`), ...css].join("\n");
   const { colours, fonts } = cssValues(styleText);
-  const title = norm($("title").first().text());
+  const title = tidy($("title").first().text());
   $("script, style, noscript, template, svg title").remove();
   const words: Record<string, number> = {};
-  const text = $("body").length ? $("body").text() : $.root().text();
+  // text nodes joined with spaces: element text must not run together ("Home" + "Welcome" is two words, not "homewelcome")
+  const parts: string[] = [];
+  const walk = (n: { type?: string; data?: string; children?: unknown[] }) => { if (n.type === "text" && n.data) parts.push(n.data); else for (const c of n.children ?? []) walk(c as typeof n); };
+  walk((($("body")[0] ?? $.root()[0]) as unknown) as { children?: unknown[] });
+  for (const e of $("img[alt], input[placeholder], [aria-label]").toArray()) parts.push($(e).attr("alt") ?? $(e).attr("placeholder") ?? $(e).attr("aria-label") ?? "");
+  const text = parts.join(" ");
   for (const w of text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []) { if (w.length < 2 || STOP.has(w)) continue; words[w] = (words[w] ?? 0) + 1; }
-  const headings = $("h1, h2, h3").toArray().map((e) => norm($(e).text())).filter(Boolean).slice(0, 80);
+  const headings = $("h1, h2, h3").toArray().map((e) => tidy($(e).text())).filter(Boolean).slice(0, 80);
   const skeleton: string[] = [];
   for (const e of $(SKELETON).toArray()) { const t = (e as { tagName?: string }).tagName?.toLowerCase() ?? ""; if (t && skeleton.at(-1) !== t) skeleton.push(t); }
-  const nav = [...new Set($("nav a, header a, [role=navigation] a").toArray().map((e) => norm($(e).text())).filter((t) => t && t.length <= 40))].slice(0, 40);
+  const seen = new Set<string>();
+  const nav = $("nav a, header a, [role=navigation] a").toArray().map((e) => tidy($(e).text())).filter((t) => t && t.length <= 40 && !seen.has(norm(t)) && !!seen.add(norm(t))).slice(0, 40);
   return {
     title, words, headings, skeleton: skeleton.slice(0, 120), nav,
     colours: top(colours, 12), fonts: top(fonts, 6),
@@ -121,14 +130,14 @@ export function likeness(original: PageFingerprint, built: PageFingerprint): Lik
   const missingWords = Object.entries(original.words).filter(([w]) => !built.words[w] && w.length >= 4).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 25).map(([w]) => w);
   if (ta) add({ id: "text", label: "Words", score: (2 * shared) / (ta + tb), weight: 0.25, note: missingWords.length ? `missing words include ${missingWords.slice(0, 8).join(", ")}` : "the same words" });
 
-  const h = recall(original.headings, built.headings, looseText);
+  const h = recall(original.headings, built.headings, sameText);
   if (original.headings.length) add({ id: "headings", label: "Headings", score: h.score, weight: 0.15, note: h.missing.length ? `${h.missing.length} of ${original.headings.length} headings missing` : "every heading is there" });
 
   const l = lcs(original.skeleton, built.skeleton);
   const missingSections = original.skeleton.filter((s) => !built.skeleton.includes(s));
   if (original.skeleton.length) add({ id: "structure", label: "Section order", score: (2 * l) / (original.skeleton.length + built.skeleton.length), weight: 0.2, note: `original: ${original.skeleton.slice(0, 14).join(" → ")}; build: ${built.skeleton.slice(0, 14).join(" → ") || "(none)"}` });
 
-  const n = recall(original.nav, built.nav, looseText);
+  const n = recall(original.nav, built.nav, sameText);
   if (original.nav.length) add({ id: "nav", label: "Navigation", score: n.score, weight: 0.1, note: n.missing.length ? `missing links: ${n.missing.slice(0, 8).join(", ")}` : "every navigation link is there" });
 
   const c = recall(original.colours.slice(0, 8), built.colours, (x, y) => closeColour(x, y));

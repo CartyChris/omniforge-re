@@ -102,5 +102,5 @@ export function startCraftRebuild(jobs: JobManager, o: CraftRunOptions): JobMeta
   const args = craftArgs(o);
   const rounds = Number(args[args.indexOf("--rounds") + 1]);
   const label = o.target === "-" ? o.request.slice(0, 60) : o.target.replace(/^https?:\/\//, "").slice(0, 60);
-  return jobs.start({ kind: "craft", label: `Craft Anything · ${label}`, cmd: bin, args, timeoutMs: 3 * 60 * 60_000, maxOutputBytes: 8_000_000, progressParser: craftProgress(rounds) });
+  return jobs.start({ kind: "craft", label: `Craft Anything · ${label}`, cmd: bin, args, timeoutMs: 3 * 60 * 60_000, maxOutputBytes: 8_000_000, progressParser: craftProgress(rounds), progressFrom: "both" });
 }

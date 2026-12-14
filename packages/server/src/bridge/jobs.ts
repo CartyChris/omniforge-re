@@ -28,7 +28,7 @@ export function sanitizedEnv(extra: Record<string, string> = {}): NodeJS.Process
   return { ...env, ...extra };
 }
 
-export interface StartOptions { /** write stdout to this file instead of the line log (large JSON results) */ stdoutFile?: string; kind: string; label?: string; cmd: string; args?: string[]; shell?: boolean; cwd?: string; env?: Record<string, string>; timeoutMs?: number; maxOutputBytes?: number; onLine?: (l: JobLine) => void; progressParser?: (line: string) => JobMeta["progress"] | undefined }
+export interface StartOptions { /** write stdout to this file instead of the line log (large JSON results) */ stdoutFile?: string; kind: string; label?: string; cmd: string; args?: string[]; shell?: boolean; cwd?: string; env?: Record<string, string>; timeoutMs?: number; maxOutputBytes?: number; onLine?: (l: JobLine) => void; progressParser?: (line: string) => JobMeta["progress"] | undefined; /** which output the progress parser reads (default stderr) */ progressFrom?: "stderr" | "both" }
 
 export class JobManager {
   private jobs = new Map<string, { meta: JobMeta; lines: JobLine[]; child?: ChildProcess; subs: Set<(l: JobLine | { end: JobMeta }) => void>; bytes: number }>();
@@ -73,7 +73,7 @@ export class JobManager {
       const line: JobLine = { seq: job.meta.lines++, stream, text: red, t: Date.now() };
       job.lines.push(line);
       try { fs.appendFileSync(logPath, JSON.stringify(line) + "\n"); } catch { /* ignore */ }
-      if (stream === "stderr" && o.progressParser) { const p = o.progressParser(text); if (p) job.meta.progress = p; }
+      if ((stream === "stderr" || (o.progressFrom === "both" && stream === "stdout")) && o.progressParser) { const p = o.progressParser(text); if (p) job.meta.progress = p; }
       o.onLine?.(line);
       for (const s of job.subs) s(line);
     };

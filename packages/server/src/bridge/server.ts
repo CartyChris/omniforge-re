@@ -21,6 +21,7 @@ import { cloneToSnapshot, gitCheckout, gitCommitAll, gitDiff, gitInit, gitLog, g
 import { JobManager } from "./jobs.js";
 import { inspectPath } from "./package.js";
 import { applyReaInstall, planReaInstall, ReaJobs, REA_OPS, reaStatus, reaSummary, reaToInvestigation } from "./rea.js";
+import { craftChecks, craftStatus, startCraftRebuild } from "./craft.js";
 import { findChrome, PlaywrightRenderer } from "./render.js";
 import { verifyUrls } from "./verify.js";
 import { AgentRuns, applyChanges, createShadow, listChanges, readSides, runAgentCli, runClaudeAgent } from "./agentrun.js";
@@ -187,6 +188,15 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
       const bytes = Uint8Array.from(Buffer.from(String(b.b64 ?? ""), "base64"));
       return json(await runDeepAnalysis(tool, bytes, { name: typeof b.name === "string" ? b.name : undefined, maxDecompile: Number(b.max) || 60, signal: req.signal }));
     }
+    /* ---- Craft Anything (the user's own install): study → build with a coding agent → check likeness → refine ---- */
+    if (is("GET", "/bridge/craft/status")) { need(p, "cli"); return json(await craftStatus({ light: url.searchParams.get("light") === "1" })); }
+    if (is("POST", "/bridge/craft/rebuild")) {
+      need(p, "cli"); need(p, "exec"); const b = await readJson(req, 20_000);
+      let projectsDir: string | undefined;
+      if (b.root) { const r = root(String(b.root)); if (!r.writable) throw new FsError(403, "Folder is read-only"); projectsDir = r.path; }
+      return json(startCraftRebuild(jobs, { target: String(b.target ?? ""), request: String(b.request ?? ""), rounds: Number(b.rounds ?? 2), mode: b.mode === "deep" ? "deep" : "clean-room", buildWith: b.buildWith ? String(b.buildWith) : undefined, backend: b.backend ? String(b.backend) : undefined, projectsDir }));
+    }
+    if ((mm = pathn.match(/^\/bridge\/craft\/([a-f0-9]+)\/checks$/)) && m === "GET") { need(p, "cli"); const j = jobs.get(mm[1]!); if (!j || j.meta.kind !== "craft") return err("No such Craft Anything run", 404); return json({ meta: j.meta, checks: craftChecks(j.lines.map((l) => l.text)), project: j.lines.map((l) => /^Project:\s*(.+)$/.exec(l.text)?.[1]).filter(Boolean).at(-1) ?? null, preview: j.lines.map((l) => /^Preview:\s*(\S+)/.exec(l.text)?.[1]).filter(Boolean).at(-1) ?? null }); }
     if (is("GET", "/bridge/rea/status")) { need(p, "rea"); return json(await reaStatus()); }
     if (is("GET", "/bridge/rea/ops")) { need(p, "rea"); return json(REA_OPS.map((o) => ({ id: o.id, label: o.label, kind: o.kind, accepts: o.accepts, platforms: o.platforms }))); }
     if (is("GET", "/bridge/rea/install-plan")) { need(p, "rea"); return json(planReaInstall()); }
