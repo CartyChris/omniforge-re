@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { toast } from "sonner";
 import { ChevronDown, ChevronUp, Download, ExternalLink, FileCode2, FolderOpen, Moon, MonitorSmartphone, RefreshCw, RotateCw, SquareTerminal, Sun, Terminal, Trash2 } from "lucide-react";
 import { strToU8, zipSync } from "fflate";
-import { buildHtmlDocument, detectPreview, langFromPath, pickEntry, runCommandFor, vmPath, type GeneratedFile, type PreviewKind } from "@omniforge/core";
+import { detectPreview, langFromPath, pickEntry, runCommandFor, vmPath, type GeneratedFile, type PreviewKind } from "@omniforge/core";
 import { RunPanel } from "./RunPanel";
 import { useNavigate } from "react-router";
 import { queueFiles } from "@/lib/linux";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Badge, Button, Spinner } from "@/components/ui/primitives";
 import { Markdown } from "@/components/ui/Markdown";
 import { DeviceFrame, openInNewTab, type PreviewMessage } from "./DeviceFrame";
+import { DownloadSingleFile, SingleFileIssues, useSingleFilePage } from "./SingleFilePage";
 
 const SandpackPreview = lazy(() => import("@/components/workspace/SandpackPreview"));
 export interface ConsoleEntry { id: number; level: string; text: string; at: number }
@@ -74,7 +75,10 @@ export function LivePreview({ files, streaming = false, name = "preview", runSlo
   const device = deviceId === RESPONSIVE ? null : deviceId === CUSTOM ? customDevice(custom.w, custom.h) : deviceById(deviceId) ?? null;
   const runnable = kind === "html" || kind === "svg";
   const nav = useNavigate(); const linuxEntry = useMemo(() => pickEntry(live.map((f) => f.path)), [live]);
-  const doc = useMemo(() => (kind === "html" ? buildHtmlDocument(live.filter((f) => !f.partial || /\.html?$/.test(f.path) || live.length === 1)) : undefined), [kind, live]);
+  const pageFiles = useMemo(() => live.filter((f) => !f.partial || /\.html?$/.test(f.path) || live.length === 1), [live]);
+  // WebAssembly text / TypeScript blocks / fetched .wasm are finalized first (see SingleFilePage); other pages build as before
+  const sf = useSingleFilePage(pageFiles, kind === "html");
+  const doc = sf.doc;
   // a fresh document clears the console; keep at most 300 lines
   useEffect(() => { setLog([]); }, [doc, reload]);
   const onMessage = useCallback((m: PreviewMessage) => {
@@ -90,6 +94,7 @@ export function LivePreview({ files, streaming = false, name = "preview", runSlo
   let body: ReactNode;
   if (shown) body = <CodeView file={shown} />;
   else if (devUrl) body = <iframe title="Dev server preview" src={devUrl} className="size-full bg-white" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" />;
+  else if (kind === "html" && sf.preparing && doc === undefined) body = <div className="grid h-full place-items-center text-xs text-muted" role="status"><span className="inline-flex items-center gap-2"><Spinner />Preparing the single-file page (assembling WebAssembly, transpiling TypeScript)…</span></div>;
   else if (kind === "html" && doc !== undefined) body = <DeviceFrame device={device} orientation={orientation} zoom={zoom} html={doc} reloadKey={reload} onMessage={onMessage} colorScheme={dark} />;
   else if (kind === "react") body = <DeviceFrame device={device} orientation={orientation} zoom={zoom}><Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><SandpackPreview key={reload} paths={live.map((f) => f.path)} get={(p) => live.find((f) => f.path === p)?.content} /></Suspense></DeviceFrame>;
   else if (kind === "markdown") body = <div className="h-full overflow-auto p-4 text-sm"><Markdown text={live.find((f) => /\.md$/.test(f.path))?.content ?? ""} /></div>;
@@ -121,6 +126,7 @@ export function LivePreview({ files, streaming = false, name = "preview", runSlo
         <span className="ml-auto inline-flex items-center gap-1">
           {actions}
           {onOpenWorkspace && <Button size="icon-sm" variant="ghost" aria-label="Open in Workspace" title="Open in Workspace" onClick={onOpenWorkspace}><FolderOpen className="size-3.5" /></Button>}
+          {kind === "html" && <DownloadSingleFile sf={sf} name={name} onError={(m) => toast.error(m)} />}
           {doc !== undefined && <Button size="icon-sm" variant="ghost" aria-label="Open in new tab" title="Open in a new tab (sandboxed)" onClick={() => { if (!openInNewTab(doc)) toast.error("The browser blocked the new tab"); }}><ExternalLink className="size-3.5" /></Button>}
           <Button size="icon-sm" variant="ghost" aria-label="Download ZIP" title="Download all files as a ZIP" disabled={!live.length} onClick={() => zipFiles(live, name)}><Download className="size-3.5" /></Button>
         </span>
@@ -129,6 +135,7 @@ export function LivePreview({ files, streaming = false, name = "preview", runSlo
         <button role="tab" aria-selected={tab === "__preview"} onClick={() => setTab("__preview")} className={cn("shrink-0 rounded px-2 py-0.5", tab === "__preview" ? "bg-overlay text-fg" : "text-muted hover:text-fg")}>Preview</button>
         {live.map((f) => <button key={f.path} role="tab" aria-selected={tab === f.path} onClick={() => setTab(f.path)} className={cn("inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 font-mono", tab === f.path ? "bg-overlay text-fg" : "text-muted hover:text-fg")}><FileCode2 className="size-3" aria-hidden="true" />{f.path}{f.partial && <span className="size-1.5 animate-pulse rounded-full bg-accent" aria-label="still writing" />}</button>)}
       </div>}
+      {kind === "html" && !streaming && !shown && <SingleFileIssues sf={sf} onError={(m) => toast.error(m)} />}
       <div className="relative min-h-0 flex-1" data-testid="preview-body">
         {body}
         {streaming && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-1 overflow-hidden" data-testid="preview-building"><div className="skeleton h-full w-full !rounded-none !bg-accent/20" /></div>}
