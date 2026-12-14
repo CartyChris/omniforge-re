@@ -6,6 +6,10 @@ import { useComposerAttachments } from "@/components/ai/useComposerAttachments";
 import { AttachmentTray } from "@/components/ai/AttachmentTray";
 import { audit } from "@/lib/audit";
 import { useApp } from "@/lib/store";
+import { setKept, useKept } from "@/lib/kept";
+import { finishRun, runText, startRun, stopRun, useRunByScope } from "@/lib/runs";
+
+const SCOPE = "workspace-ai";
 import { Badge, Button, Textarea } from "@/components/ui/primitives";
 import type { Marker } from "./Panels";
 
@@ -16,10 +20,14 @@ const PRESETS: { id: keyof typeof EDIT_PRESETS; label: string }[] = [{ id: "fix"
 /** Ask the model to edit or explain the open file. Edits are only PROPOSED here — the diff is shown in the editor and nothing is written until the user accepts. */
 export function AIPanel({ path, content, markers, onPropose, pending, focusSignal }: { path?: string; content?: string; markers: Marker[]; onPropose: (p: Proposal) => void; pending: boolean; focusSignal: number }) {
   const { settings, models } = useApp();
-  const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [stream, setStream] = useState(""); const [answer, setAnswer] = useState<string | null>(null); const [failure, setFailure] = useState<string | null>(null);
-  const abort = useRef<AbortController | null>(null); const box = useRef<HTMLTextAreaElement>(null);
+  // the request runs on the run registry and its result is kept outside the page: leave the Workspace mid-request and the
+  // explanation, the failure or the proposed diff are there when you come back
+  const [text, setText] = useKept("wsai:text", ""); const live = useRunByScope(SCOPE); const busy = !!live; const stream = live?.text ?? "";
+  const [answer, setAnswer] = useKept<string | null>("wsai:answer", null); const [failure, setFailure] = useKept<string | null>("wsai:failure", null);
+  const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (focusSignal) box.current?.focus(); }, [focusSignal]);
-  useEffect(() => { setAnswer(null); setFailure(null); }, [path]);
+  const lastPath = useRef(path);
+  useEffect(() => { if (lastPath.current === path) return; lastPath.current = path; setAnswer(null); setFailure(null); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   const att = useComposerAttachments({ disabled: !path });
   const [override, setOverride] = useState<ModelInfo | null>(null); // a vision model chosen for this request
   const routed = pickModel("code"); void models; // re-render when the model list changes
@@ -32,8 +40,9 @@ export function AIPanel({ path, content, markers, onPropose, pending, focusSigna
     if (!path || content === undefined || busy || att.busy) return;
     const v = att.vision(pick?.model); if (v.blocked) { setFailure(`${v.message} Choose “Include images anyway”, switch model, or remove the images.`); return; }
     const composed = att.compose(""); const ctx = composed.text.trim() || undefined;
-    setBusy(true); setStream(""); setAnswer(null); setFailure(null);
-    const ctrl = new AbortController(); abort.current = ctrl;
+    setAnswer(null); setFailure(null);
+    const run = startRun({ scope: SCOPE, kind: "panel", title: `${kind === "explain" ? "Explain" : "Edit"} ${path}`, route: "/workspace", projectId: useApp.getState().project?.id, detail: (instruction || "explain").slice(0, 2000) });
+    const ctrl = run.abort; const setStream = (t: string) => runText(run.id, t); let status: "done" | "error" | "stopped" = "done"; let why: string | undefined;
     try {
       if (kind === "explain") {
         const r = await ask("code", `Explain what this file does and point out anything risky or surprising. Be concise.\n\nFile path: ${path}\n\n${untrusted(`file:${path}`, content, 60_000)}`, { system: `${SECURITY_PREAMBLE}\n\nYou are a senior engineer explaining code to a colleague.`, signal: ctrl.signal, onText: setStream, images: composed.images, model: override ?? undefined });
@@ -41,10 +50,10 @@ export function AIPanel({ path, content, markers, onPropose, pending, focusSigna
       } else {
         const r = await proposeEdit({ path, content, instruction, problems: mine.map((m) => ({ line: m.line, severity: m.severity, message: m.message })) }, { signal: ctrl.signal, onText: setStream, images: composed.images, context: ctx, model: override ?? undefined });
         if (!r.ok) setFailure(r.reason);
-        else { onPropose({ ...r, path, original: content, instruction, model: `${r.model.provider}/${r.model.id}`, local: r.model.local }); void audit("ai edit proposed", `${path} via ${r.model.provider}/${r.model.id}${r.model.local ? " (local)" : ""}`); setText(""); att.clear(); }
+        else { const p: Proposal = { ...r, path, original: content, instruction, model: `${r.model.provider}/${r.model.id}`, local: r.model.local }; setKept("workspace:proposal", p); onPropose(p); void audit("ai edit proposed", `${path} via ${r.model.provider}/${r.model.id}${r.model.local ? " (local)" : ""}`); setText(""); att.clear(); }
       }
-    } catch (e) { if ((e as Error).name !== "AbortError") setFailure((e as Error).message); }
-    finally { setBusy(false); setStream(""); abort.current = null; }
+    } catch (e) { if ((e as Error).name !== "AbortError") { setFailure((e as Error).message); status = "error"; why = (e as Error).message; } else status = "stopped"; }
+    finally { finishRun(run.id, status, why); }
   };
 
   const disabled = !path || content === undefined || !pick;
@@ -61,7 +70,7 @@ export function AIPanel({ path, content, markers, onPropose, pending, focusSigna
       <form className="space-y-2" {...att.dropProps} data-testid="ai-panel-composer" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void run(text, "edit"); }}>
         <Textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} rows={3} aria-label="Describe the change" placeholder="Describe the change, e.g. “Make the form validate email addresses” — paste or drop screenshots and files" onPaste={att.onPaste} disabled={disabled || busy || pending} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) { e.preventDefault(); void run(text, "edit"); } }} />
         <div className="flex items-center gap-2">
-          {busy ? <Button type="button" variant="danger" size="sm" icon={<StopCircle className="size-4" />} onClick={() => abort.current?.abort()}>Stop</Button> : <Button type="submit" variant="primary" size="sm" icon={<Wand2 className="size-4" />} disabled={disabled || pending || !text.trim()}>Propose edit</Button>}
+          {busy ? <Button type="button" variant="danger" size="sm" icon={<StopCircle className="size-4" />} onClick={() => { if (live) stopRun(live.id); }}>Stop</Button> : <Button type="submit" variant="primary" size="sm" icon={<Wand2 className="size-4" />} disabled={disabled || pending || !text.trim()}>Propose edit</Button>}
           <span className="text-xs text-faint">⌘/Ctrl+Enter</span>
           {(answer || failure) && !busy && <Button type="button" size="icon-sm" variant="ghost" aria-label="Clear result" className="ml-auto" onClick={() => { setAnswer(null); setFailure(null); }}><Eraser className="size-4" /></Button>}
         </div>

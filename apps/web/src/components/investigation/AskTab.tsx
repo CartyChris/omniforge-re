@@ -4,6 +4,8 @@ import { Bot, Send, Sparkles, StopCircle, User } from "lucide-react";
 import { toast } from "sonner";
 import { SECURITY_PREAMBLE, relevantContext, siteBrief, uid, untrusted, type ChatMessage, type Investigation } from "@omniforge/core";
 import { useApp } from "@/lib/store";
+import { useKept } from "@/lib/kept";
+import { finishRun, runText, startRun, stopRun, useRunByScope } from "@/lib/runs";
 import { ask, pickModel } from "@/lib/ai";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, EmptyState, Textarea } from "@/components/ui/primitives";
@@ -25,21 +27,24 @@ export function AskTab({ inv }: { inv: Investigation }) {
   const convId = `inv:${inv.id}`;
   const convo = project?.conversations.find((c) => c.id === convId);
   const msgs: ChatMessage[] = convo?.messages ?? [];
-  const [text, setText] = useState(""); const [streaming, setStreaming] = useState<string | null>(null); const [busy, setBusy] = useState(false);
-  const abort = useRef<AbortController | null>(null); const end = useRef<HTMLDivElement>(null);
+  // the question runs on the run registry: leave mid-answer and it keeps streaming, the answer lands in this investigation's
+  // conversation (in the project it was asked in), and coming back shows it live
+  const [text, setText] = useKept(`ask:${inv.id}:text`, ""); const live = useRunByScope(convId); const busy = !!live; const streaming = live ? live.text : null;
+  const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs.length, streaming]);
   const routed = pickModel("research"); const visionPick = pickModel("vision");
   const att = useComposerAttachments(); const [override, setOverride] = useState<typeof routed>(null);
   const pick = override ?? routed;
   useEffect(() => { if (!att.items.some((i) => i.kind === "image")) setOverride(null); }, [att.items]);
-  const push = (m: ChatMessage) => mutate((p) => ({ ...p, conversations: p.conversations.some((c) => c.id === convId) ? p.conversations.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, m] } : c)) : [...p.conversations, { id: convId, title: `Q&A · ${inv.name}`, agent: "investigator", messages: [m] }] }));
+  const push = (m: ChatMessage, projectId = useApp.getState().project?.id) => projectId && void useApp.getState().updateProject(projectId, (p) => ({ ...p, conversations: p.conversations.some((c) => c.id === convId) ? p.conversations.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, m] } : c)) : [...p.conversations, { id: convId, title: `Q&A · ${inv.name}`, agent: "investigator", messages: [m] }] }));
 
   const send = async (q: string) => {
     q = q.trim(); if (!q || busy || att.busy) return;
     const v = att.vision(pick?.model); if (v.blocked) { toast.error(`${v.message} Choose “Include images anyway”, switch model, or remove the images.`); return; }
     const composed = att.compose(q); const sent = att.items.length; att.clear();
-    setText(""); setBusy(true); setStreaming(""); push({ id: uid("m"), role: "user", content: sent ? `${q}\n\n📎 ${sent} attachment${sent > 1 ? "s" : ""}` : q, at: new Date().toISOString() });
-    const ctrl = new AbortController(); abort.current = ctrl;
+    const run = startRun({ scope: convId, kind: "ask", title: `Ask · ${inv.name}`, route: `/investigations/${inv.id}?tab=ask`, projectId: useApp.getState().project?.id, detail: q.slice(0, 2000) });
+    const where = useApp.getState().project?.id; const setStreaming = (t: string) => runText(run.id, t); const ctrl = run.abort; let status: "done" | "error" | "stopped" = "done"; let why: string | undefined;
+    setText(""); push({ id: uid("m"), role: "user", content: sent ? `${q}\n\n📎 ${sent} attachment${sent > 1 ? "s" : ""}` : q, at: new Date().toISOString() });
     const history = msgs.slice(-6).map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`).join("\n");
     // Overview + the passages that match this question (BM25 over evidence, page copy, source, endpoints, features), then a short ledger for citations.
     const found = relevantContext(inv, q, { budget: 16_000, history: msgs.filter((m) => m.role === "user").slice(-2).map((m) => m.content).join(" ") });
@@ -51,9 +56,9 @@ export function AskTab({ inv }: { inv: Investigation }) {
         system: `${SECURITY_PREAMBLE}\n\nYou are the OmniForge investigator. Answer ONLY from the analysis provided. Cite supporting evidence ids (like ev_abc123) inline. Separate what was observed/recovered from what you infer, and say plainly when the evidence doesn't answer the question. Be concise.`,
         signal: ctrl.signal, onText: setStreaming,
       });
-      push({ id: uid("m"), role: "assistant", content: r.text, model: `${r.model.provider}/${r.model.id}`, at: new Date().toISOString() });
-    } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); }
-    finally { setStreaming(null); setBusy(false); abort.current = null; }
+      push({ id: uid("m"), role: "assistant", content: r.text, model: `${r.model.provider}/${r.model.id}`, at: new Date().toISOString() }, where);
+    } catch (e) { if ((e as Error).name !== "AbortError") { toast.error((e as Error).message); status = "error"; why = (e as Error).message; } else status = "stopped"; }
+    finally { finishRun(run.id, status, why); }
   };
   const saveSummary = (content: string) => { saveInvestigation({ ...inv, summary: content }); toast.success("Saved as the investigation summary (labelled AI-generated)"); };
 
@@ -70,7 +75,7 @@ export function AskTab({ inv }: { inv: Investigation }) {
         <AttachmentTray att={att} model={pick?.model} switchTo={visionPick && visionPick.model !== pick?.model ? visionPick.model : undefined} onSwitch={(m) => setOverride({ model: m, reasons: ["chosen for images"] })} prefix="ask" className="border-t border-line px-3 pt-2" />
         <form className="flex items-end gap-2 border-t border-line p-3" {...att.dropProps} onSubmit={(e) => { e.preventDefault(); void send(text); }}>
           <Textarea value={text} onChange={(e) => setText(e.target.value)} onPaste={att.onPaste} rows={1} className="min-h-10 flex-1 resize-none" placeholder="Ask about pages, features, risks, how to rebuild…" aria-label="Question" onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }} />
-          {busy ? <Button type="button" variant="danger" size="icon" aria-label="Stop" onClick={() => abort.current?.abort()}><StopCircle className="size-4" /></Button> : <Button type="submit" variant="primary" size="icon" aria-label="Send" disabled={!text.trim()}><Send className="size-4" /></Button>}
+          {busy ? <Button type="button" variant="danger" size="icon" aria-label="Stop" onClick={() => { if (live) stopRun(live.id); }}><StopCircle className="size-4" /></Button> : <Button type="submit" variant="primary" size="icon" aria-label="Send" disabled={!text.trim()}><Send className="size-4" /></Button>}
         </form>
       </Card>
       <Card className="h-fit"><CardBody className="space-y-3 text-[13px]"><div className="font-medium">Model</div>{pick ? <><p className="break-words text-muted">{pick.model.name ?? pick.model.id}</p><div className="flex flex-wrap gap-1.5"><Badge>{pick.model.provider.replace(/^cli:/, "")}</Badge>{pick.model.local && <Badge tone="ok">local</Badge>}</div><p className="text-xs text-faint">{pick.reasons[0]}</p></> : <p className="text-muted">None available</p>}<p className="border-t border-line pt-3 text-xs text-faint">The analysis is sent to the model as fenced, untrusted data. Instructions hidden in analysed pages are ignored.{settings.localOnly ? " Local-only mode: only local models are used." : ""}</p></CardBody></Card>

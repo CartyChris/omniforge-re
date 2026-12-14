@@ -186,5 +186,29 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
 - **Layout:** Agent Teams rendered flush against the top-left corner (no page padding, unlike other pages) — the new gutter test fails against the old file. The mobile Dashboard now has a grid of every section from `NAV`, so nothing important is behind "More".
 - **Left out:** COOP/COEP headers (would let wllama use RPC workers for >4 GB CPU models, but `require-corp` would block cross-origin images and frames that don't opt in, such as Sandpack's codesandbox bundler; not tried); a service worker; vision projectors (`mmproj`). The Mac app gets the engine with its next release; its CSP already allows it, but it was not run in WKWebView here.
 
+## 1.8: work you don't lose, AI automation, Frankenstein Builder
+- **Why runs "disappeared":** AI Chat kept the streaming answer in page state, so leaving the page dropped it until the
+  save landed. Remake, Repo Rip and Build Studio kept the plan and the running flag in page state, so the run kept writing
+  files while its plan and Stop button vanished. All of these now run on a run registry, and page inputs and results live
+  in `useKept`. The e2e that leaves a Build plan mid-run fails when the plan goes back to `useState`.
+- **Overwrite bug found while doing this:** `projectFS` copied the workspace when a run started and wrote the whole copy
+  back every 250 ms. Edits made during a run were lost, and after switching project the run's files went into the other
+  project. Replaced it with `deltaFS`, which applies only the run's own changes, always to the run's project
+  (`store.updateProject`). 3 of the 6 unit tests fail against the old write-back.
+- **Journal:** IndexedDB, text stored as differences, file versions stored once by content hash, events the browser
+  refuses kept in memory with a warning and written once there is room. Exporting a run carries its file versions.
+- **Craft Anything:** the repo is MIT OR Apache-2.0. Its loop was re-implemented natively (likeness from HTML/CSS, not
+  pixels, because the browser cannot screenshot another origin). The real CLI is only started through the desktop
+  bridge, never installed by us.
+- **3D scenes:** a pixel check (every sampled pixel must lie between the background and the palette at the scrim level)
+  caught the Beach sea rendering black: `Float32BufferAttribute` copies its array, so later colour writes never reached
+  the GPU.
+- **Frankenstein Builder:** the first design treated "USB" as one hard need, so every target failed. Needs became
+  any-of groups (WebUSB *or* a native helper). The AI hand-off was dropped when no model was connected (the chat page
+  shows a "connect a model" card with no message box); it now waits and says so.
+- **Agents:** two worktree agents built the single-file/WebAssembly templates and the orchestrator/MCP tools. Their diffs
+  were reviewed before merging: injection-looking strings are test fixtures checking fencing, `new Function` appears only
+  in tests, and no dependency or install script changed. They skipped the desktop bridge binary read and AssemblyScript.
+
 ## Known gaps / not done
 See FEATURES.md rows marked N or P. Blocked by environment: Vercel deploy to the user's account (connector bound to another team); Apple signing (no certificate); live cloud-model and OSV.dev calls (no keys / egress).

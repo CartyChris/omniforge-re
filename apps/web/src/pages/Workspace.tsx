@@ -7,6 +7,7 @@ import { useApp } from "@/lib/store";
 import { listRoots, type RootInfo } from "@/lib/local";
 import { useWorkspace, type Source } from "@/lib/workspace";
 import { audit } from "@/lib/audit";
+import { useKept } from "@/lib/kept";
 import { cn, download } from "@/lib/utils";
 import { Badge, Button, EmptyState, Segmented, Spinner } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
@@ -31,11 +32,12 @@ export default function Workspace() {
   const [open, setOpen] = useState<string[]>(() => project?.workspace.open ?? []); const [active, setActive] = useState<string | undefined>(project?.workspace.active);
   const [panel, setPanel] = useState<PanelId>("preview"); const [mobile, setMobile] = useState<"files" | "editor" | "panel">("editor");
   const [markers, setMarkers] = useState<Marker[]>([]); const [compare, setCompare] = useState<string | null>(null); const [devUrl, setDevUrl] = useState<string>();
-  const [proposal, setProposal] = useState<Proposal | null>(null); const [publishing, setPublishing] = useState(false); const [aiFocus, setAiFocus] = useState(0);
+  const [proposal, setProposal] = useKept<Proposal | null>("workspace:proposal", null); const [publishing, setPublishing] = useState(false); const [aiFocus, setAiFocus] = useState(0);
   const runner = useRunner(ws.rootId, setDevUrl);
   const editorRef = useRef<HTMLDivElement>(null);
   // switching source resets tabs
-  useEffect(() => { setProposal(null); }, [src.kind, src.kind === "local" ? src.rootId : ""]); // eslint-disable-line react-hooks/exhaustive-deps
+  const srcKey = `${src.kind}:${src.kind === "local" ? src.rootId : ""}`; const lastSrc = useRef(srcKey);
+  useEffect(() => { if (lastSrc.current === srcKey) return; lastSrc.current = srcKey; setProposal(null); }, [srcKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (src.kind === "local") { setOpen([]); setActive(undefined); setDevUrl(undefined); } else { setOpen(project?.workspace.open ?? []); setActive(project?.workspace.active); } }, [src.kind, src.kind === "local" ? src.rootId : ""]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (src.kind === "browser") useApp.getState().mutate((p) => (p.workspace.active === active && JSON.stringify(p.workspace.open) === JSON.stringify(open) ? p : { ...p, workspace: { ...p.workspace, open, active } })); }, [open, active]); // eslint-disable-line react-hooks/exhaustive-deps
 

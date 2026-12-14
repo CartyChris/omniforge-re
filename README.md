@@ -32,6 +32,24 @@ Two apps, one engine and one project format:
 
 **More than a crawler:** page copy is kept as Markdown for faithful rebuilds · jQuery/Angular/lodash/… versions and their known vulnerabilities are identified (retire.js rules) · Python/Java/Go/Rust/C#/TS source is parsed with tree-sitter · minified or obfuscated JS can be made readable in a sandbox (desktop) · a pixel + structure compare checks a rebuild against its reference · your installed **Claude Code, Codex CLI, Gemini CLI, OpenCode or Aider** can rebuild or edit a private copy of a folder (with its own sign-in, using your existing subscription), with a per-file diff you approve before anything is written, optionally with pinned **MCP** tools · OmniForge's own agents load **Agent Skills** (`SKILL.md`, from `~/.claude/skills` and friends on the Mac) and call **MCP servers** directly, with tool pinning · **Sign in with OpenRouter** (no key to paste) next to Anthropic, OpenAI, Gemini, xAI, Moonshot and local Ollama/LM Studio/llama.cpp/MLX/vLLM · **Ask AI** retrieves the evidence, page copy and source passages that match your question · on the Mac, **OWASP Noir** (if installed) adds endpoints from 50+ frameworks to folder analysis · secrets are redacted with our rules plus all 221 **gitleaks** rules · and OmniForge itself is an **MCP server** (`omniforge-bridge mcp`, setup on the Integrations page) so Claude Code, Cursor or Claude Desktop can analyse a site or a public GitHub repository, search and export what was found, look up the stacks it can target and ask for a rebuild brief (ten read/plan tools; none writes, runs or deploys).
 
+**New in 1.8** ([details](docs/1.8/README.md)):
+- **You don't lose work anymore.** AI runs (AI Chat, Remake, Repo Rip, Build Studio, Workspace AI, Ask AI) keep going when you switch section,
+  show in the top bar with Stop, and come back live with their plan and inputs. Agent runs apply only their own changes,
+  so edits you make meanwhile are never overwritten. Every answer, tool call and file version is journaled: **History**
+  replays any run, diffs files at any point and rewinds the workspace. A reload or crash brings an answer back with
+  Continue. Storage warnings appear at 80/90/95% with **Export everything**, and a refused save is never silent.
+- **More AI automation:** a **Craft loop** (study → build → measure likeness → refine, after
+  [Craft Anything](https://github.com/storytold/craft-anything), MIT OR Apache-2.0; the Mac app can also run your own
+  `craft-anything-cli`), new orchestrator tools (run code, reference repos, secret and dependency scans, stack guides,
+  compare analyses), 3 more MCP tools, and CLI chats that deliver files instead of failing to save them.
+- **Single-file HTML + WebAssembly templates:** WAT, TypeScript, WebGPU, WebLLM, three.js, Rust/Zig/C → wasm, and a
+  **Custom single file** where you pick languages or let the AI choose, with examples and references (GitHub repos,
+  links, notes). Live Preview assembles WAT, transpiles TypeScript and downloads one self-contained file.
+- **Frankenstein Builder:** take features from analysed apps, devices and files, test compatibility across 8 targets,
+  see clashes and the adapters you need, and get a schematic and a blueprint to export, save or build with AI.
+- **Five moving 3D scenes** (Galaxy, Clouds, Beach, Mountains, Cyber) with matching themes, and **export any single
+  piece of work** (chat, run, plan, file, folder, checkpoint, project), with import back.
+
 **New since 1.7.1 (web app / PWA):**
 - **Run any GGUF model in the browser — on a phone too.** Upload a `.gguf` from your iPhone, iPad or Mac, or pick any
   GGUF repo on Hugging Face, and chat with it on the device (llama.cpp via WebAssembly; WebGPU when available). A curated
