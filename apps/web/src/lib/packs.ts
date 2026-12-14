@@ -8,7 +8,7 @@ import { useApp } from "./store";
 import { audit } from "./audit";
 
 const KEY = "packs:v1";
-interface S { packs: FrameworkPack[]; loaded: boolean; busy: string | null; load(): Promise<void>; add(repo: string, o?: { useToken?: boolean; onProgress?: (m: string) => void }): Promise<FrameworkPack>; remove(id: string): Promise<void> }
+interface S { packs: FrameworkPack[]; loaded: boolean; busy: string | null; load(): Promise<void>; add(repo: string, o?: { useToken?: boolean; onProgress?: (m: string) => void; signal?: AbortSignal }): Promise<FrameworkPack>; remove(id: string): Promise<void> }
 
 export const usePacks = create<S>((set, get) => ({
   packs: [], loaded: false, busy: null,
@@ -19,7 +19,7 @@ export const usePacks = create<S>((set, get) => ({
     try {
       // GitHub's REST API and raw.githubusercontent.com both allow browser CORS; the token (if any) is sent only to GitHub hosts
       const token = o.useToken ? await ghToken() : undefined;
-      const pack = await fetchFrameworkPack(repo, { fetch: smartFetch(() => useApp.getState().bridge), token, onProgress: o.onProgress });
+      const pack = await fetchFrameworkPack(repo, { fetch: smartFetch(() => useApp.getState().bridge), token, onProgress: o.onProgress, signal: o.signal });
       if (!pack.files.length) throw new Error(`No readable files were found in ${pack.repo}.`);
       const packs = [pack, ...get().packs.filter((p) => p.id !== pack.id)];
       await db.set(KEY, packs); set({ packs });

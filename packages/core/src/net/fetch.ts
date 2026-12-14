@@ -81,11 +81,14 @@ export async function safeFetch(input: string, opts: SafeFetchOptions = {}): Pro
   const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 20_000);
   const onAbort = () => ctrl.abort();
   opts.signal?.addEventListener("abort", onAbort, { once: true });
+  // an "abort" event never fires for a signal that is already aborted: honour that state too, or the request runs to its own timeout
+  if (opts.signal?.aborted) ctrl.abort();
   let current = input;
   try {
     for (let hop = 0; ; hop++) {
       const url = await validateUrlResolved(current, opts);
       opts.beforeHop?.(url);
+      if (ctrl.signal.aborted) throw new DOMException("Aborted", "AbortError"); // before each request, whatever the fetch implementation does with signals
       const res = await doFetch(url.toString(), {
         method: opts.method ?? "GET",
         headers: { accept: "*/*", ...opts.headers },

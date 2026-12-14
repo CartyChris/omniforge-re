@@ -75,14 +75,19 @@ fs.rmSync(proj, { recursive: true, force: true });
   send({ jsonrpc: "2.0", method: "notifications/initialized" });
   send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "analyze_url", arguments: { url: `${base}/`, max_pages: 2 } } });
-  for (let i = 0; i < 300 && lines.length < 3; i++) await new Promise((r) => setTimeout(r, 100));
+  send({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "stack_guide", arguments: { id: "react-vite" } } });
+  send({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "list_stacks", arguments: { tag: "game" } } });
+  for (let i = 0; i < 300 && lines.length < 5; i++) await new Promise((r) => setTimeout(r, 100));
   m.stdin.end(); m.kill();
   try {
     const by = Object.fromEntries(lines.map((l) => JSON.parse(l)).map((r) => [r.id, r]));
     const names = (by[2]?.result?.tools ?? []).map((t) => t.name).join(",");
     if (by[1]?.result?.serverInfo?.name !== "omniforge-re") problems.push("mcp: no initialize result");
-    if (names !== "analyze_url,list_investigations,get_investigation,rebuild_plan,search_investigations,export_investigation,list_features") problems.push(`mcp: tools are ${names}`);
+    if (names !== "analyze_url,list_investigations,get_investigation,rebuild_plan,search_investigations,export_investigation,list_features,analyze_repo,list_stacks,stack_guide") problems.push(`mcp: tools are ${names}`);
     if (!/Investigation \S+ \(\d+ pages/.test(by[3]?.result?.content?.[0]?.text ?? "")) problems.push(`mcp: analyze_url returned ${JSON.stringify(by[3]).slice(0, 300)}`);
+    if (!(by[4]?.result?.content?.[0]?.text ?? "").includes("Use react-vite as rebuild_plan's stack")) problems.push(`mcp: stack_guide returned ${JSON.stringify(by[4]).slice(0, 300)}`);
+    const games = by[5]?.result?.structuredContent?.stacks ?? [];
+    if (!games.length || !games.every((x) => x.tags.includes("game"))) problems.push(`mcp: list_stacks returned ${JSON.stringify(by[5]).slice(0, 300)}`);
   } catch (e) { problems.push(`mcp: stdout was not clean JSON-RPC (${e.message}); got ${lines.slice(0, 3).join(" | ").slice(0, 300)}`); }
 }
 child.kill(); site.close();

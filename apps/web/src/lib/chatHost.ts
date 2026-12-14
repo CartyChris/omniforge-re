@@ -5,6 +5,10 @@ import { analyzeFiles, analyzeWebsites, fetchRepoSnapshot, type PickedFile } fro
 import { requestApproval } from "./approvals";
 import { runPlan } from "./ai";
 import { teamsHost } from "./teams";
+import { projectFS } from "./ai";
+import { usePacks } from "./packs";
+import { specialistFetch } from "./specialists";
+import { hasRemoteConsent } from "./runtimes/godbolt";
 
 const investigations = () => (useApp.getState().project?.investigations ?? []) as unknown as Investigation[];
 
@@ -27,9 +31,24 @@ export function waitForJob(jobId: string, signal?: AbortSignal): Promise<Investi
   });
 }
 
+const localOnly = () => useApp.getState().settings.localOnly;
+
 export function chatHost(attached: PickedFile[]): ReaHost {
   return {
     teams: teamsHost(),
+    localOnly,
+    projectName: () => useApp.getState().project?.name,
+    // Code Runners: the same engines as the Code Runners page (loaded on first use); Compiler Explorer only with the user's opt-in
+    codeRunner: {
+      remoteAllowed: hasRemoteConsent,
+      async run(r) { const { runCode } = await import("./runtimes"); return runCode(r.language, r.files, { entry: r.entry, stdin: r.stdin, timeoutMs: r.timeoutMs, signal: r.signal }); },
+    },
+    packs: {
+      async list() { await usePacks.getState().load(); return usePacks.getState().packs; },
+      async add(repo, o) { if (localOnly()) throw new Error("Local-only mode is on: reference packs are downloaded from GitHub."); return usePacks.getState().add(repo, { signal: o.signal }); },
+    },
+    workspace: () => projectFS(),
+    osvFetch: () => (localOnly() ? undefined : specialistFetch()),
     investigations,
     attachments: () => attached.map((f) => ({ name: f.path, bytes: f.file.size })),
     async analyzeUrl(url, o) { return waitForJob(await analyzeWebsites([url], { maxPages: o.maxPages }), o.signal); },

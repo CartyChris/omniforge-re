@@ -164,6 +164,13 @@ describe("SSRF at the pipeline boundary", () => {
     await expect(safeFetch("https://good.example.com/", { fetch: fakeFetch, resolver: async () => ["93.184.216.34"] })).rejects.toThrow(/link-local|metadata/i);
     expect(calls).toEqual(["https://good.example.com/"]); // the metadata URL was never requested
   });
+  it("makes no request when the caller's signal is already aborted (an abort that happened earlier still counts)", async () => {
+    const calls: string[] = []; const ctrl = new AbortController(); ctrl.abort();
+    const fakeFetch = async (u: string) => { calls.push(u); return new Promise<Response>(() => {}); }; // would hang: ignores the signal
+    const t0 = Date.now();
+    await expect(safeFetch("https://good.example.com/", { fetch: fakeFetch, resolver: async () => ["93.184.216.34"], signal: ctrl.signal, timeoutMs: 60_000 })).rejects.toThrow(/abort/i);
+    expect(calls).toEqual([]); expect(Date.now() - t0).toBeLessThan(5_000);
+  });
   it("blocks a hostname that resolves to a private address", async () => {
     await expect(investigate({ targets: ["https://rebind.example.com/"], resolver: async () => ["10.1.2.3"], fetch: (async () => new Response("")) as never })).resolves.toMatchObject({ pages: [] });
   });
