@@ -78,6 +78,7 @@ export * from "./verify/structure.js";
 export * from "./preview/sandpack.js";
 export * from "./verify/report.js";
 export * from "./preview/files.js";
+export * from "./preview/singlefile.js";
 export * from "./run/runtimes.js";
 export * from "./run/polyglot.js";
 export * from "./linux/sandbox.js";

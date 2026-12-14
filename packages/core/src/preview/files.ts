@@ -134,7 +134,11 @@ const MODULE_PREFIX = "@omniforge-preview/";
  * One self-contained HTML document from the generated files: local stylesheets and scripts are inlined, ES modules that
  * import each other go through an import map of data: URLs, and a console/error bridge is injected first.
  */
-export function buildHtmlDocument(files: GeneratedFile[] | Record<string, string>, entry?: string): string {
+/**
+ * consoleBridge (default true): inject the console/error bridge the Live Preview listens to; false for a page to download and
+ * open on its own.
+ */
+export function buildHtmlDocument(files: GeneratedFile[] | Record<string, string>, entry?: string, opts: { consoleBridge?: boolean } = {}): string {
   const list: GeneratedFile[] = Array.isArray(files) ? files : Object.entries(files).map(([path, content]) => ({ path, content, lang: langFromPath(path) }));
   const map = new Map(list.map((f) => [f.path.replace(/^\.?\//, ""), f.content]));
   const get = (p: string) => map.get(p) ?? map.get(decodeURIComponent(p));
@@ -152,8 +156,10 @@ export function buildHtmlDocument(files: GeneratedFile[] | Record<string, string
   const modules = new Map<string, string>(); const visiting = new Set<string>();
   const rewrite = (src: string, from: string): string => src.replace(IMPORT_RE, (m, pre: string, q: string, spec: string) => {
     if (!/^\.{0,2}\//.test(spec)) return m;
-    const p = normPath(from, spec); const target = get(p) ?? get(`${p}.js`) ?? get(`${p}.mjs`); const key = get(p) !== undefined ? p : get(`${p}.js`) !== undefined ? `${p}.js` : `${p}.mjs`;
-    if (target === undefined) return m;
+    // "./util", "./util.js", or a TypeScript module the single-file finalizer transpiled in place ("./util.ts", NodeNext "./util.js")
+    const p = normPath(from, spec); const key = [p, `${p}.js`, `${p}.mjs`, `${p}.ts`, p.replace(/\.m?js$/, ".ts")].find((k) => get(k) !== undefined);
+    const target = key === undefined ? undefined : get(key);
+    if (key === undefined || target === undefined) return m;
     addModule(key, target);
     return `${pre}${q}${MODULE_PREFIX}${key}${q}`;
   });
@@ -180,7 +186,7 @@ export function buildHtmlDocument(files: GeneratedFile[] | Record<string, string
       }
       return isModule ? `<script${attrs}>${esc(rewrite(inner, base), "script")}</script>` : m;
     });
-  let head = CONSOLE_BRIDGE;
+  let head = opts.consoleBridge === false ? "" : CONSOLE_BRIDGE;
   if (modules.size) head = `<script type="importmap">${JSON.stringify({ imports: Object.fromEntries([...modules].map(([k, v]) => [MODULE_PREFIX + k, v])) })}</script>` + head;
   if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, (h) => h + head);
   else if (/<html[^>]*>/i.test(html)) html = html.replace(/<html[^>]*>/i, (h) => `${h}<head>${head}</head>`);

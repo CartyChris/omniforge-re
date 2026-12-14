@@ -2,7 +2,37 @@
  * WebAssembly text helpers on top of wabt's wasm2wat output (wabt npm package, Apache-2.0, loaded by the caller):
  * split the module text into per-function WAT and build the call graph from `call $f` instructions.
  */
-export interface WabtModule { readWasm(b: Uint8Array, o: { readDebugNames?: boolean; [k: string]: unknown }): { generateNames(): void; applyNames(): void; toText(o: { foldExprs?: boolean; inlineExport?: boolean }): string; validate(): void; destroy(): void } }
+export interface WabtModule {
+  readWasm(b: Uint8Array, o: { readDebugNames?: boolean; [k: string]: unknown }): { generateNames(): void; applyNames(): void; toText(o: { foldExprs?: boolean; inlineExport?: boolean }): string; validate(): void; destroy(): void };
+  /** wat2wasm (present in every wabt.js build; optional here so test doubles can omit it) */
+  parseWat?(filename: string, text: string, features?: Record<string, boolean>): WabtWatModule;
+}
+export interface WabtWatModule { resolveNames(): void; validate(): void; toBinary(o: { log?: boolean; write_debug_names?: boolean; canonicalize_lebs?: boolean; relocatable?: boolean }): { buffer: Uint8Array; log: string }; destroy(): void }
+
+/** WebAssembly features every evergreen browser ships, accepted when assembling WAT. */
+export const WAT_FEATURES: Record<string, boolean> = { mutable_globals: true, sat_float_to_int: true, sign_extension: true, simd: true, multi_value: true, bulk_memory: true, reference_types: true, tail_call: true, extended_const: true, threads: true };
+
+/** A wabt diagnostic with its position inside the WAT text (1-based line and column). */
+export class WatError extends Error {
+  constructor(message: string, readonly line?: number, readonly column?: number, readonly detail?: string) { super(message); this.name = "WatError"; }
+}
+
+/** wat2wasm: assemble one module's text. Throws WatError with wabt's message and the first error's line/column. */
+export function watToWasm(wabt: WabtModule, text: string, name = "module"): Uint8Array {
+  if (!wabt.parseWat) throw new WatError("This wabt build cannot assemble WebAssembly text.");
+  let m: WabtWatModule | undefined;
+  try {
+    m = wabt.parseWat(`${name}.wat`, text, WAT_FEATURES);
+    m.resolveNames(); m.validate();
+    return m.toBinary({ log: false, write_debug_names: true }).buffer.slice();
+  } catch (e) {
+    const raw = String((e as Error)?.message ?? e);
+    const errs = [...raw.matchAll(/^[^\n]*?\.wat:(\d+):(\d+): error: ([^\n]+)$/gm)];
+    if (!errs.length) throw new WatError(raw.replace(/^(?:parseWat|validate|resolveNames) failed:\s*/i, "").trim() || "WebAssembly text did not assemble", undefined, undefined, raw);
+    const [first] = errs; const more = errs.length > 1 ? ` (and ${errs.length - 1} more error${errs.length > 2 ? "s" : ""})` : "";
+    throw new WatError(`${first![3]!.trim()}${more}`, Number(first![1]), Number(first![2]), raw);
+  } finally { m?.destroy(); }
+}
 
 /** wasm2wat (names from the "name" section when present, generated otherwise; one instruction per line). */
 export function wasmToWat(wabt: WabtModule, bytes: Uint8Array): string {
