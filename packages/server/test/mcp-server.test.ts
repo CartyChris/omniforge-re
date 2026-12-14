@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { PassThrough } from "node:stream";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { investigate, type Investigation } from "@omniforge/core";
+import { gzipSync, strToU8 } from "fflate";
+import { STACK_TAGS, STACKS, investigate, type Investigation, type StackPreset } from "@omniforge/core";
 // @ts-expect-error plain ESM fixture shared with core tests and e2e
 import { createFixture } from "../../../fixtures/server.mjs";
 import { createMcpServer, serveMcpStdio } from "../src/mcp-server";
@@ -14,6 +15,27 @@ afterAll(async () => { await fx.close(); });
 const rpc = (srv: ReturnType<typeof createMcpServer>, method: string, params?: unknown, id: number | string = 1) => srv.handle({ jsonrpc: "2.0", id, method, params });
 const call = async (srv: ReturnType<typeof createMcpServer>, name: string, args: unknown = {}) => (await rpc(srv, "tools/call", { name, arguments: args }))!.result as { content: { type: string; text: string }[]; isError?: boolean };
 const body = (r: { content: { text: string }[] }) => r.content.map((c) => c.text).join("\n");
+const TOOL_NAMES = ["analyze_url", "list_investigations", "get_investigation", "rebuild_plan", "search_investigations", "export_investigation", "list_features", "analyze_repo", "list_stacks", "stack_guide"];
+type Result = { content: { type: string; text: string }[]; isError?: boolean; structuredContent?: any };
+const callR = async (srv: ReturnType<typeof createMcpServer>, name: string, args: unknown = {}) => (await rpc(srv, "tools/call", { name, arguments: args }))!.result as Result;
+const schemaOf = async (srv: ReturnType<typeof createMcpServer>, name: string) => (((await rpc(srv, "tools/list"))!.result as any).tools as any[]).find((t) => t.name === name).outputSchema;
+/** The JSON Schema subset the server's output schemas use (type, properties, required, additionalProperties, items, enum, minimum, maximum). */
+function violations(schema: any, v: any, at = "$"): string[] {
+  const out: string[] = [];
+  if (schema.enum && !schema.enum.includes(v)) out.push(`${at}: ${JSON.stringify(v)} is not one of ${schema.enum.join(", ")}`);
+  if (schema.type === "object") {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return [...out, `${at}: not an object`];
+    for (const r of schema.required ?? []) if (!(r in v)) out.push(`${at}.${r}: missing`);
+    for (const [k, x] of Object.entries(v)) { const p = schema.properties?.[k]; if (p) out.push(...violations(p, x, `${at}.${k}`)); else if (schema.additionalProperties === false) out.push(`${at}.${k}: not allowed`); }
+  } else if (schema.type === "array") { if (!Array.isArray(v)) return [...out, `${at}: not an array`]; v.forEach((x, i) => out.push(...violations(schema.items, x, `${at}[${i}]`))); }
+  else if (schema.type === "string" && typeof v !== "string") out.push(`${at}: not a string`);
+  else if (schema.type === "integer" && !Number.isInteger(v)) out.push(`${at}: not an integer`);
+  else if (schema.type === "number" && typeof v !== "number") out.push(`${at}: not a number`);
+  else if (schema.type === "boolean" && typeof v !== "boolean") out.push(`${at}: not a boolean`);
+  if (typeof v === "number" && schema.minimum !== undefined && v < schema.minimum) out.push(`${at}: below ${schema.minimum}`);
+  if (typeof v === "number" && schema.maximum !== undefined && v > schema.maximum) out.push(`${at}: above ${schema.maximum}`);
+  return out;
+}
 
 describe("protocol", () => {
   it("negotiates the protocol version, advertises tools only, and ignores notifications", async () => {
@@ -32,19 +54,27 @@ describe("protocol", () => {
     expect((await rpc(s, "tools/call", { name: "write_file", arguments: {} }))!.error).toMatchObject({ code: -32602 });
     expect((await rpc(s, "tools/call", {}))!.error.code).toBe(-32602);
   });
-  it("exposes exactly the seven read/plan tools — nothing that writes, runs, deploys or publishes — each marked read-only with a strict schema", async () => {
+  it("exposes exactly the ten read/plan tools — nothing that writes, runs, deploys or publishes — each marked read-only with a strict schema", async () => {
     const tools = ((await rpc(createMcpServer(), "tools/list"))!.result as any).tools as any[];
-    expect(tools.map((t) => t.name)).toEqual(["analyze_url", "list_investigations", "get_investigation", "rebuild_plan", "search_investigations", "export_investigation", "list_features"]);
-    for (const t of tools) { expect(t.annotations.readOnlyHint, t.name).toBe(true); expect(t.inputSchema.additionalProperties, t.name).toBe(false); expect(t.description.length).toBeGreaterThan(40); }
+    expect(tools.map((t) => t.name)).toEqual(TOOL_NAMES);
+    for (const t of tools) { expect(t.annotations.readOnlyHint, t.name).toBe(true); expect(t.inputSchema.additionalProperties, t.name).toBe(false); expect(t.description.length).toBeGreaterThan(40); expect(t.title, t.name).toBeTruthy(); }
     expect(tools.find((t) => t.name === "rebuild_plan").inputSchema.properties.stack.enum.length).toBeGreaterThanOrEqual(30);
     expect(JSON.stringify(tools)).not.toMatch(/write_file|run_command|deploy|publish|credential|secret|password/i);
-    for (const n of ["search_investigations", "export_investigation", "list_features"]) {
+    for (const n of ["search_investigations", "export_investigation", "list_features", "list_stacks", "stack_guide"]) {
       const t = tools.find((x) => x.name === n); expect(t.annotations, n).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
     }
+    // the repository tool reaches the network (open world) but changes nothing
+    expect(tools.find((t) => t.name === "analyze_repo").annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true });
     const byName = Object.fromEntries(tools.map((t) => [t.name, t.inputSchema]));
     expect(byName.search_investigations).toMatchObject({ required: ["query"], properties: { query: { type: "string", minLength: 1 }, k: { type: "integer", minimum: 1, maximum: 50 } } });
     expect(byName.export_investigation).toMatchObject({ required: ["id", "format"], properties: { format: { enum: ["cyclonedx", "sarif", "markdown", "json"] } } });
     expect(byName.list_features).toMatchObject({ required: ["id"] }); expect(Object.keys(byName.list_features.properties)).toEqual(["id"]);
+    expect(byName.analyze_repo).toMatchObject({ required: ["repo"], properties: { repo: { type: "string", minLength: 3, maxLength: 300 } } }); expect(Object.keys(byName.analyze_repo.properties)).toEqual(["repo"]);
+    expect(byName.list_stacks).toMatchObject({ properties: { tag: { type: "string", enum: STACK_TAGS } } }); expect(byName.list_stacks.required).toBeUndefined();
+    expect(byName.stack_guide).toMatchObject({ required: ["id"], properties: { id: { type: "string", minLength: 1, maxLength: 64 } } });
+    expect(byName.get_investigation.properties.section.enum).toContain("files");
+    // output schemas exactly where structured results are returned
+    expect(tools.filter((t) => t.outputSchema).map((t) => t.name)).toEqual(["analyze_repo", "list_stacks"]);
   });
   it("the new read tools answer sensibly before anything has been analysed", async () => {
     const s = createMcpServer();
@@ -151,7 +181,7 @@ describe("stdio transport", () => {
     input.end(JSON.stringify({ jsonrpc: "2.0", id: 3, method: "ping" }));
     await done;
     expect(lines.find((l) => l.error?.code === -32700)).toBeTruthy();
-    expect(lines.filter((l) => l.id === 1)[0].result.tools).toHaveLength(7); expect(lines.filter((l) => l.id === 2)).toHaveLength(1); expect(lines.filter((l) => l.id === 3)).toHaveLength(1);
+    expect(lines.filter((l) => l.id === 1)[0].result.tools).toHaveLength(TOOL_NAMES.length); expect(lines.filter((l) => l.id === 2)).toHaveLength(1); expect(lines.filter((l) => l.id === 3)).toHaveLength(1);
     expect(lines).toHaveLength(4); // 3 requests + the parse error; the notification produced nothing
   });
   it("as a real process (`main.ts mcp`): stdout carries only protocol lines, and a refused URL stays refused", async () => {
