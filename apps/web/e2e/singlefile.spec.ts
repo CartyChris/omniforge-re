@@ -45,8 +45,10 @@ async function ask(page: Page, text: string) {
   await page.goto("/#/chat");
   await page.getByRole("radio", { name: "Single model" }).click();
   const box = page.getByRole("textbox", { name: "Message", exact: true });
+  // the chat may reopen the previous conversation, so wait for one more "Done." than there was
+  const done = page.getByText("Done.", { exact: true }); const before = await done.count();
   await box.fill(text); await box.press("Enter");
-  await expect(page.getByText("Done.")).toBeVisible({ timeout: 30_000 });
+  await expect(done).toHaveCount(before + 1, { timeout: 30_000 });
   await expect(page.getByTestId("chat-preview").getByTestId("preview-building")).toHaveCount(0);
   await animationsDone(page);
 }
