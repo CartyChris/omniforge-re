@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { rememberDevices } from "@/lib/handoff";
 import { toast } from "sonner";
 import { Network, Plug, Radio, RefreshCw, ScanSearch, ShieldCheck, ShieldOff, Usb } from "lucide-react";
 import { diffInventory, KIND_LABEL, KIND_ORDER, mergeDevices, type SensedDevice } from "@omniforge/core";
@@ -42,6 +43,7 @@ export function ConnectedDevices() {
   }, [allowedKey, live, ctx]);
 
   const merged = useMemo(() => mergeDevices(...Object.values(readings).filter((r): r is Reading => !!r).map((r) => r.devices)), [readings]);
+  useEffect(() => { if (merged.length) rememberDevices(merged); }, [merged]);
   // plug/unplug log between consecutive inventories
   useEffect(() => {
     const before = prev.current; prev.current = merged;

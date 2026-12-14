@@ -18,6 +18,7 @@ import { Markdown } from "@/components/ui/Markdown";
 import { LivePreview, zipFiles, type ConsoleEntry } from "@/components/preview/LivePreview";
 import { ExportMenu, type ExportOption } from "@/components/ui/ExportMenu";
 import { exportChat as exportWorkChat, readWork } from "@/lib/exportWork";
+import { hasHandoff, takeHandoff } from "@/lib/handoff";
 import { SteeringPanel } from "@/components/ai/SteeringPanel";
 import { steeredProvider } from "@/lib/steering";
 import { openInNewTab } from "@/components/preview/DeviceFrame";
@@ -108,6 +109,8 @@ export default function ChatPage() {
   const liveMode = (liveRun?.data.mode as Mode | undefined) ?? mode;
   const [params] = useSearchParams(); const wanted = params.get("c");
   useEffect(() => { if (wanted && wanted !== activeId) setActiveId(wanted); }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a prompt handed over (Frankenstein builder): wait until a model is connected so the composer exists, then fill it
+  useEffect(() => { if (!models.length) return; const h = takeHandoff(); if (h) { setActiveId(`${PREFIX}${uid("c")}`); setMode(h.mode); setText(h.text); toast.info("Prompt ready: review it, pick a model, then Send."); } }, [models.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const end = useRef<HTMLDivElement>(null); const fileRef = useRef<HTMLInputElement>(null); const input = useRef<HTMLTextAreaElement>(null);
   // power-user bits: slash menu + saved prompts, inline edit, sidebar search/rename
   const [prompts, setPrompts] = useState(loadPrompts);
@@ -371,7 +374,7 @@ export default function ChatPage() {
     <div className={cn("mx-auto flex h-full flex-col gap-4 p-4 sm:p-6", pvOpen ? "max-w-none" : "max-w-6xl")}>
       {dialog}
       <SectionTitle title="AI Chat" sub="Talk to one model, or to an orchestrator that analyses sites, repos and files, hands work to parallel subagents and can rebuild what it finds — with every rebuild approved by you." />
-      {noModels ? <Card><EmptyState icon={<Bot className="size-5" />} title="Connect a model to start chatting" body={settings.localOnly ? "Local-only mode is on: start Ollama/LM Studio (desktop app) or switch privacy mode in Settings." : "Add any provider — OpenRouter, Anthropic, OpenAI, Gemini, a local model — in AI Studio."} action={<Button variant="primary" onClick={() => nav("/studio?tab=providers")}>Add a provider</Button>} /></Card> : (
+      {noModels ? <Card><EmptyState icon={<Bot className="size-5" />} title="Connect a model to start chatting" body={settings.localOnly ? "Local-only mode is on: start Ollama/LM Studio (desktop app) or switch privacy mode in Settings." : "Add any provider — OpenRouter, Anthropic, OpenAI, Gemini, a local model — in AI Studio."} action={<Button variant="primary" onClick={() => nav("/studio?tab=providers")}>Add a provider</Button>} />{hasHandoff() && <p role="status" className="px-4 pb-4 text-center text-[13px] text-muted">A prompt is waiting for you (from the Frankenstein builder): it appears in the message box as soon as a model is connected.</p>}</Card> : (
         <>
         {pvOpen && <div className="lg:hidden" role="group" aria-label="Chat or preview"><Segmented size="sm" value={mobileTab} onChange={setMobileTab} options={[{ value: "chat", label: "Chat" }, { value: "preview", label: live ? "Preview · building" : "Preview" }]} /></div>}
         <div className={cn("grid min-h-0 flex-1 gap-4", pvOpen ? "lg:grid-cols-[16rem_minmax(0,1fr)_var(--pv-w)]" : "lg:grid-cols-[16rem_1fr]")} style={{ "--pv-w": `${pvWidth}px` } as React.CSSProperties}>
