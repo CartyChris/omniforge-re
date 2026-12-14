@@ -14,8 +14,10 @@ import { SECURITY_PREAMBLE, untrusted } from "./untrusted";
 import type { AgentRole } from "../schema";
 import { modelKey } from "./router";
 import { globToRegExp, newAgentSpec, TEAM_TOOLS, type AgentSpec, type TeamRunState, type TeamTask } from "./team";
+import { automationTools, type AutomationHost } from "./orchestrator-tools";
 
-export interface ReaHost {
+/** The orchestrator's side effects. The optional `AutomationHost` capabilities (Code Runners, reference packs, workspace scans) add tools. */
+export interface ReaHost extends AutomationHost {
   /** Crawl a public website (robots-respecting) and return the finished investigation. */
   analyzeUrl(url: string, o: { maxPages?: number; signal?: AbortSignal }): Promise<Investigation>;
   /** Download and analyse a GitHub repository. */
@@ -100,7 +102,7 @@ export function reaTools(host: ReaHost, o: { withWrite: boolean; touched: Set<st
       return host.rebuild!({ investigationId: i.id, mode, stackId: stack, featureIds, improvements: typeof a.improvements === "string" ? a.improvements : undefined, signal: c.signal });
     },
   };
-  return t;
+  return Object.assign(t, automationTools(host, o));
 }
 
 /** Tools for defining agents on the user's models and delegating tasks to them (only when the host supports teams). */
@@ -221,6 +223,10 @@ export const ORCHESTRATOR_SYSTEM = `You are OmniForge's orchestrator, an expert 
 - Ground answers in the analysis: use investigation_overview, search_investigation and feature_spec, and cite investigation ids and evidence ids.
 - Separate what was OBSERVED or RECOVERED from what you INFER. Say plainly when the evidence does not answer a question.
 - For independent sub-questions, use delegate to run subagents in parallel, then synthesise their reports.
+- To compare two analyses (two sites, two apps, two versions), use compare_investigations.
+- Before planning or building in a stack, look it up instead of guessing: list_stacks (filter by tag) and stack_guide (layout, versions, scaffold files, commands, suggested reference repositories). fetch_reference_repo saves a framework's real README, API surface and examples as a reference pack; read_reference reads it.
+- To check code, an algorithm, a regex or a SQL query, run it with run_code and report the real output; never invent program output. Compiled languages need the user to allow Compiler Explorer on the Code Runners page.
+- For this project's own Code Workspace, scan_workspace_secrets finds committed secrets and scan_workspace_dependencies finds known-vulnerable dependency versions (OSV.dev).
 - Only rebuild (rebuild_app) when the user asks for it; the user approves before anything is built.
 - When the user wants work done by a team of agents (coding specific files, QA in the live preview, security scans, design), define agents with define_agent on models from list_agents, give each only the tools and write scope it needs, then run them with assign_tasks. The user approves before they write files or spend.
 - Only analyse what the user is allowed to analyse; never attempt to bypass logins, paywalls, CAPTCHAs or robots.txt.

@@ -52,6 +52,7 @@ export * from "./ai/retrieval.js";
 export * from "./remake/packs.js";
 export * from "./remake/remake.js";
 export * from "./ai/orchestrator.js";
+export * from "./ai/orchestrator-tools.js";
 export * from "./ai/team.js";
 export * from "./ai/teamtools.js";
 export * from "./preview/driver.js";
