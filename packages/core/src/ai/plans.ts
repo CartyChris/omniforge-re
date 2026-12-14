@@ -8,8 +8,8 @@ import { untrusted } from "./untrusted.js";
 import { EXTRA_STACKS, STACK_META } from "./stack-catalogue.js";
 
 /** Gallery filters for the stack catalogue. */
-export type StackTag = "web" | "game" | "mobile" | "desktop" | "backend" | "single-file" | "cli" | "extension";
-export const STACK_TAGS: StackTag[] = ["web", "game", "mobile", "desktop", "backend", "single-file", "cli", "extension"];
+export type StackTag = "web" | "game" | "mobile" | "desktop" | "backend" | "single-file" | "wasm" | "cli" | "extension";
+export const STACK_TAGS: StackTag[] = ["web", "game", "mobile", "desktop", "backend", "single-file", "wasm", "cli", "extension"];
 /** What OmniForge itself can show: live (Live Preview), runner (Code Runners / Python in the browser), build (needs a dev server), none (code only). */
 export interface StackPreview { mode: "live" | "runner" | "build" | "none"; via?: "html" | "react" | "python"; note: string }
 
