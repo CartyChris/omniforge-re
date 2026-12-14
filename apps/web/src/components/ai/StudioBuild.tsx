@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { ArrowRight, Hammer, Loader2, Paperclip, Sparkles, SquareTerminal, TriangleAlert } from "lucide-react";
 import { DEV_MODES, REBUILD_MODES, STACKS, buildDevPlan, buildFeatureExtractionPlan, buildRebuildPlan, type AgentTask, type DevMode, type Investigation, type RebuildMode } from "@omniforge/core";
 import { useApp } from "@/lib/store";
-import { runPlan } from "@/lib/ai";
+import { useKept } from "@/lib/kept";
+import { runTrackedPlan, usePlanRun } from "@/lib/planRun";
 import { BUILD_SCOPE, steeringFor } from "@/lib/steering";
 import { openLocalWorkspace, type LocalWorkspace } from "@/lib/localfs";
 import { listRoots, type RootInfo } from "@/lib/local";
@@ -39,13 +40,13 @@ export function BuildPanel() {
   const [rebuildMode, setRebuildMode] = useState<RebuildMode>(params.get("feature") ? "feature-only" : "functional");
   const [devMode, setDevMode] = useState<DevMode>("scratch");
   const [stackId, setStackId] = useState(settings.defaultStack || "react-vite"); const [targetStackId, setTargetStackId] = useState("nextjs");
-  const [prompt, setPrompt] = useState(""); const [note, setNote] = useState(""); const [improvements, setImprovements] = useState(""); const [request, setRequest] = useState<"extract" | "improve" | "adapt" | "implement-existing">("extract");
+  const [prompt, setPrompt] = useKept("build:prompt", ""); const [note, setNote] = useKept("build:note", ""); const [improvements, setImprovements] = useKept("build:improvements", ""); const [request, setRequest] = useState<"extract" | "improve" | "adapt" | "implement-existing">("extract");
   const [where, setWhere] = useState<"browser" | "local">("browser"); const [roots, setRoots] = useState<RootInfo[]>([]); const [rootId, setRootId] = useState("");
   const [fresh, setFresh] = useState(true);
-  const [tasks, setTasks] = useState<AgentTask[]>([]); const [skip, setSkip] = useState<Set<string>>(new Set()); const [running, setRunning] = useState(false); const [loading, setLoading] = useState<string | null>(null);
-  const [verify, setVerify] = useState<VerifyReport | null>(null);
+  const [tasks, setTasks] = useKept<AgentTask[]>("build:tasks", []); const [skip, setSkip] = useKept<Set<string>>("build:skip", new Set()); const { running, stop } = usePlanRun("build"); const [loading, setLoading] = useState<string | null>(null);
+  const [verify, setVerify] = useKept<VerifyReport | null>("build:verify", null);
   const att = useComposerAttachments();
-  const abort = useRef<AbortController | null>(null); const created = useRef(false); const local = useRef<LocalWorkspace | null>(null);
+  const [created, setCreated] = useKept("build:created", false); const local = useRef<LocalWorkspace | null>(null);
   const desktop = bridgeState === "connected" && !!bridge && bridge.conn.kind === "ui";
   useEffect(() => { if (inv && !featureId) setFeatureId(inv.features[0]?.id ?? ""); }, [inv, featureId]);
   useEffect(() => { if (desktop) void listRoots().then((r) => { const w = r.filter((x) => x.writable); setRoots(w); if (w[0] && !rootId) setRootId(w[0].id); }).catch(() => {}); }, [desktop]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -64,26 +65,26 @@ export function BuildPanel() {
       else plan = buildDevPlan(devMode, { prompt: prompt + (note ? `\n${note}` : ""), stackId, files: ctxFiles, inv, targetStackId });
       // The browser can't run commands: keep the checks visible instead of failing the whole plan on a check that can never run.
       if (!hasRunner) plan = plan.map((t) => ({ ...t, acceptance: t.acceptance.filter((a) => !a.startsWith("run:")) }));
-      setTasks(plan); setSkip(new Set()); created.current = false;
+      setTasks(plan); setSkip(new Set()); setCreated(false);
     } catch (e) { toast.error((e as Error).message); }
   };
 
   const run = async () => {
-    const ctrl = new AbortController(); abort.current = ctrl; setRunning(true);
+    const ctrl = new AbortController();
     try {
-      if (where === "browser" && fresh && !created.current) { await newProject(inv ? `${inv.name} → ${stackId}` : prompt.trim().slice(0, 40) || "New app"); created.current = true; }
+      if (where === "browser" && fresh && !created) { await newProject(inv ? `${inv.name} → ${stackId}` : prompt.trim().slice(0, 40) || "New app"); setCreated(true); }
       if (where === "local" && !local.current) { setLoading("Reading folder…"); local.current = await openLocalWorkspace(rootId); setLoading(null); }
       const brief = kind === "dev" ? prompt : `${kind === "rebuild" ? REBUILD_MODES.find((m) => m.id === rebuildMode)?.label : "Feature extraction"} of ${inv?.name ?? "the analysed app"}`;
       setVerify(null);
       // attached screenshots/mock-ups go to every task model (vision models see them; others are told they exist); text files are fenced references
-      const done = await runPlan(tasks, { onUpdate: setTasks, signal: ctrl.signal, skip, local: local.current ?? undefined, brief, steering: steeringFor(BUILD_SCOPE), grounding: buildGrounding(BUILD_SCOPE, `${brief} ${tasks.map((t) => t.objective).join(" ")}`) || undefined, images: att.images, references: textParts(att.items).files });
+      const done = await runTrackedPlan({ scope: "build", title: `Build · ${inv?.name ?? (prompt.trim().slice(0, 50) || "new app")}`, route: "/studio?tab=build", tasksKey: "build:tasks", tasks, options: { skip, local: local.current ?? undefined, brief, steering: steeringFor(BUILD_SCOPE), grounding: buildGrounding(BUILD_SCOPE, `${brief} ${tasks.map((t) => t.objective).join(" ")}`) || undefined, images: att.images, references: textParts(att.items).files } });
       setTasks(done);
       // 1.6: check the result against the mission's done-criteria (when a mission is on) or on request
       const v = await verifyBuild(BUILD_SCOPE, done, ctrl.signal).catch((e) => { toast.error(`Verification failed: ${(e as Error).message}`); return null; });
       if (v) setVerify(v);
       const bad = done.filter((t) => t.status === "failed" || t.status === "blocked").length;
       if (bad) toast.warning(`${bad} task(s) need attention — expand them to see the failing check.`); else toast.success(where === "local" ? "Done — files were written to your folder." : "Done — the code is in your workspace.");
-    } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); } finally { setRunning(false); setLoading(null); abort.current = null; }
+    } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); } finally { setLoading(null); }
   };
   const finished = tasks.length > 0 && !running && tasks.some((t) => t.status === "done");
   const disabledReason = !models.length ? "Connect an AI model (Providers tab, or a local model) to run plans." : settings.localOnly && !models.some((m) => m.local) ? "Local-only mode is on and no local model is available." : undefined;
@@ -122,7 +123,7 @@ export function BuildPanel() {
       </Card>
 
       {tasks.length > 0 && <>
-        <TaskRunner tasks={tasks} setTasks={setTasks} skip={skip} setSkip={setSkip} running={running} onRun={run} onStop={() => abort.current?.abort()} title="Plan — review, edit or skip tasks, then run" disabledReason={loading ?? disabledReason} />
+        <TaskRunner tasks={tasks} setTasks={setTasks} skip={skip} setSkip={setSkip} running={running} onRun={run} onStop={stop} title="Plan — review, edit or skip tasks, then run" disabledReason={loading ?? disabledReason} />
         {where === "browser" && (running || finished) && Object.keys(project?.workspace.files ?? {}).length > 0 && <Card className="h-[34rem] overflow-hidden" data-testid="build-preview"><LivePreview files={project!.workspace.files} streaming={running} name={project!.name.replace(/[^\w-]+/g, "-").toLowerCase() || "app"} onOpenWorkspace={() => nav("/workspace")} /></Card>}
         {verify && <Card data-testid="build-verify"><CardBody><VerifyReportView report={verify} /></CardBody></Card>}
         {finished && <Card><CardBody className="flex flex-wrap items-center gap-3"><span className="text-sm font-medium">{where === "local" ? "Written to your folder." : "Result is in your workspace."}</span><div className="ml-auto flex gap-2"><Button variant="primary" icon={<ArrowRight className="size-4" />} onClick={() => nav("/workspace")}>Open workspace</Button><Button variant="secondary" icon={<Hammer className="size-4" />} onClick={() => nav("/deployments")}>Deploy</Button></div></CardBody></Card>}

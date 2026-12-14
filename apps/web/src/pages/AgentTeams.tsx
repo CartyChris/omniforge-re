@@ -96,7 +96,7 @@ function JuiceDesign() {
     try {
       const r = await juiceGenerate(brief, { signal: ctl.signal, onProgress: setStatus });
       const path = `design/juice-${slugify(r.title || brief.slice(0, 40)) || r.id}.html`;
-      const fs = projectFS(); fs.write(path, r.html); fs.flush();
+      const fs = projectFS(); fs.write(path, r.html); await fs.flush();
       setHtml(r.html); setStatus(`Saved ${path} (generation ${r.id})${r.warnings.length ? ` — ${r.warnings.join(" ")}` : ""}`); toast.success(`Juice-1 design saved to ${path}`);
     } catch (e) { setStatus((e as Error).name === "AbortError" ? "Cancelled — the job was cancelled on Juice." : (e as Error).message); }
     finally { setBusy(null); }

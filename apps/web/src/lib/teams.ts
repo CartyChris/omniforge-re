@@ -48,7 +48,7 @@ export const useTeams = create<S>((set, get) => ({
     });
     set({ ctl, run: { ...ctl.state } });
     const r = await ctl.done;
-    (fs as { flush(): void }).flush();
+    await fs.flush();
     set({ run: { ...r } });
     return r;
   },

@@ -5,7 +5,8 @@ import { AlertTriangle, ArrowRight, Boxes, Check, Copy, Download, FolderGit2, Gi
 import { STACKS, assessRip, buildClonePackage, buildMeshPlan, buildPortPlan, meshRepos, parseRepoList, stackById, zipPackage, RightsError, type AgentTask, type MeshReport, type RepoSnapshot } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { fetchRepoSnapshot, inspectRepos, type RepoInspect, type RepoSummary } from "@/lib/analyze";
-import { runPlan } from "@/lib/ai";
+import { useKept } from "@/lib/kept";
+import { runTrackedPlan, usePlanRun } from "@/lib/planRun";
 import { ghToken, publishToGitHub } from "@/lib/github";
 import { cn, download, fmtBytes, fmtNum } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, Progress, SectionTitle, Textarea } from "@/components/ui/primitives";
@@ -21,18 +22,18 @@ interface Output { kind: "clone" | "mesh"; files: Map<string, Uint8Array>; textF
 export default function RepoRip() {
   const [params] = useSearchParams(); const nav = useNavigate();
   const { models, settings, mutate, newProject } = useApp();
-  const [text, setText] = useState(params.get("repos") ?? "");
+  const [text, setText] = useKept("reporip:text", params.get("repos") ?? "");
   const [useToken, setUseToken] = useState(false); const [hasToken, setHasToken] = useState(false);
-  const [inspect, setInspect] = useState<RepoInspect | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [inspect, setInspect] = useKept<RepoInspect | null>("reporip:inspect", null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [attested, setAttested] = useState(false);
-  const [mode, setMode] = useState<Mode>("clone");
-  const [stackId, setStackId] = useState(settings.defaultStack || "react-vite"); const [note, setNote] = useState("");
-  const [meshKind, setMeshKind] = useState<"side" | "integrated">("side"); const [layout, setLayout] = useState<"packages" | "apps">("apps"); const [meshName, setMeshName] = useState("mesh"); const [goal, setGoal] = useState("");
+  const [mode, setMode] = useKept<Mode>("reporip:mode", "clone");
+  const [stackId, setStackId] = useKept("reporip:stack", settings.defaultStack || "react-vite"); const [note, setNote] = useKept("reporip:note", "");
+  const [meshKind, setMeshKind] = useState<"side" | "integrated">("side"); const [layout, setLayout] = useState<"packages" | "apps">("apps"); const [meshName, setMeshName] = useState("mesh"); const [goal, setGoal] = useKept("reporip:goal", "");
   const [portRepo, setPortRepo] = useState<string>("");
   const [progress, setProgress] = useState<{ label: string; done: number; total: number } | null>(null);
-  const [output, setOutput] = useState<Output | null>(null);
-  const [tasks, setTasks] = useState<AgentTask[]>([]); const [skip, setSkip] = useState<Set<string>>(new Set()); const [running, setRunning] = useState(false); const abort = useRef<AbortController | null>(null);
-  const [brief, setBrief] = useState("");
+  const [output, setOutput] = useKept<Output | null>("reporip:output", null);
+  const [tasks, setTasks] = useKept<AgentTask[]>("reporip:tasks", []); const [skip, setSkip] = useKept<Set<string>>("reporip:skip", new Set()); const { running, stop } = usePlanRun("reporip");
+  const [brief, setBrief] = useKept("reporip:brief", "");
   const [ghName, setGhName] = useState(""); const [ghPrivate, setGhPrivate] = useState(true); const [pushing, setPushing] = useState(false);
 
   useEffect(() => { void ghToken().then((t) => setHasToken(!!t)); }, []);
@@ -88,9 +89,8 @@ export default function RepoRip() {
   }
 
   async function runTasks() {
-    const ctrl = new AbortController(); abort.current = ctrl; setRunning(true);
-    try { const done = await runPlan(tasks, { onUpdate: setTasks, signal: ctrl.signal, skip, brief }); setTasks(done); const bad = done.filter((t) => t.status === "failed" || t.status === "blocked").length; bad ? toast.warning(`${bad} task(s) need attention — open them for the failing check.`) : toast.success("Plan complete — files are in the workspace."); }
-    catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); } finally { setRunning(false); abort.current = null; }
+    try { const done = await runTrackedPlan({ scope: "reporip", title: `Repo Rip · ${mode === "port" ? "port" : "mesh"} plan`, route: "/repo-rip", tasksKey: "reporip:tasks", tasks, options: { skip, brief } }); setTasks(done); const bad = done.filter((t) => t.status === "failed" || t.status === "blocked").length; bad ? toast.warning(`${bad} task(s) need attention — open them for the failing check.`) : toast.success("Plan complete — files are in the workspace."); }
+    catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); }
   }
 
   const toWorkspace = async () => {
@@ -169,7 +169,7 @@ export default function RepoRip() {
       </>}
 
       {tasks.length > 0 && <>
-        <TaskRunner tasks={tasks} setTasks={setTasks} skip={skip} setSkip={setSkip} running={running} onRun={runTasks} onStop={() => abort.current?.abort()} title={mode === "port" ? "Port plan" : "Mesh plan"} disabledReason={!models.length ? "Connect an AI model to run this plan." : settings.localOnly && !models.some((m) => m.local) ? "Local-only mode is on and no local model is available." : undefined} />
+        <TaskRunner tasks={tasks} setTasks={setTasks} skip={skip} setSkip={setSkip} running={running} onRun={runTasks} onStop={stop} title={mode === "port" ? "Port plan" : "Mesh plan"} disabledReason={!models.length ? "Connect an AI model to run this plan." : settings.localOnly && !models.some((m) => m.local) ? "Local-only mode is on and no local model is available." : undefined} />
         {planFinished && <Card><CardBody className="flex flex-wrap items-center gap-3"><span className="text-sm font-medium">Result is in your workspace.</span><div className="ml-auto flex flex-wrap gap-2"><Button variant="primary" onClick={() => nav("/workspace")} icon={<ArrowRight className="size-4" />}>Open workspace</Button><Button variant="secondary" icon={<Download className="size-4" />} onClick={() => { const f = workspaceFiles(); download(`${ghName || "result"}.zip`, zipPackage(new Map(f.map((x) => [x.path, new TextEncoder().encode(x.data)]))), "application/zip"); }}>ZIP</Button><PushControls name={ghName} setName={setGhName} priv={ghPrivate} setPriv={setGhPrivate} busy={pushing} onPush={() => push(workspaceFiles())} /></div></CardBody></Card>}
       </>}
 

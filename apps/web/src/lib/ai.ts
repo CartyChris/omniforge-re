@@ -3,6 +3,7 @@ import { allModels, applySteering, buildEditPrompt, chooseModel, cliChatPrompt, 
 import { enabledSkills } from "./skills";
 import { mcpAgentTools } from "./mcp";
 import { useApp } from "./store";
+import { deltaFS } from "./deltaFS";
 import { vault, VaultLocked } from "./vault";
 import { smartFetch } from "./net";
 import { readSSE } from "./bridge";
@@ -109,15 +110,13 @@ export async function proposeEdit(req: EditRequest, o: { signal?: AbortSignal; o
 
 /* ---------------- workspace FS + runner for agents ---------------- */
 
-export function projectFS(): WorkspaceFS & { flush(): void } {
-  const st = useApp.getState();
-  const files = { ...(st.project?.workspace.files ?? {}) };
-  let t: ReturnType<typeof setTimeout> | undefined;
-  const sync = () => { clearTimeout(t); t = setTimeout(() => useApp.getState().mutate((p) => ({ ...p, workspace: { ...p.workspace, files: { ...files } } })), 250); };
-  return {
-    read: (p) => files[p], write: (p, c) => { files[p] = c; sync(); }, remove: (p) => { delete files[p]; sync(); }, list: () => Object.keys(files).sort(),
-    flush() { clearTimeout(t); useApp.getState().mutate((p) => ({ ...p, workspace: { ...p.workspace, files: { ...files } } })); },
-  };
+/** The open project's workspace for an agent run: only the run's own changes are applied, always to the project it started in (see deltaFS). */
+export function projectFS(runId?: string): WorkspaceFS & { flush(): Promise<void> } {
+  const id = useApp.getState().project?.id;
+  return deltaFS({
+    current: () => { const p = useApp.getState().project; return p && p.id === id ? p.workspace.files : undefined; },
+    apply: (fn) => (id ? useApp.getState().updateProject(id, (p) => ({ ...p, workspace: { ...p.workspace, files: fn(p.workspace.files) } }), runId) : undefined),
+  });
 }
 
 /** Commands run only on the user's computer, in an approved folder, after explicit approval of EACH command. */
@@ -134,9 +133,9 @@ export function bridgeRunner(rootId: string): CommandRunner | undefined {
   };
 }
 
-export async function runPlan(tasks: AgentTask[], o: { onUpdate: (t: AgentTask[]) => void; signal?: AbortSignal; rootId?: string; local?: LocalWorkspace; brief?: string; concurrency?: number; skip?: Set<string>; steering?: Steering; /** mission state + pinned references (1.6) */ grounding?: string; images?: ImageAttachment[]; references?: { name: string; text: string }[] }) {
+export async function runPlan(tasks: AgentTask[], o: { onUpdate: (t: AgentTask[]) => void; signal?: AbortSignal; rootId?: string; local?: LocalWorkspace; brief?: string; concurrency?: number; skip?: Set<string>; steering?: Steering; /** mission state + pinned references (1.6) */ grounding?: string; images?: ImageAttachment[]; references?: { name: string; text: string }[]; /** the tracked run (lib/planRun): file changes are attributed to it in History */ runId?: string }) {
   const { providers } = await loadProviders();
-  const fs = o.local?.fs ?? projectFS();
+  const fs = o.local?.fs ?? projectFS(o.runId);
   const ctx: RunContext = {
     tools: { fs, writes: [], deletes: [], extra: await mcpAgentTools(), runner: o.local?.runner ?? (o.rootId ? bridgeRunner(o.rootId) : undefined), approve: (cmd) => requestApproval({ kind: "command", title: "Run this command?", detail: "An AI agent wants to run a command in your project folder.", command: cmd, danger: /rm\s|sudo|curl[^|]*\|\s*(ba)?sh|chmod|mkfs|dd\s/.test(cmd) }) },
     providerFor: (m) => providers.find((p) => p.id === m.provider),

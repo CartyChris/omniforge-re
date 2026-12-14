@@ -7,7 +7,7 @@ import { Bridge, desktopLog, isTauri, probe, tauriBridge, type BridgeConn } from
 import { debounce } from "./utils";
 import { appLog } from "./log";
 import { audit } from "./audit";
-import { journal, recordWorkspaceChange } from "./trace";
+import { journal, recordWorkspaceChange, withActor } from "./trace";
 import { applyRecovered, reconcileFinished, recoverInterrupted, recoverStored } from "./recovery";
 import { onRunFinished } from "./runs";
 
@@ -57,6 +57,8 @@ interface State {
   openProject(id: string): Promise<void>;
   deleteProject(id: string): Promise<void>;
   mutate(fn: (p: Project) => Project): void;
+  /** Update a project by id: the open one through mutate, otherwise the saved copy (so a run that started in one project never writes into another). */
+  updateProject(id: string, fn: (p: Project) => Project, runId?: string): Promise<void>;
   importProjectFile(bytes: Uint8Array | string): Promise<void>;
   exportActive(): Uint8Array | null;
   // investigations
@@ -167,6 +169,16 @@ export const useApp = create<State>((set, get) => ({
     set({ project: next }); persistProject(next);
     // every file change is traced (History): which run made it, or the user, and each version's content
     if (next.id === cur.id && next.workspace.files !== cur.workspace.files) { try { recordWorkspaceChange(cur.id, cur.workspace.files, next.workspace.files); } catch { /* tracing must never block an edit */ } }
+  },
+  async updateProject(id, fn, runId) {
+    if (get().project?.id === id) { withActor(runId, () => get().mutate(fn)); return; }
+    persistProject.flush();
+    const cur = await db.get<Project>(`project:${id}`); if (!cur) throw new Error("That project no longer exists.");
+    const next = { ...fn(cur), updatedAt: new Date().toISOString() };
+    await db.set(`project:${id}`, next);
+    if (next.workspace.files !== cur.workspace.files) { try { withActor(runId, () => recordWorkspaceChange(id, cur.workspace.files, next.workspace.files)); } catch { /* tracing must never block an edit */ } }
+    const item: ProjectIndexItem = { id, name: next.name, updatedAt: next.updatedAt, stats: projectStats(next), localOnly: next.localOnly };
+    const projects = [item, ...get().projects.filter((i) => i.id !== id)]; await db.set("projects:index", projects); set({ projects });
   },
   async importProjectFile(bytes) {
     const p = coreImport(bytes);

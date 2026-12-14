@@ -7,7 +7,8 @@ import { useApp } from "@/lib/store";
 import { analyzeFiles, analyzeWebsites, collectFiles } from "@/lib/analyze";
 import { analyzeRepoForRemake, screenshotInvestigation, visionModel } from "@/lib/remake";
 import { usePacks } from "@/lib/packs";
-import { runPlan } from "@/lib/ai";
+import { useKept } from "@/lib/kept";
+import { runTrackedPlan, usePlanRun } from "@/lib/planRun";
 import { BUILD_SCOPE, steeringFor } from "@/lib/steering";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Field, Input, Progress, SectionTitle, Segmented, Textarea } from "@/components/ui/primitives";
@@ -30,16 +31,17 @@ export default function Remake() {
   const [source, setSource] = useState<Source>(params.get("inv") ? "inv" : "url");
   const [url, setUrl] = useState(""); const [repo, setRepo] = useState(""); const [useToken, setUseToken] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null); const [busy, setBusy] = useState<string | null>(null);
-  const [inv, setInv] = useState<Investigation | null>(() => invs.find((i) => i.id === params.get("inv")) ?? null);
+  // kept outside the page: leave mid-run and come back to the same plan (lib/kept, lib/planRun)
+  const [inv, setInv] = useKept<Investigation | null>("remake:inv", () => invs.find((i) => i.id === params.get("inv")) ?? null);
   const [shot, setShot] = useState<{ name: string; dataUrl: string } | null>(null);
   const [q, setQ] = useState(""); const [tag, setTag] = useState<StackTag | "all">("all");
-  const [stackId, setStackId] = useState(params.get("stack") ?? "single-html");
-  const [fidelity, setFidelity] = useState<Fidelity>("functional"); const [improvements, setImprovements] = useState(""); const [note, setNote] = useState("");
-  const [keep, setKeep] = useState<string[] | null>(null);
+  const [stackId, setStackId] = useKept("remake:stack", params.get("stack") ?? "single-html");
+  const [fidelity, setFidelity] = useKept<Fidelity>("remake:fidelity", "functional"); const [improvements, setImprovements] = useKept("remake:improvements", ""); const [note, setNote] = useKept("remake:note", "");
+  const [keep, setKeep] = useKept<string[] | null>("remake:keep", null);
   const packs = usePacks(); const [packIds, setPackIds] = useState<string[]>([]); const [packRepo, setPackRepo] = useState(""); const [packMsg, setPackMsg] = useState("");
-  const [tasks, setTasks] = useState<AgentTask[]>([]); const [skip, setSkip] = useState<Set<string>>(new Set()); const [running, setRunning] = useState(false); const [cites, setCites] = useState<PackCite[]>([]);
+  const [tasks, setTasks] = useKept<AgentTask[]>("remake:tasks", []); const [skip, setSkip] = useKept<Set<string>>("remake:skip", new Set()); const { running, stop } = usePlanRun("remake"); const [cites, setCites] = useKept<PackCite[]>("remake:cites", []);
   const [publish, setPublish] = useState(false);
-  const abort = useRef<AbortController | null>(null); const created = useRef(false);
+  const [created, setCreated] = useKept("remake:created", false);
   const { guard, dialog } = useAuthorization();
   const stack = stackById(stackId);
   useEffect(() => { void packs.load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,7 +52,10 @@ export default function Remake() {
     if (job.status === "done" && job.investigationId) { const found = invs.find((i) => i.id === job.investigationId); if (found) { setInv(found); setJobId(null); toast.success(`Analysed ${found.name} — ready to remake`); } }
     if (job.status === "error") { toast.error(job.error ?? "Analysis failed"); setJobId(null); }
   }, [job, invs]);
-  useEffect(() => { setKeep(null); setTasks([]); }, [inv?.id]);
+  // a different source resets the plan (not a remount: the kept plan stays)
+  const lastInv = useRef(inv?.id);
+  useEffect(() => { if (lastInv.current === inv?.id) return; lastInv.current = inv?.id; setKeep(null); setTasks([]); }, [inv?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const id = params.get("inv"); if (id && id !== inv?.id) { const f = invs.find((i) => i.id === id); if (f) setInv(f); } }, [params.get("inv")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const gallery = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -71,21 +76,20 @@ export default function Remake() {
     try {
       const r = buildRemakePlan({ inv, stackId, fidelity, featureIds, improvements: improvements || undefined, note: note || undefined, packs: attached });
       // the browser cannot run commands: run: checks are dropped (shown as dropped, not faked)
-      setTasks(r.tasks.map((t) => ({ ...t, acceptance: t.acceptance.filter((a) => !a.startsWith("run:")) }))); setCites(r.cites); setSkip(new Set()); created.current = false;
+      setTasks(r.tasks.map((t) => ({ ...t, acceptance: t.acceptance.filter((a) => !a.startsWith("run:")) }))); setCites(r.cites); setSkip(new Set()); setCreated(false);
     } catch (e) { toast.error((e as Error).message); }
   };
   const run = async () => {
-    const ctrl = new AbortController(); abort.current = ctrl; setRunning(true);
     try {
-      if (!created.current) { await newProject(`Remake: ${inv?.name ?? "app"} → ${stack.label}`.slice(0, 80)); created.current = true; }
-      const done = await runPlan(tasks, { onUpdate: setTasks, signal: ctrl.signal, skip, brief: `Remake (${FIDELITIES.find((f) => f.id === fidelity)?.label}) of ${inv?.name} as ${stack.label}`, steering: steeringFor(BUILD_SCOPE) });
+      if (!created) { await newProject(`Remake: ${inv?.name ?? "app"} → ${stack.label}`.slice(0, 80)); setCreated(true); }
+      const done = await runTrackedPlan({ scope: "remake", title: `Remake · ${inv?.name ?? "app"} → ${stack.label}`, route: "/remake", tasksKey: "remake:tasks", tasks, options: { skip, brief: `Remake (${FIDELITIES.find((f) => f.id === fidelity)?.label}) of ${inv?.name} as ${stack.label}`, steering: steeringFor(BUILD_SCOPE)  } });
       setTasks(done);
       const bad = done.filter((t) => t.status === "failed" || t.status === "blocked").length;
       if (bad) toast.warning(`${bad} task(s) need attention — expand them to see the failing check.`); else toast.success("Remake finished — the files are in a new workspace project.");
-    } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); } finally { setRunning(false); abort.current = null; }
+    } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); }
   };
   const files = project?.workspace.files ?? {};
-  const haveOutput = created.current && Object.keys(files).length > 0;
+  const haveOutput = created && Object.keys(files).length > 0;
   const finished = tasks.length > 0 && !running && tasks.some((t) => t.status === "done");
   const noModel = !models.length ? "Connect an AI model (AI Studio → Providers, or a local model) to run the remake." : settings.localOnly && !models.some((m) => m.local) ? "Local-only mode is on and no local model is available." : undefined;
 
@@ -158,7 +162,7 @@ export default function Remake() {
 
       {tasks.length > 0 && <>
         {cites.length > 0 && <Card data-testid="remake-cites"><CardBody className="space-y-1.5 text-xs"><p className="font-medium text-fg">Grounding given to the model ({cites.length} pack files)</p><ul className="flex flex-wrap gap-1.5">{cites.map((c) => <li key={`${c.pack}/${c.path}`}><Badge tone="info" title={c.kind}>{c.label}</Badge></li>)}</ul></CardBody></Card>}
-        <TaskRunner tasks={tasks} setTasks={setTasks} skip={skip} setSkip={setSkip} running={running} onRun={run} onStop={() => abort.current?.abort()} title="Remake plan — review, edit or skip tasks, then run" disabledReason={noModel} runLabel="Run remake" />
+        <TaskRunner tasks={tasks} setTasks={setTasks} skip={skip} setSkip={setSkip} running={running} onRun={run} onStop={stop} title="Remake plan — review, edit or skip tasks, then run" disabledReason={noModel} runLabel="Run remake" />
         <p className="text-xs text-muted">The result goes into a new workspace project. In the browser agents write code but can't execute it, so build/test commands are not run.</p>
       </>}
 
