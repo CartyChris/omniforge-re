@@ -22,9 +22,14 @@ describe("stdio MCP servers (real processes)", () => {
   it("drives OmniForge's own MCP server (dogfood): read/plan tools, and its URL guard still applies", async () => {
     const spec = { name: "omniforge", command: TSX, args: [MAIN, "mcp"] };
     const c = await hub.connect(spec);
-    expect(c.tools.map((t) => t.name)).toEqual(["analyze_url", "list_investigations", "get_investigation", "rebuild_plan", "search_investigations", "export_investigation", "list_features"]);
+    expect(c.tools.map((t) => t.name)).toEqual(["analyze_url", "list_investigations", "get_investigation", "rebuild_plan", "search_investigations", "export_investigation", "list_features", "analyze_repo", "list_stacks", "stack_guide"]);
     const r = await hub.call(spec, "analyze_url", { url: "http://169.254.169.254/latest/meta-data/" });
     expect(r.isError).toBe(true); expect(r.text).toMatch(/Refused/);
+    const repo = await hub.call(spec, "analyze_repo", { repo: "https://gitlab.com/acme/shop" }); // refused before any request
+    expect(repo.isError).toBe(true); expect(repo.text).toMatch(/^Refused: only public GitHub repositories/);
+    const stacks = await hub.call(spec, "list_stacks", { tag: "game" });
+    expect(stacks.isError).toBe(false); expect((stacks as { structured?: { stacks: { id: string; tags: string[] }[] } }).structured!.stacks.every((x) => x.tags.includes("game"))).toBe(true);
+    const guide = await hub.call(spec, "stack_guide", { id: "react-vite" }); expect(guide.isError).toBe(false); expect(guide.text).toContain("Use react-vite as rebuild_plan's stack");
   }, 60_000);
   it("reports a server that dies on start with its stderr, and refuses unsafe launchers before spawning", async () => {
     await expect(hub.connect({ name: "dies", command: process.execPath, args: [path.join(__dirname, "fixtures/does-not-exist.mjs")] })).rejects.toThrow(/exited \(1\).*Cannot find module/);
