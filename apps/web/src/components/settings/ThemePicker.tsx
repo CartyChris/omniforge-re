@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Check, Monitor, Moon, Palette, RotateCcw, Sun } from "lucide-react";
-import { ACCENTS, CUSTOM_ACCENT, DEFAULT_CUSTOM_ACCENT, THEMES, TINT_MAX, resolveTheme, themeVars } from "@/lib/themes";
+import { Check, Monitor, Moon, Mountain, Palette, RotateCcw, Sun } from "lucide-react";
+import { ACCENTS, CUSTOM_ACCENT, DEFAULT_CUSTOM_ACCENT, SCENE_PAIRS, THEMES, TINT_MAX, resolveTheme, themeById, themeVars } from "@/lib/themes";
 import { BACKGROUNDS, DEFAULT_BG_INTENSITY, backgroundKind } from "@/lib/backgrounds";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,21 @@ export function ThemePicker() {
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Quick theme"><Segmented size="sm" value={mode} onChange={(v) => v !== "custom" && patchSettings({ themeId: v })} options={[{ value: "dark", label: <span className="flex items-center gap-1.5"><Moon className="size-3.5" />Dark</span> }, { value: "light", label: <span className="flex items-center gap-1.5"><Sun className="size-3.5" />Light</span> }, { value: "system", label: <span className="flex items-center gap-1.5"><Monitor className="size-3.5" />System</span> }]} /></div>
           <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" />} onClick={reset} disabled={isDefault}>Reset to default</Button>
+        </div>
+      </div>
+      <div className="space-y-2" data-testid="scene-presets">
+        <div className="flex items-center gap-2"><Mountain className="size-3.5 text-muted" aria-hidden /><p className="text-xs font-medium text-muted">Scenes</p><p className="text-xs text-faint">A theme and the moving 3D background made for it, in one click.</p></div>
+        <div role="radiogroup" aria-label="Scene" className="flex flex-wrap gap-1.5">
+          {SCENE_PAIRS.map((s) => { const t = themeById(s.theme); const v = themeVars(t.id, null).vars; const on = current === s.theme && bg === s.background; return (
+            <button key={s.theme} role="radio" aria-checked={on} aria-label={`${s.label} scene`} title={`${t.label} theme with the ${s.label.toLowerCase()} background`}
+              onClick={() => patchSettings({ themeId: s.theme, accent: null, background: s.background })}
+              className={cn("flex h-9 items-center gap-2 rounded-full border pl-1 pr-3 text-xs font-medium transition", on ? "border-accent bg-accent-soft text-fg" : "border-line text-muted hover:text-fg")}>
+              <span className="flex h-7 w-10 items-center justify-center gap-0.5 rounded-full" style={{ background: v.bg, border: `1px solid ${v.line}` }} aria-hidden>
+                <span className="size-2 rounded-full" style={{ background: v.accent }} /><span className="size-2 rounded-full" style={{ background: v.teal }} /><span className="size-2 rounded-full" style={{ background: v.info }} />
+              </span>
+              {s.label}{on && <Check className="size-3.5 text-accent" aria-hidden />}
+            </button>
+          ); })}
         </div>
       </div>
       <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">

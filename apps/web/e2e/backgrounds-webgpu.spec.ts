@@ -11,10 +11,10 @@ const executablePath = process.env.CHROME_PATH ?? (fs.existsSync("/opt/pw-browse
 test.use({ launchOptions: { executablePath, args: ["--no-sandbox", "--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader"] } });
 
 test("with a WebGPU adapter every 3D background starts, animates and reports its renderer without errors", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const errors = await prepare(page, { bgIntensity: 100 }); const csp = await watchCsp(page);
   const seen: string[] = [];
-  for (const label of ["Aurora", "Particles", "Starfield", "Waves"]) {
+  for (const label of ["Aurora", "Particles", "Starfield", "Waves", "Galaxy", "Clouds", "Beach", "Mountains", "Cyber"]) {
     await chooseBackground(page, label);
     const r = await bgRendererOf(page); seen.push(`${label}:${r}`);
     if (r !== "css") { const f = await bgFrames(page); await expect.poll(() => bgFrames(page)).toBeGreaterThan(f); }

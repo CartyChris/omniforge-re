@@ -1,13 +1,13 @@
 /**
- * App backgrounds: plain (the default, today's look), two CSS ones and four animated 3D ones (three.js, loaded only when chosen).
+ * App backgrounds: plain (the default, today's look), two CSS ones and nine animated 3D ones (three.js, loaded only when chosen).
  * Every background sits behind the app under a scrim of the theme's own background colour. The scrim is what keeps text readable:
  * `safeReveal` works out how much of the background may show through before any text colour on the page background would fall
  * below its CONTRAST minimum, and the intensity slider only ranges within that.
  */
 import { CONTRAST, contrastRatio, hexToHsl, hslToHex, parseColor, relLuminance } from "./themes";
 
-export type BackgroundKind = "none" | "gradient" | "grid" | "aurora" | "particles" | "starfield" | "waves";
-export type ThreeKind = Extract<BackgroundKind, "aurora" | "particles" | "starfield" | "waves">;
+export type BackgroundKind = "none" | "gradient" | "grid" | "aurora" | "particles" | "starfield" | "waves" | "galaxy" | "clouds" | "beach" | "mountains" | "cyber";
+export type ThreeKind = Exclude<BackgroundKind, "none" | "gradient" | "grid">;
 export type RendererKind = "webgpu" | "webgl" | "css";
 
 export const BACKGROUNDS: { id: BackgroundKind; label: string; three: boolean; hint: string }[] = [
@@ -18,6 +18,11 @@ export const BACKGROUNDS: { id: BackgroundKind; label: string; three: boolean; h
   { id: "particles", label: "Particles", three: true, hint: "A slow cloud of floating particles (3D)" },
   { id: "starfield", label: "Starfield", three: true, hint: "Flying through stars (3D)" },
   { id: "waves", label: "Waves", three: true, hint: "A rolling shader-lit surface (3D)" },
+  { id: "galaxy", label: "Galaxy", three: true, hint: "A turning spiral galaxy and a ringed planet (3D)" },
+  { id: "clouds", label: "Clouds", three: true, hint: "Puffy clouds drifting past at different depths (3D)" },
+  { id: "beach", label: "Beach", three: true, hint: "A rolling sea, foam washing up the sand, a low sun (3D)" },
+  { id: "mountains", label: "Mountains", three: true, hint: "Layered ridgelines in haze under a moon, slowly panning (3D)" },
+  { id: "cyber", label: "Cyber", three: true, hint: "A neon grid rushing toward you, a striped sun and a skyline (3D)" },
 ];
 export const isThreeKind = (k: string | undefined): k is ThreeKind => BACKGROUNDS.some((b) => b.id === k && b.three);
 export const backgroundKind = (k: string | undefined): BackgroundKind => (BACKGROUNDS.some((b) => b.id === k) ? (k as BackgroundKind) : "none");

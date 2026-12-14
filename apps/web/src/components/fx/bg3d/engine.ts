@@ -12,8 +12,9 @@
  * so what the scrim in front of the canvas may let through can be bounded (see lib/backgrounds safeReveal). No additive blending.
  */
 import {
-  Color, DataTexture, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Mesh, MeshBasicMaterial, Object3D, OctahedronGeometry,
-  PerspectiveCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector3, WebGLRenderer, type BufferAttribute, type Material,
+  BoxGeometry, CircleGeometry, Color, DataTexture, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Mesh, MeshBasicMaterial,
+  Object3D, OctahedronGeometry, PerspectiveCamera, PlaneGeometry, RGBAFormat, RingGeometry, Scene, Shape, ShapeGeometry, ShaderMaterial, Vector3, WebGLRenderer,
+  BufferAttribute, type Material,
 } from "three";
 import type { ThreeKind } from "@/lib/backgrounds";
 
@@ -121,7 +122,7 @@ export async function startBackground(host: HTMLElement, opts: StartOptions): Pr
 
 /* ------------------------------------------------------------------ scenes ------------------------------------------------------------------ */
 
-const SCENES: Record<ThreeKind, (ctx: Ctx) => SceneDef> = { aurora, particles, starfield, waves };
+const SCENES: Record<ThreeKind, (ctx: Ctx) => SceneDef> = { aurora, particles, starfield, waves, galaxy, clouds, beach, mountains, cyber };
 
 /** Dispose every geometry, material and texture under a scene. */
 function disposeScene(scene: Scene) {
@@ -273,4 +274,177 @@ function waves(ctx: Ctx): SceneDef {
   }
   const mesh = new Mesh(geo, material); mesh.frustumCulled = false; scene.add(mesh);
   return { scene, camera, update: (t) => setTime(t), setPalette: (p) => setPalette(p), dispose() { disposeScene(scene); } };
+}
+
+/* ------------------------------------------------------- scenes added in 1.8 ------------------------------------------------------- */
+// All five use only basic (unlit) materials, instancing and small CPU-updated geometries, so they run the same on WebGPU and WebGL
+// with no custom shaders, and they draw only bg, the three palette colours and mixtures of them (the scrim bound still holds).
+
+const mixed = (p: BgPalette, i: number, toBg: number) => new Color(p.colors[i % 3]!).lerp(new Color(p.bg), toBg);
+
+/** Galaxy: three spiral arms of stars turning at different speeds (inner faster), a bright core and a ringed planet. */
+function galaxy(): SceneDef {
+  const scene = new Scene(); const camera = new PerspectiveCamera(55, 1, 0.1, 200);
+  camera.position.set(0, 7.5, 15); camera.lookAt(0, -0.5, 0);
+  const N = 1800, rand = rng(21), disk = new Group(); disk.rotation.z = 0.25; scene.add(disk);
+  const mesh = new InstancedMesh(new OctahedronGeometry(0.05, 0), new MeshBasicMaterial({ transparent: true, opacity: 0.95 }), N); mesh.frustumCulled = false; disk.add(mesh);
+  const stars = Array.from({ length: N }, (_, i) => {
+    const arm = i % 3, r = 0.5 + Math.pow(rand(), 0.75) * 11.5;
+    const g = (rand() + rand() + rand() - 1.5) * 0.55; // spread around the arm (roughly normal)
+    return { arm, r, a0: (arm * Math.PI * 2) / 3 + r * 0.55 + g, y: (rand() + rand() - 1) * 0.5 * (1 - r / 13), s: 0.6 + rand() * 1.1, mix: rand() * 0.55 };
+  });
+  const core = new Mesh(new IcosahedronGeometry(0.75, 2), new MeshBasicMaterial({ transparent: true, opacity: 0.9 })); disk.add(core);
+  const planet = new Group(); planet.position.set(-10, 4.2, -9); scene.add(planet);
+  const ball = new Mesh(new IcosahedronGeometry(1.5, 3), new MeshBasicMaterial()); planet.add(ball);
+  const ring = new Mesh(new RingGeometry(2.1, 3.3, 72), new MeshBasicMaterial({ side: DoubleSide, transparent: true, opacity: 0.7 })); ring.rotation.x = Math.PI / 2.4; planet.add(ring);
+  const dummy = new Object3D();
+  return {
+    scene, camera,
+    update(t) {
+      stars.forEach((s, i) => { const a = s.a0 + t * (0.9 / (1.5 + s.r)); dummy.position.set(Math.cos(a) * s.r, s.y, Math.sin(a) * s.r); dummy.scale.setScalar(s.s); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
+      mesh.instanceMatrix.needsUpdate = true;
+      core.scale.setScalar(1 + Math.sin(t * 0.8) * 0.06);
+      planet.rotation.y = t * 0.05; ring.rotation.z = t * 0.02; planet.position.y = 4.2 + Math.sin(t * 0.15) * 0.3;
+    },
+    setPalette(p) {
+      stars.forEach((s, i) => mesh.setColorAt(i, mixed(p, s.arm, s.mix))); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      (core.material as MeshBasicMaterial).color.copy(mixed(p, 1, 0)); (ball.material as MeshBasicMaterial).color.copy(mixed(p, 2, 0.35)); (ring.material as MeshBasicMaterial).color.copy(mixed(p, 0, 0.2));
+    },
+    dispose() { disposeScene(scene); },
+  };
+}
+
+/** Clouds: puffy clouds (clusters of squashed spheres) drifting past at different depths; far ones fade into the sky. */
+function clouds(): SceneDef {
+  const scene = new Scene(); const camera = new PerspectiveCamera(55, 1, 0.1, 120); camera.position.set(0, 0, 14);
+  const C = 26, P = 7, rand = rng(33), SPAN = 76;
+  const mesh = new InstancedMesh(new IcosahedronGeometry(1, 2), new MeshBasicMaterial(), C * P); mesh.frustumCulled = false; scene.add(mesh);
+  const cl = Array.from({ length: C }, (_, i) => {
+    const z = -2 - rand() * 32;
+    return { i, x0: (rand() - 0.5) * SPAN, y: -4 + rand() * 11, z, v: 0.25 + rand() * 0.45, ph: rand() * 6.28, haze: 0.2 + ((-z - 2) / 32) * 0.55,
+      puffs: Array.from({ length: P }, (_, k) => ({ dx: (k - (P - 1) / 2) * (0.9 + rand() * 0.5), dy: (rand() - 0.3) * 0.9 * (1 - Math.abs(k - (P - 1) / 2) / P), s: 1 + rand() * 1.1, tone: rand() * 0.25 })) };
+  });
+  const dummy = new Object3D();
+  return {
+    scene, camera,
+    update(t) {
+      let n = 0;
+      for (const c of cl) {
+        const x = (((c.x0 + t * c.v + SPAN / 2) % SPAN) + SPAN) % SPAN - SPAN / 2, y = c.y + Math.sin(t * 0.2 + c.ph) * 0.25;
+        for (const p of c.puffs) { dummy.position.set(x + p.dx, y + p.dy, c.z); dummy.scale.set(p.s * 1.25, p.s * 0.8, p.s); dummy.updateMatrix(); mesh.setMatrixAt(n++, dummy.matrix); }
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+    setPalette(p) { let n = 0; for (const c of cl) for (const q of c.puffs) mesh.setColorAt(n++, mixed(p, c.i % 2 === 0 ? 2 : 1, Math.min(0.9, c.haze + q.tone))); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; },
+    dispose() { disposeScene(scene); },
+  };
+}
+
+/** Beach: a rolling sea (crests lighter), foam that washes up and back on the sand, and a low sun with its stripes on the water. */
+function beach(): SceneDef {
+  const scene = new Scene(); const camera = new PerspectiveCamera(55, 1, 0.1, 150); camera.position.set(0, 3.2, 14); camera.lookAt(0, 1.2, -20);
+  const sea = new PlaneGeometry(110, 60, 110, 50); sea.rotateX(-Math.PI / 2); sea.translate(0, 0, -30);
+  const base = Float32Array.from(sea.getAttribute("position").array as Float32Array);
+  const cols = new Float32Array(base.length); sea.setAttribute("color", new BufferAttribute(cols, 3)); // wraps cols (Float32BufferAttribute would copy it, and writes to cols would never draw)
+  const seaMesh = new Mesh(sea, new MeshBasicMaterial({ vertexColors: true })); seaMesh.frustumCulled = false; scene.add(seaMesh);
+  const sand = new Mesh(new PlaneGeometry(110, 16), new MeshBasicMaterial()); sand.rotation.x = -Math.PI / 2; sand.position.set(0, -0.35, 8); scene.add(sand);
+  const foamGeo = new PlaneGeometry(110, 1.4, 160, 1); foamGeo.rotateX(-Math.PI / 2); const foamBase = Float32Array.from(foamGeo.getAttribute("position").array as Float32Array);
+  const foam = new Mesh(foamGeo, new MeshBasicMaterial({ transparent: true, opacity: 0.85 })); foam.frustumCulled = false; scene.add(foam);
+  const sun = new Mesh(new CircleGeometry(4.2, 64), new MeshBasicMaterial()); sun.position.set(9, 6.5, -70); scene.add(sun);
+  const glints = new InstancedMesh(new BoxGeometry(1, 0.02, 0.18), new MeshBasicMaterial({ transparent: true, opacity: 0.8 }), 14); glints.frustumCulled = false; scene.add(glints);
+  const pal = { deep: new Color(), crest: new Color(), bg: new Color() }; const c = new Color(); const dummy = new Object3D();
+  const height = (x: number, z: number, t: number) => Math.sin(x * 0.18 + t * 0.7) * 0.35 + Math.sin(z * 0.32 + t * 1.1) * 0.45 + Math.sin((x + z) * 0.11 - t * 0.5) * 0.3;
+  return {
+    scene, camera,
+    update(t) {
+      const pos = sea.getAttribute("position") as BufferAttribute; const a = pos.array as Float32Array;
+      for (let k = 0; k < a.length; k += 3) {
+        const x = base[k]!, z = base[k + 2]!, h = height(x, z, t); a[k + 1] = h;
+        const far = Math.min(1, -z / 60); c.copy(pal.deep).lerp(pal.crest, Math.max(0, Math.min(1, (h + 0.6) / 1.6)) * 0.85).lerp(pal.bg, far * 0.7);
+        cols[k] = c.r; cols[k + 1] = c.g; cols[k + 2] = c.b;
+      }
+      pos.needsUpdate = true; (sea.getAttribute("color") as BufferAttribute).needsUpdate = true;
+      const wash = Math.sin(t * 0.45) * 1.4; const fp = foamGeo.getAttribute("position") as BufferAttribute; const fa = fp.array as Float32Array;
+      for (let k = 0; k < fa.length; k += 3) { const x = foamBase[k]!; fa[k + 2] = foamBase[k + 2]! + 1.2 + wash + Math.sin(x * 0.35 + t * 0.9) * 0.35; fa[k + 1] = 0.05; }
+      fp.needsUpdate = true;
+      for (let i = 0; i < 14; i++) { const z = -60 + i * 3.6; dummy.position.set(9 + Math.sin(t * 1.3 + i * 1.7) * 0.6, 0.6, z); dummy.scale.set(2.6 - i * 0.12 + Math.sin(t * 2 + i) * 0.5, 1, 1); dummy.updateMatrix(); glints.setMatrixAt(i, dummy.matrix); }
+      glints.instanceMatrix.needsUpdate = true;
+    },
+    setPalette(p) {
+      pal.deep.copy(mixed(p, 1, 0.25)); pal.crest.copy(mixed(p, 2, 0)); pal.bg.set(p.bg);
+      (sand.material as MeshBasicMaterial).color.copy(mixed(p, 0, 0.85)); (foam.material as MeshBasicMaterial).color.copy(mixed(p, 2, 0));
+      (sun.material as MeshBasicMaterial).color.copy(mixed(p, 0, 0)); (glints.material as MeshBasicMaterial).color.copy(mixed(p, 0, 0.1));
+    },
+    dispose() { disposeScene(scene); },
+  };
+}
+
+/** Mountains: five ridgelines, hazier with distance, under a moon; the view pans slowly so the layers slide past each other. */
+function mountains(): SceneDef {
+  const scene = new Scene(); const camera = new PerspectiveCamera(50, 1, 0.1, 220); camera.position.set(0, 2, 16);
+  const rand = rng(44); const L = 5;
+  const ridges = Array.from({ length: L }, (_, i) => {
+    const ph = [rand() * 6.28, rand() * 6.28, rand() * 6.28], amp = 3.2 + i * 1.6, z = -8 - i * 14, w = 120 + i * 40;
+    const shape = new Shape(); shape.moveTo(-w / 2, -30);
+    for (let x = -w / 2; x <= w / 2; x += 1.25) {
+      const n = Math.sin(x * 0.045 + ph[0]!) * 0.55 + Math.sin(x * 0.13 + ph[1]!) * 0.3 + Math.abs(Math.sin(x * 0.29 + ph[2]!)) * 0.25;
+      shape.lineTo(x, -2.5 + i * 1.2 + n * amp);
+    }
+    shape.lineTo(w / 2, -30); shape.closePath();
+    const mesh = new Mesh(new ShapeGeometry(shape), new MeshBasicMaterial()); mesh.position.z = z; scene.add(mesh);
+    return { mesh, i };
+  });
+  const moon = new Mesh(new CircleGeometry(3.4, 64), new MeshBasicMaterial()); moon.position.set(-14, 14, -90); scene.add(moon);
+  const mist = Array.from({ length: 4 }, (_, i) => { const m = new Mesh(new PlaneGeometry(160, 5), new MeshBasicMaterial({ transparent: true, opacity: 0.35, depthWrite: false })); m.position.set(0, -1 + i * 2.2, -14 - i * 14); scene.add(m); return m; });
+  return {
+    scene, camera,
+    update(t) {
+      camera.position.x = Math.sin(t * 0.035) * 14; camera.position.y = 2 + Math.sin(t * 0.05) * 0.6; camera.lookAt(camera.position.x * 0.4, 2.5, -40);
+      mist.forEach((m, i) => { m.position.x = Math.sin(t * 0.06 + i * 1.9) * 12; });
+      moon.position.y = 14 + Math.sin(t * 0.02) * 1.5;
+    },
+    setPalette(p) {
+      // far ridges take more of the background colour (aerial perspective); near ones are the strongest
+      ridges.forEach((r) => (r.mesh.material as MeshBasicMaterial).color.copy(mixed(p, [1, 2, 0, 2, 1][r.i]!, 0.1 + r.i * 0.17)));
+      (moon.material as MeshBasicMaterial).color.copy(mixed(p, 0, 0)); mist.forEach((m) => (m.material as MeshBasicMaterial).color.copy(mixed(p, 2, 0.6)));
+    },
+    dispose() { disposeScene(scene); },
+  };
+}
+
+/** Cyber: a neon grid floor rushing toward you, a striped sun on the horizon and a skyline of towers; a crystal turns overhead. */
+function cyber(): SceneDef {
+  const scene = new Scene(); const camera = new PerspectiveCamera(60, 1, 0.1, 200); camera.position.set(0, 2.4, 10); camera.lookAt(0, 3, -60);
+  const DEPTH = 90, ROWS = 45, COLS = 41, rand = rng(55);
+  const rows = new InstancedMesh(new BoxGeometry(90, 0.02, 0.07), new MeshBasicMaterial(), ROWS); rows.frustumCulled = false; scene.add(rows);
+  const cols = new InstancedMesh(new BoxGeometry(0.05, 0.02, DEPTH + 20), new MeshBasicMaterial(), COLS); cols.frustumCulled = false; scene.add(cols);
+  const dummy = new Object3D();
+  for (let i = 0; i < COLS; i++) { dummy.position.set((i - (COLS - 1) / 2) * 2.2, 0, -DEPTH / 2 + 5); dummy.updateMatrix(); cols.setMatrixAt(i, dummy.matrix); }
+  const sun = new Mesh(new CircleGeometry(13, 72), new MeshBasicMaterial()); sun.position.set(0, 9, -96); scene.add(sun);
+  const slits = Array.from({ length: 7 }, () => { const m = new Mesh(new PlaneGeometry(30, 0.5), new MeshBasicMaterial()); m.position.z = -95.5; scene.add(m); return m; });
+  const T = 70; const towers = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), T); towers.frustumCulled = false; scene.add(towers);
+  const tw = Array.from({ length: T }, () => { const side = rand() < 0.5 ? -1 : 1; return { x: side * (7 + rand() * 40), z: -40 - rand() * 45, w: 1.5 + rand() * 3, h: 2 + Math.pow(rand(), 2) * 16, mix: 0.35 + rand() * 0.4 }; });
+  tw.forEach((b, i) => { dummy.position.set(b.x, b.h / 2, b.z); dummy.scale.set(b.w, b.h, b.w); dummy.updateMatrix(); towers.setMatrixAt(i, dummy.matrix); });
+  const gem = new Mesh(new OctahedronGeometry(1.1, 0), new MeshBasicMaterial({ transparent: true, opacity: 0.9 })); gem.position.set(0, 6.5, -18); scene.add(gem);
+  const pal = { line: new Color(), bg: new Color() }; const c = new Color();
+  return {
+    scene, camera,
+    update(t) {
+      for (let i = 0; i < ROWS; i++) {
+        const z = ((i * (DEPTH / ROWS) + t * 7) % DEPTH) - DEPTH + 8; dummy.position.set(0, 0, z); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); rows.setMatrixAt(i, dummy.matrix);
+        rows.setColorAt(i, c.copy(pal.line).lerp(pal.bg, Math.min(0.92, -z / DEPTH)));
+      }
+      rows.instanceMatrix.needsUpdate = true; if (rows.instanceColor) rows.instanceColor.needsUpdate = true;
+      slits.forEach((m, i) => { const y = ((i * 1.6 - t * 0.6) % 11.2 + 11.2) % 11.2; m.position.y = 9 - y; m.scale.y = 0.4 + (y / 11.2) * 1.6; });
+      gem.rotation.set(t * 0.4, t * 0.6, 0); gem.position.y = 6.5 + Math.sin(t * 0.9) * 0.4;
+    },
+    setPalette(p) {
+      pal.line.copy(mixed(p, 0, 0)); pal.bg.set(p.bg);
+      for (let i = 0; i < COLS; i++) cols.setColorAt(i, mixed(p, 0, 0.35)); if (cols.instanceColor) cols.instanceColor.needsUpdate = true;
+      (sun.material as MeshBasicMaterial).color.copy(mixed(p, 2, 0)); slits.forEach((m) => (m.material as MeshBasicMaterial).color.set(p.bg));
+      tw.forEach((b, i) => towers.setColorAt(i, mixed(p, 1, b.mix))); if (towers.instanceColor) towers.instanceColor.needsUpdate = true;
+      (gem.material as MeshBasicMaterial).color.copy(mixed(p, 1, 0));
+    },
+    dispose() { disposeScene(scene); },
+  };
 }

@@ -22,9 +22,12 @@ function worstAt(vars: Record<string, string>, r: number, tol = 0): string[] {
 }
 
 describe("backgrounds", () => {
-  it("offers none (default), two CSS and four 3D backgrounds", () => {
-    expect(BACKGROUNDS.map((b) => b.id)).toEqual(["none", "gradient", "grid", "aurora", "particles", "starfield", "waves"]);
-    expect(BACKGROUNDS.filter((b) => b.three).map((b) => b.id)).toEqual(["aurora", "particles", "starfield", "waves"]);
+  it("offers none (default), two CSS and nine 3D backgrounds", () => {
+    const three = ["aurora", "particles", "starfield", "waves", "galaxy", "clouds", "beach", "mountains", "cyber"];
+    expect(BACKGROUNDS.map((b) => b.id)).toEqual(["none", "gradient", "grid", ...three]);
+    expect(BACKGROUNDS.filter((b) => b.three).map((b) => b.id)).toEqual(three);
+    expect(new Set(BACKGROUNDS.map((b) => b.label)).size).toBe(BACKGROUNDS.length);
+    expect(isThreeKind("cyber")).toBe(true); expect(backgroundKind("mountains")).toBe("mountains");
     expect(backgroundKind(undefined)).toBe("none"); expect(backgroundKind("nonsense")).toBe("none"); expect(backgroundKind("waves")).toBe("waves");
     expect(isThreeKind("grid")).toBe(false); expect(isThreeKind("aurora")).toBe(true);
   });

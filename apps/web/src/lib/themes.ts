@@ -58,6 +58,35 @@ const PALETTE_THEMES: ThemeDef[] = [
     vars: { bg: "#2b1e3e", surface: "#32244a", elevated: "#392a54", overlay: "#40305e", line: "#40305e", "line-strong": "#4a4e8f", fg: "#e6e6fa", muted: "#c3b8da", faint: "#b0a2cc", teal: "#6fd6d0", ok: "#7ee0a0", warn: "#f5c86a", bad: "#ff8fa3", info: "#8f94e8" } },
 ];
 
+/** Scene themes: one per animated 3D background, so the scene's colours (accent, teal, info) read as that place. */
+export const SCENE_THEMES: ThemeDef[] = [
+  // Space: near-black indigo, violet nebula, cyan stars
+  { id: "deep-space", label: "Deep Space", mode: "dark", accent: "violet", own: { accent: "#b49cff", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#05060f", surface: "#0a0d1c", elevated: "#10142a", overlay: "#161b36", line: "#1b2140", "line-strong": "#2b3360", fg: "#eef0ff", muted: "#a3a9cf", faint: "#8c92b8", teal: "#5ee0d8", ok: "#6fe0a0", warn: "#f5c86a", bad: "#ff8fa3", info: "#9aa6ff" } },
+  // Clouds: pale sky, white surfaces, sky-blue and soft teal
+  { id: "cloud-nine", label: "Cloud Nine", mode: "light", accent: "blue", own: { accent: "#2563c9", fg: "#ffffff" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#eef4fb", surface: "#ffffff", elevated: "#ffffff", overlay: "#e9f0f9", line: "#d6e1ee", "line-strong": "#b9c8da", fg: "#0f1a2a", muted: "#45536a", faint: "#526077", teal: "#0b7a75", ok: "#1f7a3e", warn: "#8a5a00", bad: "#b4232f", info: "#1f5fbf" } },
+  // Beach: warm sand, sea teal, sunset coral
+  { id: "coastline", label: "Coastline", mode: "light", accent: "cyan", own: { accent: "#0b6f86", fg: "#ffffff" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#faf5ec", surface: "#fffdf8", elevated: "#ffffff", overlay: "#f5eedf", line: "#e8dec9", "line-strong": "#cdbd9f", fg: "#1c1a16", muted: "#575044", faint: "#625a4d", teal: "#0b7373", ok: "#2b7a3a", warn: "#8a5300", bad: "#b3261e", info: "#1d63a8" } },
+  // Mountains: slate dusk, glacier blue, pine teal
+  { id: "alpine", label: "Alpine", mode: "dark", accent: "blue", own: { accent: "#9cc4e4", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#0c1218", surface: "#121a22", elevated: "#18222c", overlay: "#1e2a36", line: "#22303c", "line-strong": "#34465a", fg: "#e8eef3", muted: "#a6b4c0", faint: "#8d9cab", teal: "#7fd1c7", ok: "#86d9a0", warn: "#f0c674", bad: "#ff9a9a", info: "#8fb8e8" } },
+  // Cyber: ink purple, hot magenta, electric cyan
+  { id: "neon-grid", label: "Neon Grid", mode: "dark", accent: "pink", own: { accent: "#ff5ccf", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#0a0614", surface: "#110b22", elevated: "#17102e", overlay: "#1e153a", line: "#24183f", "line-strong": "#3a2763", fg: "#f3eaff", muted: "#c0b0dc", faint: "#a597c4", teal: "#22e6d2", ok: "#4cf08a", warn: "#ffd24a", bad: "#ff6b9a", info: "#5ab8ff" } },
+];
+
+/** The background each scene theme was made for (Settings offers them as one-click pairs). */
+export const SCENE_PAIRS: { theme: string; background: string; label: string }[] = [
+  { theme: "deep-space", background: "galaxy", label: "Space" },
+  { theme: "cloud-nine", background: "clouds", label: "Clouds" },
+  { theme: "coastline", background: "beach", label: "Beach" },
+  { theme: "alpine", background: "mountains", label: "Mountains" },
+  { theme: "neon-grid", background: "cyber", label: "Cyber" },
+  { theme: "ocean-depths", background: "aurora", label: "Aurora" },
+];
+
 export const THEMES: ThemeDef[] = [
   { id: "dark", label: "OmniForge Dark", mode: "dark", accent: "violet", vars: { bg: "#090b10", surface: "#0f1219", elevated: "#151923", overlay: "#1a1f2b", line: "#1f2430", "line-strong": "#2b3242", fg: "#e8eaf0", muted: "#9097a9", faint: "#838898", ...STATUS.dark } },
   { id: "light", label: "OmniForge Light", mode: "light", accent: "violet", vars: { bg: "#f6f7fa", surface: "#ffffff", elevated: "#ffffff", overlay: "#f0f2f7", line: "#e4e7ee", "line-strong": "#cfd4df", fg: "#12141a", muted: "#596073", faint: "#676d7b", ...STATUS.light } },
@@ -73,6 +102,7 @@ export const THEMES: ThemeDef[] = [
   // ---- Palettes from the theme-factory collection. Each keeps its named colours where they can carry text; where one cannot
   // meet CONTRAST on its own (e.g. a mid-tone accent used as text), its lightness is moved until it does and the hue is kept.
   ...PALETTE_THEMES,
+  ...SCENE_THEMES,
 ];
 
 export const ACCENTS: AccentDef[] = [
