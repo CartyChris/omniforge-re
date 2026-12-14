@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ATTACHMENT_LIMITS, base64Bytes, classifyAttachment, composeMessage, fitWithin, imageParts, nextImageAttempt, parseDataUrl, planImage, textAttachment, textParts, visionAlternative, visionCheck, type ComposerAttachment } from "../src/ai/attachments";
-import { cliChatPrompt } from "../src/ai/clichat";
+import { CLI_CHAT_RULES, cliChatPrompt } from "../src/ai/clichat";
+import { extractFiles } from "../src/preview/files";
 import { ENV_KEY_PRESETS, maskSecret, presetForEnvKey, summarizeSync } from "../src/ai/connect";
 import { PRESETS, configFromPreset, createProvider } from "../src/ai/registry";
 import { ollamaDirectModelName, isOllamaCloud } from "../src/ai/providers/ollama";
@@ -191,6 +192,17 @@ describe("environment keys → presets", () => {
 describe("CLI chat prompt", () => {
   it("flattens system + turns, and lists images as omitted instead of dropping them silently", () => {
     const p = cliChatPrompt({ system: "Be brief.", messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }, { role: "user", content: userContent("look", [{ mediaType: "image/png", data: "QQ==" }]) }] });
-    expect(p).toBe("[System]\nBe brief.\n\n\n[user]\nhi\n\n[assistant]\nhello\n\n[user]\nlook\n[1 image omitted: this CLI chat takes text only]");
+    expect(p).toBe(`[System]\nBe brief.\n\n\n${CLI_CHAT_RULES}\n\n\n[user]\nhi\n\n[assistant]\nhello\n\n[user]\nlook\n[1 image omitted: this CLI chat takes text only]`);
+  });
+  it("tells the CLI that files are delivered as fenced blocks named by relative path, never written outside the working folder", () => {
+    const p = cliChatPrompt({ messages: [{ role: "user", content: "Make ChatGPT-Classic.html" }] });
+    expect(p.startsWith(CLI_CHAT_RULES)).toBe(true);
+    expect(p).toMatch(/Deliver every file as a fenced code block whose info line is the file's relative path/);
+    expect(p).toMatch(/OmniForge saves each such block into the project workspace and shows it in the preview/);
+    expect(p).toMatch(/never write outside the working folder \(no Desktop, home-directory or absolute paths\)/);
+    expect(p).toMatch(/Never say you cannot deliver or save a file/);
+    // an answer that follows the rule is exactly what the chat saves: the example in the rules parses to that file
+    const example = CLI_CHAT_RULES.slice(CLI_CHAT_RULES.indexOf("```ChatGPT"), CLI_CHAT_RULES.indexOf("```\n- OmniForge") + 3);
+    expect(extractFiles(`Here it is:\n\n${example}\n`).map((f) => f.path)).toEqual(["ChatGPT-Classic.html"]);
   });
 });
