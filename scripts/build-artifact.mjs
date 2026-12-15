@@ -3,6 +3,8 @@
  * Builds the generated parts of apps/claude-artifact/index.html (single-file artifact):
  *  1. OF-DEVICES: packages/core's device parsers + hostScan, bundled by esbuild into an IIFE (`window.OFDev`).
  *  2. OF-PALETTES: the 10 theme-factory palettes as light/dark token sets, derived in OKLCH, every text pair ≥ 4.5:1.
+ *  4. OF-COMPUTER: the web app's Computer use testing recipes (apps/web/src/lib/computer/recipes.ts) as `window.OFComputer`, and
+ *     the unkernel version apps/web ships, so the artifact loads that exact SDK from cdn.jsdelivr.net when a machine is booted.
  *  3. OF-IMPORTMAP + OF-BG3D: the web app's background list, scrim maths (apps/web/src/lib/backgrounds.ts), glass presets and their
  *     proven opacity floor (apps/web/src/lib/glass.ts) and 3D scene engine
  *     (apps/web/src/components/fx/bg3d/engine.ts). `window.OFBg` holds the list and maths; `OFBg.engine()` loads three.js through
@@ -17,7 +19,7 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import zlib from "node:zlib";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -179,6 +181,24 @@ async function bg3dBlock() {
   return `${a}\nOFBg.THREE=${JSON.stringify(threeImports().version)};\nOFBg.engine=async()=>{const __ofThree=await import("three");\n${e}\nreturn OFBgEngine};`;
 }
 
+/* ---------------- Computer use: the web app's testing recipes + the pinned unkernel release ---------------- */
+/** unkernel's browser SDK on cdn.jsdelivr.net, at exactly the version apps/web ships (its build-time pin, scripts/unkernel-distros.mjs). */
+export async function unkernelPin() {
+  const { UNKERNEL_VERSION, UNKERNEL_SOURCE } = await import(pathToFileURL(path.join(WEB, "scripts/unkernel-distros.mjs")).href);
+  const dep = JSON.parse(fs.readFileSync(path.join(WEB, "package.json"), "utf8")).dependencies?.unkernel;
+  if (dep !== UNKERNEL_VERSION) fail(`apps/web depends on unkernel ${dep}, but scripts/unkernel-distros.mjs pins ${UNKERNEL_VERSION}`);
+  return { version: UNKERNEL_VERSION, source: UNKERNEL_SOURCE, sdk: `https://cdn.jsdelivr.net/npm/unkernel@${UNKERNEL_VERSION}/dist/web.mjs` };
+}
+async function computerBlock() {
+  const recipes = path.join(WEB_SRC, "lib/computer/recipes.ts");
+  const r = await esbuild().build({ ...common, tsconfig: path.join(WEB, "tsconfig.json"), format: "iife", globalName: "OFComputer",
+    stdin: { contents: `export { RECIPES, runRecipe, reportMarkdown, reportJson } from ${JSON.stringify(recipes)};`, resolveDir: ROOT, loader: "ts" } });
+  const js = noScriptClose(r.outputFiles[0].text, "computer use");
+  if (/\bimport\s*\(/.test(js)) fail("the recipes bundle must not import anything at run time");
+  const pin = await unkernelPin();
+  return `${js}\nOFComputer.UNKERNEL=${JSON.stringify(pin)};`;
+}
+
 const between = (src, begin, end, body) => {
   const i = src.indexOf(begin), j = src.indexOf(end);
   if (i < 0 || j < i) fail(`markers ${begin} … ${end} missing in index.html`);
@@ -191,6 +211,7 @@ export async function buildIndex(src = fs.readFileSync(HTML, "utf8")) {
   next = between(next, "/*OF-DEVICES-BEGIN*/", "/*OF-DEVICES-END*/", await devicesBlock());
   next = between(next, "<!--OF-IMPORTMAP-BEGIN-->", "<!--OF-IMPORTMAP-END-->", importMapBlock());
   next = between(next, "/*OF-BG3D-BEGIN*/", "/*OF-BG3D-END*/", await bg3dBlock());
+  next = between(next, "/*OF-COMPUTER-BEGIN*/", "/*OF-COMPUTER-END*/", await computerBlock());
   return next;
 }
 

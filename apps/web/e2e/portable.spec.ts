@@ -267,3 +267,79 @@ test("glass: the web app's presets, each over a moving 3D scene, keep the panel'
   await expect(page.locator("#glassNote")).toContainText("more contrast");
   expect(errors).toEqual([]);
 });
+
+test("computer use: the portable file boots a real Linux kernel (unkernel) and runs commands, the web app's recipes and the AI operator on it", async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors = await hermetic(page);
+  // unkernel's SDK and kernel come from apps/web's node_modules in place of cdn.jsdelivr.net (the exact version the web app ships)
+  const uk = JSON.parse(fs.readFileSync(path.join(ROOT, "apps/web/package.json"), "utf8")).dependencies.unkernel as string;
+  const ukDir = fs.realpathSync(path.join(ROOT, "apps/web/node_modules/unkernel"));
+  const cdn: string[] = [];
+  await page.route(`https://cdn.jsdelivr.net/npm/unkernel@${uk}/**`, (r: Route) => {
+    const rel = new URL(r.request().url()).pathname.replace(`/npm/unkernel@${uk}/`, ""); cdn.push(rel);
+    const f = path.join(ukDir, rel);
+    if (!f.startsWith(ukDir + path.sep) || !fs.existsSync(f)) return r.fulfill({ status: 404, headers: CORS });
+    return r.fulfill({ status: 200, headers: { ...CORS, "content-type": f.endsWith(".wasm") ? "application/wasm" : "text/javascript" }, body: fs.readFileSync(f) });
+  });
+  // the model: OpenAI's API, mocked. First it asks to run a command; once it has the tool result it answers, quoting it.
+  const calls: { tools?: { function: { name: string } }[]; messages: { role: string; content: unknown }[] }[] = [];
+  await page.route("https://api.openai.com/v1/chat/completions", async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+    const body = req.postDataJSON(); calls.push(body);
+    const result = body.messages.find((m: { role: string }) => m.role === "tool")?.content as string | undefined;
+    const message = result === undefined
+      ? { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "run_command", arguments: JSON.stringify({ command: "echo op-$((6*7)); uname -s" }) } }] }
+      : { role: "assistant", content: `Done. The machine said: ${result.replace(/\n/g, " | ")}` };
+    return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify({ choices: [{ index: 0, finish_reason: result === undefined ? "tool_calls" : "stop", message }] }) });
+  });
+  await page.goto(url());
+  await page.locator("#kProv").selectOption("openai");
+  await page.locator("#kKey").fill(KEY); await page.locator("#kModel").fill(MODEL); await page.locator("#kSave").click();
+  await expect(page.locator("#kStatus")).toContainText("Saved on this device");
+
+  await page.getByRole("tab", { name: "Computer" }).click();
+  await expect(page.locator("#cuSupport")).toContainText("can run it");
+  await expect(page.locator("#cuLicence")).toContainText("GPL-2.0");
+  expect(cdn, "nothing is downloaded before Boot").toEqual([]);
+  await page.locator("#cuBoot").click();
+  await expect(page.locator("#cuState")).toContainText("Running: Linux", { timeout: 240_000 });
+  expect(cdn).toContain("dist/unkernel.wasm");
+
+  // commands run in the guest; the working directory carries over; a failing exit code is shown
+  await page.locator("#cuCmd").fill("mkdir -p /tmp/w && cd /tmp/w && echo sum=$((40+2))"); await page.locator("#cuCmd").press("Enter");
+  await expect(page.locator("#cuOut")).toContainText("sum=42");
+  await page.locator("#cuCmd").fill("pwd; sh -c 'exit 3'"); await page.locator("#cuCmd").press("Enter");
+  await expect(page.locator("#cuOut")).toContainText("[exit code 3]");
+  await expect(page.locator("#cuOut")).toContainText("\n/tmp/w\n");
+  await expect(page.locator("#cuPrompt")).toHaveText("/tmp/w $");
+
+  // the web app's recipes: a pass, a failing assertion reported as FAIL, and one that cannot run here reported as SKIPPED (never PASS)
+  const report = page.locator("#cuReport > .card").first();
+  await page.locator("#cuRecipe").selectOption("cli-output"); await page.locator("#cuRecipeGo").click();
+  await expect(report).toContainText("PASS · Run a CLI and assert output");
+  await expect(report).toContainText("✓ output is exactly \"60\"");
+  await page.locator('#cuParams [data-param="expect"]').fill("61"); await page.locator("#cuRecipeGo").click();
+  await expect(report).toContainText("FAIL · Run a CLI and assert output");
+  await expect(report).toContainText("✗ output is exactly \"61\"");
+  await page.locator("#cuRecipe").selectOption("package-install"); await page.locator("#cuRecipeGo").click();
+  await expect(report).toContainText("SKIPPED");
+  await expect(report).toContainText("Skipped:");
+
+  // the AI operator: the model's command runs in the guest, which computes the answer; the result goes back to the model
+  await page.locator("#cuGoal").fill("Compute 6*7 in the shell and tell me the kernel name");
+  await page.locator("#cuOpGo").click();
+  await expect(page.locator("#cuAnswer")).toContainText("op-42", { timeout: 60_000 });
+  const step = page.locator("#cuSteps li").first();
+  await expect(step).toHaveClass("ok"); await expect(step).toContainText("run_command: echo op-$((6*7)); uname -s");
+  await expect(step).toContainText("exit code: 0"); await expect(step).toContainText("Linux");
+  await expect(page.locator("#cuOpNote")).toContainText("Done · 1 tool call");
+  expect(calls[0]!.tools!.map((t) => t.function.name)).toEqual(["run_command", "read_file", "write_file"]);
+  expect(String(calls[1]!.messages.find((m) => m.role === "tool")!.content)).toMatch(/^exit code: 0\nop-42\nLinux/);
+  await expect(page.locator("#cuOut")).toContainText("[AI] /tmp/w $ echo op-$((6*7)); uname -s");
+
+  await page.locator("#cuOff").click();
+  await expect(page.locator("#cuState")).toHaveText("Off.");
+  await expect(page.locator("#cuCmd")).toBeDisabled();
+  expect(errors).toEqual([]);
+});

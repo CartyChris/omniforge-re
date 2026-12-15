@@ -14,7 +14,7 @@
     "studio":         { "artifact": "t-chat", "note": "Model choice is in Chat; the artifact uses your Claude plan, the portable build your own keys." },
     "workspace":      { "artifact": "t-chat", "note": "Chat keeps files and a live preview; the full editor, git and tests are web/desktop only." },
     "linux":          { "artifact": null, "why": "The v86 VM image is too large for one file; Computer use covers Linux in the artifact where unkernel can load." },
-    "computer":       { "artifact": "t-computer", "optional": true, "why": "Added in 1.9; present once the Computer use tab ships in the artifact." },
+    "computer":       { "artifact": "t-computer", "why": "Same pinned unkernel and the web app's own recipes; the artifact boots the BusyBox base system only (the Alpine/Debian images are served without CORS) and runs commands to completion instead of full terminals." },
     "binary":         { "artifact": "t-lab", "note": "Explain/teardown of pasted disassembly or hex; the binary parsers are web/desktop only." },
     "runtimes":       { "artifact": "t-run" },
     "tools":          { "artifact": "t-tools" },
@@ -26,6 +26,6 @@
     "history":        { "artifact": null, "why": "Runs are not recorded across sessions in an artifact." },
     "settings":       { "artifact": "settings-panel", "note": "Theme, background and (portable) keys live in the artifact's settings panel." }
   },
-  "artifactTabs": ["t-chat", "t-lab", "t-tools", "t-run", "t-team", "t-devices"],
+  "artifactTabs": ["t-chat", "t-lab", "t-tools", "t-run", "t-team", "t-devices", "t-computer"],
   "desktopExtra": ["Bridge engine: crawling, CLI agents (Claude Code, Codex, Gemini), host terminal, Ghidra/radare2, OS device inventory, macOS Keychain vault"]
 }
