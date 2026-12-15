@@ -13,13 +13,13 @@ const shortfalls = (vars: Record<string, string>, label: string) => CONTRAST.fla
 const VARS: Var[] = ["bg", "surface", "elevated", "overlay", "line", "line-strong", "fg", "muted", "faint", "teal", "ok", "warn", "bad", "info"];
 const NEW = ["ocean-depths", "sunset-boulevard", "forest-canopy", "modern-minimalist", "golden-hour", "arctic-frost", "desert-rose", "tech-innovation", "botanical-garden", "midnight-galaxy",
   // scene themes, one per 3D background
-  "deep-space", "cloud-nine", "coastline", "alpine", "neon-grid"];
+  "deep-space", "cloud-nine", "coastline", "alpine", "neon-grid", "nebula-bloom", "rainy-night", "abyss", "sahara", "polar-night", "biolume"];
 // a hue wheel at several lightnesses, plus greys and the extremes: the colours a picker can produce
 const PICKS = [...["#ff0000", "#ff8000", "#ffff00", "#80ff00", "#00ff00", "#00ff80", "#00ffff", "#0080ff", "#0000ff", "#8000ff", "#ff00ff", "#ff0080"],
   ...["#400000", "#004040", "#000040", "#ffc0c0", "#c0ffff", "#c0c0ff", "#808000", "#008080"], "#000000", "#ffffff", "#777777", "#bbbbbb", "#333333"];
 
 describe("theme palettes", () => {
-  it("adds the ten theme-factory palettes and five scene themes, each complete and well-formed", () => {
+  it("adds the ten theme-factory palettes and eleven scene themes, each complete and well-formed", () => {
     for (const id of NEW) {
       const t = THEMES.find((x) => x.id === id); expect(t, id).toBeDefined();
       expect(["dark", "light"]).toContain(t!.mode);
