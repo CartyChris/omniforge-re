@@ -15,6 +15,7 @@ import { download } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, Progress, SectionTitle, Segmented, CopyButton } from "@/components/ui/primitives";
 import { Dialog, DialogContent, Tabs, TabsContent, TabsList, TabsTrigger, ToggleRow } from "@/components/ui/overlay";
 import { CrawlSettings } from "@/components/domain/CrawlSettings";
+import { VersionCard } from "@/components/settings/VersionCard";
 import { DEFAULT_CRAWL } from "@omniforge/core";
 
 export default function Settings() {
@@ -51,6 +52,7 @@ function General() {
         <Field label="Spending cap per session (USD)" hint="Cloud calls stop (or fall back to a configured fallback model) once this is reached. Blank = no cap."><Input type="number" min={0} step={0.5} className="max-w-40" value={settings.maxCostUsd ?? ""} onChange={(e) => patchSettings({ maxCostUsd: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)) })} placeholder="No cap" /></Field>
         <p className="text-xs text-faint">Per-task model assignments live in AI Studio → Routing.</p>
       </CardBody></Card>
+      <VersionCard />
     </div>
   );
 }

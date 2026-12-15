@@ -43,6 +43,8 @@ function treeSitterAssets(): Plugin {
 
 /** Serves (dev) and emits (build) the Code Runners' engines (Pyodide, esbuild-wasm, sql.js, wasmoon) under /runtimes/<engine>/<version>/ — see scripts/runtime-assets.mjs. */
 const RUNTIMES = runtimeAssets();
+/** The release version, from the desktop app's config (the one the release workflow publishes); shown in Settings and compared with GitHub's latest release. */
+const APP_VERSION = (JSON.parse(fs.readFileSync(path.resolve(__dirname, "../desktop/src-tauri/tauri.conf.json"), "utf8")) as { version: string }).version;
 function codeRunnerAssets(): Plugin {
   return {
     name: "omniforge-runtime-assets",
@@ -60,7 +62,7 @@ function codeRunnerAssets(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwind(), treeSitterAssets(), codeRunnerAssets(), productionCspPreview()],
-  define: { __RUNTIME_VERSIONS__: JSON.stringify(RUNTIMES.versions) },
+  define: { __RUNTIME_VERSIONS__: JSON.stringify(RUNTIMES.versions), __APP_VERSION__: JSON.stringify(APP_VERSION) },
   resolve: { alias: { "@codesandbox/nodebox": path.resolve(__dirname, "src/lib/nodebox-stub.ts"), "@": path.resolve(__dirname, "src") } }, // Nodebox: licence forbids our use; see nodebox-stub.ts
   server: { host: "0.0.0.0", port: 5173, strictPort: true, allowedHosts: ["workspace-ijwhnkin.v0.build"], proxy: { "/api": { target: "http://127.0.0.1:8787", changeOrigin: false } } },
   preview: { port: 5173, strictPort: true, proxy: { "/api": { target: "http://127.0.0.1:8787", changeOrigin: false } } },
