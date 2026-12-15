@@ -7,6 +7,14 @@ test.describe.configure({ mode: "serial" });
 const term = (page: Page) => page.getByTestId("terminal").locator(".xterm-rows");
 async function typeLine(page: Page, line: string) {
   await expect(term(page)).toContainText("~", { timeout: 30_000 }); // the shell's prompt is up (base: "base ~ #", Alpine: "~ ⇒")
+  // A shell that has just printed its prompt asks the terminal for the cursor position and drops what is typed meanwhile:
+  // make sure it reads input (an echo whose output differs from what was typed) before typing the line under test.
+  await expect(async () => {
+    const n = Math.floor(Math.random() * 1e6);
+    await page.getByTestId("terminal").locator(".xterm-helper-textarea").focus();
+    await page.keyboard.type(`echo ok$((${n}+1))`); await page.keyboard.press("Enter");
+    await expect(term(page)).toContainText(`ok${n + 1}`, { timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
   await page.getByTestId("terminal").locator(".xterm-helper-textarea").focus();
   await page.keyboard.type(line); await page.keyboard.press("Enter");
 }
