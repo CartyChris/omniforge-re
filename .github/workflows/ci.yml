@@ -21,7 +21,7 @@ jobs:
         run: pnpm typecheck
       - name: Unit + integration tests (core, server)
         run: pnpm test
-      - name: Claude artifact is built from current sources (device bundle, palettes at 4.5:1)
+      - name: Claude artifact is built from current sources (device bundle, palettes at 4.5:1, the web app's backgrounds; the portable build holds no key)
         run: node scripts/build-artifact.mjs --check
       # The Rust secret-scan engine (compiled to WebAssembly and embedded in core). The core tests check the embedded build
       # matches these sources and returns exactly the JS reference's results.
