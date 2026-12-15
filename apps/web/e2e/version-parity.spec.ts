@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { noErrors, prepare } from "./helpers";
+import { LATEST_RELEASE_API, noErrors, prepare } from "./helpers";
 
 /**
  * The macOS app runs this same web build in a WebView. These tests pretend to be that app (a stub __TAURI_INTERNALS__ whose engine
@@ -9,7 +9,7 @@ import { noErrors, prepare } from "./helpers";
 const pretendDesktop = () => {
   (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = { invoke: () => Promise.reject(new Error("no desktop engine in this test")) };
 };
-const latest = (page: Page, tag: string) => page.route("https://api.github.com/repos/CartyChris/omniforge-re/releases/latest", (r) => r.fulfill({ json: { tag_name: tag, html_url: `https://github.com/CartyChris/omniforge-re/releases/tag/${tag}` } }));
+const latest = (page: Page, tag: string) => page.route(LATEST_RELEASE_API, (r) => r.fulfill({ json: { tag_name: tag, html_url: `https://github.com/CartyChris/omniforge-re/releases/tag/${tag}` } }));
 
 test("Settings shows this build's version, and Check for updates reports the latest release", async ({ page }) => {
   const errors = await prepare(page);

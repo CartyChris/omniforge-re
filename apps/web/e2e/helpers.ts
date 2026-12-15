@@ -3,12 +3,18 @@ import { drawPalette, hullSamples } from "../src/lib/backgrounds";
 import { parseColor, relLuminance } from "../src/lib/themes";
 
 /** Skip onboarding + the one-time authorised-use dialog, and collect console/page errors for assertion. */
+export const LATEST_RELEASE_API = "https://api.github.com/repos/CartyChris/omniforge-re/releases/latest";
+
 export async function prepare(page: Page, extra: Record<string, unknown> = {}) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   // The report preview is sandbox="" (no scripts). Some Chromium builds log a console error when Playwright's own injected script is refused there —
   // that is the sandbox doing its job (analyze.spec asserts the attribute), not an app error. Location is "about:srcdoc:0" with no source file.
   page.on("console", (m) => { if (m.type() === "error" && !/^Blocked script execution in 'about:srcdoc'/.test(m.text())) { const l = m.location(); errors.push(`console: ${m.text().slice(0, 250)}${l?.url ? ` @ ${l.url}:${l.lineNumber}` : ""}`); } });
+  // The desktop update notice asks GitHub for the latest release. Tests never depend on GitHub's live answer (an unauthenticated
+  // runner is rate-limited, and the browser logs the 403 as a console error): answer "you are current". A test that exercises the
+  // check registers its own answer after this one, and later routes win.
+  await page.route(LATEST_RELEASE_API, (r) => r.fulfill({ json: { tag_name: "v0.0.0", html_url: "https://github.com/CartyChris/omniforge-re/releases/latest" } }));
   await page.addInitScript((s) => { try { localStorage.setItem("omniforge.settings", JSON.stringify({ onboarded: true, ...s })); localStorage.setItem("omniforge.ack", "1"); } catch { /* sandboxed iframes have no storage */ } }, extra);
   return errors;
 }
@@ -25,6 +31,7 @@ export async function underProductionCsp(page: Page) {
     // Every response is re-served (a fulfilled document has no address space, so Chromium's Local Network Access would refuse any
     // loopback call that is not fulfilled the same way). route.fetch() drops the browser's Origin header unless it is passed on —
     // and the desktop bridge binds terminal tickets to the requesting origin, so it must arrive exactly as the browser sent it.
+    if (route.request().url() === LATEST_RELEASE_API) return route.fallback(); // answered by prepare() / the test, never the live API
     try {
       const origin = (await route.request().allHeaders())["origin"];
       const res = await route.fetch(origin && origin !== "null" ? { headers: { ...route.request().headers(), origin } } : undefined); // not the sandboxed runner's opaque origin

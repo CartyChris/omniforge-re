@@ -231,6 +231,11 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
 - **Agent Teams on the Mac:** there is no desktop-specific layout code. The web and desktop layouts measure identical in
   Chromium at two sizes, so the difference the user saw was most likely an older installed app. The update notice
   covers that from now on. WKWebView itself could not be run here.
+- **A test that depended on GitHub:** the update notice made any test that pretends to be the Mac app call GitHub's
+  real releases API. When the runner was rate-limited, the 403 showed up as a console error and the device-pairing test
+  failed 2 times out of 3. `prepare()` now answers that API with "you are current". The version tests register their
+  own answer, and `underProductionCsp` passes that one URL through to it. A mutant that makes the stub answer 403
+  fails the pairing test, so the stub really is reached.
 
 ## Known gaps / not done
 See FEATURES.md rows marked N or P. Blocked by environment: Vercel deploy to the user's account (connector bound to another team); Apple signing (no certificate); live cloud-model and OSV.dev calls (no keys / egress).
