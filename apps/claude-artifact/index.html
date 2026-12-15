@@ -1,6 +1,12 @@
+<meta charset="utf-8">
 <title>OmniForge RE Claude</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
+<!-- three.js for the 3D backgrounds, resolved here so the generated engine below imports the exact version apps/web uses -->
+<!--OF-IMPORTMAP-BEGIN-->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/webgpu":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js","three/tsl":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js"}}</script>
+<!--OF-IMPORTMAP-END-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -26,16 +32,16 @@
 :root[data-pal=galaxy]{--bg:light-dark(#f8f5fe,#0f0918);--surface:light-dark(#fefeff,#171121);--elev:light-dark(#f2ecfd,#211a2b);--line:light-dark(#dfd8ee,#332c3f);--ink:light-dark(#181321,#e9e6f1);--muted:light-dark(#5e566c,#aaa4b5);--acc:light-dark(#4a4e8f,#a490c2);--accfg:light-dark(#ffffff,#0b0710);--soft:light-dark(rgb(74 78 143/0.09),rgb(164 144 194/0.16));--teal:light-dark(#0b7268,#4fe0c8);--bad:light-dark(#c0262d,#ff8f8f);--warn:light-dark(#8a5300,#ffcf5c)}
 /*OF-PALETTE-META [{"id":"ocean","name":"Ocean Depths","swatch":["#1a2332","#2d8b8b","#a8dadc","#f1faee"]},{"id":"sunset","name":"Sunset Boulevard","swatch":["#e76f51","#f4a261","#e9c46a","#264653"]},{"id":"forest","name":"Forest Canopy","swatch":["#2d4a2b","#7d8471","#a4ac86","#faf9f6"]},{"id":"minimal","name":"Modern Minimalist","swatch":["#36454f","#708090","#d3d3d3","#ffffff"]},{"id":"golden","name":"Golden Hour","swatch":["#f4a900","#c1666b","#d4b896","#4a403a"]},{"id":"arctic","name":"Arctic Frost","swatch":["#d4e4f7","#4a6fa5","#c0c0c0","#fafafa"]},{"id":"rose","name":"Desert Rose","swatch":["#d4a5a5","#b87d6d","#e8d5c4","#5d2e46"]},{"id":"tech","name":"Tech Innovation","swatch":["#0066ff","#00ffff","#1e1e1e","#ffffff"]},{"id":"botanical","name":"Botanical Garden","swatch":["#4a7c59","#f9a620","#b7472a","#f5f3ed"]},{"id":"galaxy","name":"Midnight Galaxy","swatch":["#2b1e3e","#4a4e8f","#a490c2","#e6e6fa"]}] */
 /*OF-PALETTES-END*/
-#bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+#bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:var(--bg)}
+#bgfx>div{position:absolute;inset:0}
+#bgfx canvas{width:100%;height:100%;display:block}
+#bgfx .bg-scrim{background:var(--bg)}
+#bgfx .bg-css-gradient{background:radial-gradient(55% 60% at 12% 8%,var(--bg-c1),transparent 70%),radial-gradient(45% 55% at 88% 22%,var(--bg-c2),transparent 70%),radial-gradient(70% 55% at 55% 108%,var(--bg-c3),transparent 72%)}
+#bgfx .bg-css-grid{background-image:linear-gradient(var(--bg-c1) 1px,transparent 1px),linear-gradient(90deg,var(--bg-c1) 1px,transparent 1px);background-size:36px 36px;background-position:center;-webkit-mask-image:radial-gradient(ellipse 90% 80% at 50% 40%,#000 40%,transparent 100%);mask-image:radial-gradient(ellipse 90% 80% at 50% 40%,#000 40%,transparent 100%)}
 html.fx{background:var(--bg)}
 html.fx body{background:transparent}
 html.fx .top,html.fx .rig,html.fx .bench{background:color-mix(in oklab,var(--surface) 84%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
-#bgfx[data-k=gradient]{background:radial-gradient(1100px 700px at 10% -10%,color-mix(in oklab,var(--acc) 28%,transparent),transparent 62%),radial-gradient(900px 600px at 100% 110%,color-mix(in oklab,var(--teal) 20%,transparent),transparent 60%)}
-#bgfx[data-k=grid]{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:32px 32px;-webkit-mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 80%);mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 80%)}
-#bgfx[data-k=aurora]::before,#bgfx[data-k=aurora]::after{content:"";position:absolute;inset:-30%;background:conic-gradient(from 0deg,color-mix(in oklab,var(--acc) 38%,transparent),transparent 25%,color-mix(in oklab,var(--teal) 32%,transparent) 50%,transparent 75%,color-mix(in oklab,var(--acc) 38%,transparent));filter:blur(60px);opacity:.55;animation:ofspin 40s linear infinite}
-#bgfx[data-k=aurora]::after{opacity:.35;animation-duration:65s;animation-direction:reverse}
-@keyframes ofspin{to{transform:rotate(1turn)}}
-#bgfx canvas{width:100%;height:100%;display:block}
+input[type=range]{width:100%;accent-color:var(--acc)}
 .pal{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:6px}
 .pal button{height:32px;border-radius:8px;border:2px solid var(--line);cursor:pointer;padding:0;display:flex;overflow:hidden;background:none}
 .pal button span{flex:1}
@@ -69,7 +75,7 @@ button,select,textarea,input{font:inherit;color:inherit}
 .rig{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;overflow:auto;display:flex;flex-direction:column;gap:14px}
 .rig h2{font-size:13px;margin:0;color:var(--muted);font-weight:600}
 label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
-select,textarea,input[type=text]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:15px}
+select,textarea,input[type=text],input[type=password],input[type=url]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:15px}
 textarea{resize:vertical}
 select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--elev);padding:3px;border-radius:9px}
@@ -187,10 +193,30 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
 .agent .task{font-size:13.5px;margin:4px 0}
 .agent details{font-size:13.5px}
 .agent .bubtext{max-height:260px;overflow:auto;background:var(--elev);border-radius:8px;padding:8px 10px;margin-top:6px}
+.top{padding-top:max(12px,env(safe-area-inset-top,0px))}
+.keysbtn{margin-left:8px}
+#keys .toolrow input{min-width:0}
+/* phones: tabs in a 3×2 grid, everything within the screen and its safe areas, touch-sized controls */
+@media(max-width:560px){
+  .top{gap:8px 10px;padding:max(10px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px))}
+  .brand{flex:1}
+  .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;order:3}
+  .tabs button{padding:10px 4px;min-height:44px}
+  .wrap{gap:10px;padding:10px max(10px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))}
+  .log,.lab{padding:12px}
+  .comp{padding:10px}
+  .msg{max-width:100%}
+  .starts{grid-template-columns:minmax(0,1fr)}
+}
+@media(pointer:coarse){
+  .btn,.chip,.seg button,.tabs button,select,input[type=text],input[type=password],input[type=url]{min-height:44px}
+  select,textarea,input{font-size:16px}
+  .meta button,.file button{min-height:32px;min-width:32px}
+}
 </style>
 
 <header class="top">
-  <div class="brand"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l12 7v14l-12 7L4 23V9z" fill="none" stroke="currentColor" stroke-width="2" opacity=".5"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="var(--acc)"/></svg><span>OmniForge <b>RE</b> · Claude</span></div>
+  <div class="brand"><svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l12 7v14l-12 7L4 23V9z" fill="none" stroke="currentColor" stroke-width="2" opacity=".5"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="var(--acc)"/></svg><span>OmniForge <b>RE</b> · Claude</span><button class="chip keysbtn" id="keysBtn" type="button" hidden aria-controls="keys">Keys</button></div>
   <nav class="tabs" role="tablist" aria-label="Workbench">
     <button role="tab" id="t-chat" aria-selected="true">Chat</button>
     <button role="tab" id="t-lab" aria-selected="false">RE Lab</button>
@@ -258,10 +284,27 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
       <label id="palL" style="margin-top:10px">Palette</label>
       <div class="pal" role="group" aria-labelledby="palL" id="pal"></div>
       <label for="bgSel" style="margin-top:10px">Background</label>
-      <select id="bgSel"><option value="">Plain</option><option value="gradient">Soft gradient</option><option value="grid">Grid</option><option value="aurora">Aurora (animated)</option><option value="stars">Starfield (animated)</option><option value="waves">3D waves (three.js WebGL)</option></select>
+      <select id="bgSel"></select>
+      <label for="bgInt" style="margin-top:10px">Background strength</label>
+      <input type="range" id="bgInt" min="0" max="100" step="5" aria-describedby="bgNote">
       <p class="note" id="bgNote" aria-live="polite"></p>
     </details>
-    <p class="note">Claude in artifacts takes no temperature or system-prompt setting. Instructions and style go in as a standing first message, which works well in practice. Every call uses your own Claude plan.</p>
+    <details class="mission" id="keys" hidden>
+      <summary>API keys (this device)</summary>
+      <label for="kProv">Provider</label>
+      <select id="kProv"></select>
+      <div id="kBaseRow" hidden><label for="kBase">Base URL</label><input type="url" id="kBase" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://localhost:11434/v1"></div>
+      <label for="kKey" id="kKeyL">API key</label>
+      <input type="password" id="kKey" autocomplete="off" spellcheck="false">
+      <label for="kModel">Model</label>
+      <div class="toolrow"><input type="text" id="kModel" list="kModels" autocomplete="off" spellcheck="false" style="flex:1"><button class="chip" id="kLoad" type="button">Load models</button></div>
+      <datalist id="kModels"></datalist>
+      <div class="runbar"><button class="btn" id="kSave" type="button">Save on this device</button><button class="btn ghost" id="kForget" type="button">Forget keys</button></div>
+      <p class="note" id="kStatus" aria-live="polite"></p>
+      <p class="note">Keys are kept only in this browser's local storage on this device and are sent only to the provider you choose. They are never written into this file. Anyone who can use this browser profile can read them, so use Forget keys on a shared device.</p>
+      <p class="note" id="kHint"></p>
+    </details>
+    <p class="note" id="rigNote">Claude in artifacts takes no temperature or system-prompt setting. Instructions and style go in as a standing first message, which works well in practice. Every call uses your own Claude plan.</p>
     <div class="applied" id="applied">No answer yet.</div>
     <button class="btn ghost" id="clear">New conversation</button>
   </aside>
@@ -329,7 +372,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
       <div class="toolrow"><label for="runIn">Input</label><input id="runIn" spellcheck="false" placeholder="lines for input() or readline(), separated by \n"></div>
       <div class="toolrow"><strong id="runState" style="font-size:13px">Ready</strong><span style="flex:1"></span><button class="chip" id="runFix" type="button">Ask Claude to fix it</button><button class="chip" id="runChat" type="button">Output to chat box</button></div>
       <pre class="toolout runout" id="runOut" aria-live="polite"></pre>
-      <p class="note">Python 3 (Pyodide with the standard library), JavaScript, TypeScript and SQLite run inside this page: offline, private, and free of Claude usage. Artifacts can't reach other sites, so pip installs and compiled languages (Rust, Go, C) run in the OmniForge app instead.</p>
+      <p class="note" id="runNote">Python 3 (Pyodide with the standard library), JavaScript, TypeScript and SQLite run inside this page: offline, private, and free of Claude usage. Artifacts can't reach other sites, so pip installs and compiled languages (Rust, Go, C) run in the OmniForge app instead.</p>
     </section>
     <section id="v-team" class="lab" hidden aria-label="Agent team">
       <p class="status" style="margin:0">Give a goal to a team of sub-agents. Each one runs on the model you pick and works in one shared set of files. They can run Python, JavaScript and SQL to test their work. A lead can plan the team for you.</p>
@@ -367,6 +410,40 @@ var OFDev=(()=>{var be=Object.defineProperty;var Et=Object.getOwnPropertyDescrip
 /*OF-DEVICES-END*/
 </script>
 <script>
+/*OF-BG3D-BEGIN*/
+"use strict";var OFBg=(()=>{var p=Object.defineProperty;var D=Object.getOwnPropertyDescriptor;var N=Object.getOwnPropertyNames;var j=Object.prototype.hasOwnProperty;var B=(e,a)=>{for(var n in a)p(e,n,{get:a[n],enumerable:!0})},_=(e,a,n,t)=>{if(a&&typeof a=="object"||typeof a=="function")for(let f of N(a))!j.call(e,f)&&f!==n&&p(e,f,{get:()=>a[f],enumerable:!(t=D(a,f))||t.enumerable});return e};var F=e=>_(p({},"__esModule",{value:!0}),e);var P={};B(P,{BACKGROUNDS:()=>k,DEFAULT_BG_INTENSITY:()=>A,REVEAL_MAX:()=>y,drawPalette:()=>x,isThreeKind:()=>R,revealFor:()=>C,safeReveal:()=>E});var h={dark:{teal:"#2dd4bf",ok:"#4ade80",warn:"#fbbf24",bad:"#f87171",info:"#60a5fa"},light:{teal:"#0d9488",ok:"#15803d",warn:"#b45309",bad:"#dc2626",info:"#2563eb"}},c={dejavuSans:'"DejaVu Sans", "Bitstream Vera Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',dejavuSerif:'"DejaVu Serif", "Bitstream Vera Serif", Georgia, ui-serif, serif',freeSans:'FreeSans, "Helvetica Neue", Helvetica, Arial, ui-sans-serif, system-ui, sans-serif',freeSerif:'FreeSerif, "Times New Roman", Times, ui-serif, serif'},H=[{id:"ocean-depths",label:"Ocean Depths",mode:"dark",accent:"teal",own:{accent:"#38acac",fg:"#000000"},fonts:{body:c.dejavuSans},vars:{bg:"#1a2332",surface:"#1f2a3b",elevated:"#253246",overlay:"#2b3950",line:"#2b3950","line-strong":"#3c4e69",fg:"#f1faee",muted:"#a8d0d2",faint:"#93b4ba",teal:"#4fb8b8",ok:"#7fd1a0",warn:"#f2c66d",bad:"#f4978e",info:"#8cc4e8"}},{id:"sunset-boulevard",label:"Sunset Boulevard",mode:"dark",accent:"orange",own:{accent:"#eb8970",fg:"#000000"},fonts:{body:c.dejavuSans,heading:c.dejavuSerif},vars:{bg:"#142a33",surface:"#1a333e",elevated:"#203b47",overlay:"#264653",line:"#264653","line-strong":"#3a5d6b",fg:"#fdf1e3",muted:"#ecd3ac",faint:"#d8bb92",teal:"#5cc8b8",ok:"#8fd694",warn:"#e9c46a",bad:"#ff8a7a",info:"#8ab8d8"}},{id:"forest-canopy",label:"Forest Canopy",mode:"light",accent:"green",own:{accent:"#2d4a2b",fg:"#ffffff"},fonts:{body:c.freeSans,heading:c.freeSerif},vars:{bg:"#f4f3ee",surface:"#faf9f6",elevated:"#ffffff",overlay:"#ebeae2",line:"#dfe0d3","line-strong":"#a4ac86",fg:"#1e301d",muted:"#4c5544",faint:"#555e4d",teal:"#1f6f62",ok:"#2d6a2b",warn:"#8a5a00",bad:"#b03a2e",info:"#2f5f8a"}},{id:"modern-minimalist",label:"Modern Minimalist",mode:"light",accent:"mono",own:{accent:"#36454f",fg:"#ffffff"},fonts:{body:c.dejavuSans},vars:{bg:"#f2f2f2",surface:"#ffffff",elevated:"#ffffff",overlay:"#e9e9e9",line:"#d3d3d3","line-strong":"#b5b5b5",fg:"#36454f",muted:"#56636f",faint:"#5b6875",teal:"#0f6e6e",ok:"#1d6b34",warn:"#8a5a00",bad:"#b42318",info:"#2b5ea7"}},{id:"golden-hour",label:"Golden Hour",mode:"light",accent:"amber",own:{accent:"#865d00",fg:"#ffffff"},fonts:{body:c.freeSans},vars:{bg:"#f8f1e6",surface:"#fdf9f2",elevated:"#fffdf8",overlay:"#efe4d2",line:"#e6d6bf","line-strong":"#d4b896",fg:"#4a403a",muted:"#6a5a4d",faint:"#6f5f51",teal:"#1e6f66",ok:"#3f6d1f",warn:"#8a5a00",bad:"#a8474d",info:"#36609a"}},{id:"arctic-frost",label:"Arctic Frost",mode:"light",accent:"blue",own:{accent:"#446697",fg:"#ffffff"},fonts:{body:c.dejavuSans},vars:{bg:"#edf3fa",surface:"#fafafa",elevated:"#ffffff",overlay:"#e2ecf7",line:"#d4e4f7","line-strong":"#c0c0c0",fg:"#17263b",muted:"#43546b",faint:"#4d5d73",teal:"#0f6b74",ok:"#1d6b3a",warn:"#8a5300",bad:"#b3261e",info:"#2c5fa0"}},{id:"desert-rose",label:"Desert Rose",mode:"light",accent:"pink",own:{accent:"#8b5343",fg:"#ffffff"},fonts:{body:c.freeSans},vars:{bg:"#f5ebe2",surface:"#fbf5f0",elevated:"#fffaf6",overlay:"#eddccd",line:"#e8d5c4","line-strong":"#d4a5a5",fg:"#5d2e46",muted:"#74485a",faint:"#7a5262",teal:"#1f6b66",ok:"#3d6b2a",warn:"#8a5300",bad:"#a3262e",info:"#3a5f95"}},{id:"tech-innovation",label:"Tech Innovation",mode:"dark",accent:"blue",own:{accent:"#5297ff",fg:"#000000"},fonts:{body:c.dejavuSans},vars:{bg:"#1e1e1e",surface:"#252525",elevated:"#2c2c2c",overlay:"#333333",line:"#333333","line-strong":"#474747",fg:"#ffffff",muted:"#b8b8b8",faint:"#a3a3a3",teal:"#00ffff",ok:"#4ade80",warn:"#fbbf24",bad:"#f87171",info:"#66a3ff"}},{id:"botanical-garden",label:"Botanical Garden",mode:"light",accent:"green",own:{accent:"#426f50",fg:"#ffffff"},fonts:{body:c.dejavuSans,heading:c.dejavuSerif},vars:{bg:"#f5f3ed",surface:"#fbfaf6",elevated:"#ffffff",overlay:"#ece9df",line:"#e3dfd2","line-strong":"#c9c3b0",fg:"#1c3324",muted:"#45574a",faint:"#536356",teal:"#1f6b60",ok:"#3b6b49",warn:"#8a5a00",bad:"#b7472a",info:"#35608f"}},{id:"midnight-galaxy",label:"Midnight Galaxy",mode:"dark",accent:"violet",own:{accent:"#a895c5",fg:"#000000"},fonts:{body:c.freeSans},vars:{bg:"#2b1e3e",surface:"#32244a",elevated:"#392a54",overlay:"#40305e",line:"#40305e","line-strong":"#4a4e8f",fg:"#e6e6fa",muted:"#c3b8da",faint:"#b0a2cc",teal:"#6fd6d0",ok:"#7ee0a0",warn:"#f5c86a",bad:"#ff8fa3",info:"#8f94e8"}}],$=[{id:"deep-space",label:"Deep Space",mode:"dark",accent:"violet",own:{accent:"#b49cff",fg:"#000000"},fonts:{body:c.dejavuSans},vars:{bg:"#05060f",surface:"#0a0d1c",elevated:"#10142a",overlay:"#161b36",line:"#1b2140","line-strong":"#2b3360",fg:"#eef0ff",muted:"#a3a9cf",faint:"#8c92b8",teal:"#5ee0d8",ok:"#6fe0a0",warn:"#f5c86a",bad:"#ff8fa3",info:"#9aa6ff"}},{id:"cloud-nine",label:"Cloud Nine",mode:"light",accent:"blue",own:{accent:"#2563c9",fg:"#ffffff"},fonts:{body:c.dejavuSans},vars:{bg:"#eef4fb",surface:"#ffffff",elevated:"#ffffff",overlay:"#e9f0f9",line:"#d6e1ee","line-strong":"#b9c8da",fg:"#0f1a2a",muted:"#45536a",faint:"#526077",teal:"#0b7a75",ok:"#1f7a3e",warn:"#8a5a00",bad:"#b4232f",info:"#1f5fbf"}},{id:"coastline",label:"Coastline",mode:"light",accent:"cyan",own:{accent:"#0b6f86",fg:"#ffffff"},fonts:{body:c.dejavuSans},vars:{bg:"#faf5ec",surface:"#fffdf8",elevated:"#ffffff",overlay:"#f5eedf",line:"#e8dec9","line-strong":"#cdbd9f",fg:"#1c1a16",muted:"#575044",faint:"#625a4d",teal:"#0b7373",ok:"#2b7a3a",warn:"#8a5300",bad:"#b3261e",info:"#1d63a8"}},{id:"alpine",label:"Alpine",mode:"dark",accent:"blue",own:{accent:"#9cc4e4",fg:"#000000"},fonts:{body:c.dejavuSans},vars:{bg:"#0c1218",surface:"#121a22",elevated:"#18222c",overlay:"#1e2a36",line:"#22303c","line-strong":"#34465a",fg:"#e8eef3",muted:"#a6b4c0",faint:"#8d9cab",teal:"#7fd1c7",ok:"#86d9a0",warn:"#f0c674",bad:"#ff9a9a",info:"#8fb8e8"}},{id:"neon-grid",label:"Neon Grid",mode:"dark",accent:"pink",own:{accent:"#ff5ccf",fg:"#000000"},fonts:{body:c.dejavuSans},vars:{bg:"#0a0614",surface:"#110b22",elevated:"#17102e",overlay:"#1e153a",line:"#24183f","line-strong":"#3a2763",fg:"#f3eaff",muted:"#c0b0dc",faint:"#a597c4",teal:"#22e6d2",ok:"#4cf08a",warn:"#ffd24a",bad:"#ff6b9a",info:"#5ab8ff"}}];var X=[{id:"dark",label:"OmniForge Dark",mode:"dark",accent:"violet",vars:{bg:"#090b10",surface:"#0f1219",elevated:"#151923",overlay:"#1a1f2b",line:"#1f2430","line-strong":"#2b3242",fg:"#e8eaf0",muted:"#9097a9",faint:"#838898",...h.dark}},{id:"light",label:"OmniForge Light",mode:"light",accent:"violet",vars:{bg:"#f6f7fa",surface:"#ffffff",elevated:"#ffffff",overlay:"#f0f2f7",line:"#e4e7ee","line-strong":"#cfd4df",fg:"#12141a",muted:"#596073",faint:"#676d7b",...h.light}},{id:"midnight",label:"Midnight",mode:"dark",accent:"blue",vars:{bg:"#070b16",surface:"#0c1222",elevated:"#111a2e",overlay:"#16203a",line:"#1c2741","line-strong":"#2a3757",fg:"#e6ecff",muted:"#97a3c6",faint:"#7e89a6",...h.dark}},{id:"nord",label:"Nord",mode:"dark",accent:"cyan",vars:{bg:"#2a303b",surface:"#2e3440",elevated:"#353c4a",overlay:"#3b4252",line:"#3b4252","line-strong":"#4c566a",fg:"#eceff4",muted:"#c3cbd9",faint:"#a8b0c0",teal:"#8fbcbb",ok:"#a3be8c",warn:"#ebcb8b",bad:"#ec8c94",info:"#81a1c1"}},{id:"dracula",label:"Dracula",mode:"dark",accent:"pink",vars:{bg:"#1e1f29",surface:"#282a36",elevated:"#2e3040",overlay:"#363848",line:"#343746","line-strong":"#44475a",fg:"#f8f8f2",muted:"#b9bcd0",faint:"#a0a3bb",teal:"#8be9fd",ok:"#50fa7b",warn:"#f1fa8c",bad:"#ff6e6e",info:"#8be9fd"}},{id:"solarized-dark",label:"Solarized Dark",mode:"dark",accent:"blue",vars:{bg:"#002b36",surface:"#06323e",elevated:"#0a3a47",overlay:"#0f4250",line:"#0f4250","line-strong":"#1c5563",fg:"#eee8d5",muted:"#a9b7b8",faint:"#9baca8",teal:"#2aa198",ok:"#9bbf3a",warn:"#d9a521",bad:"#f0625c",info:"#5aa9e6"}},{id:"forest",label:"Forest",mode:"dark",accent:"green",vars:{bg:"#08110c",surface:"#0e1812",elevated:"#131f18",overlay:"#19281f",line:"#1b2a21","line-strong":"#2a3b30",fg:"#e3efe6",muted:"#98ad9f",faint:"#7f9385",...h.dark}},{id:"high-contrast-dark",label:"High contrast (dark)",mode:"dark",accent:"amber",vars:{bg:"#000000",surface:"#0a0a0a",elevated:"#121212",overlay:"#1c1c1c",line:"#6b6b6b","line-strong":"#9a9a9a",fg:"#ffffff",muted:"#dcdcdc",faint:"#b0b0b0",teal:"#5eead4",ok:"#6ee7a0",warn:"#ffd54a",bad:"#ff8a8a",info:"#8ec5ff"}},{id:"solarized-light",label:"Solarized Light",mode:"light",accent:"blue",vars:{bg:"#fdf6e3",surface:"#fffbf0",elevated:"#fffdf7",overlay:"#f3ecd6",line:"#e8e0c8","line-strong":"#d3cab0",fg:"#073642",muted:"#4d5f66",faint:"#536e73",teal:"#1b7f78",ok:"#5b7a00",warn:"#9a6200",bad:"#c4302b",info:"#1f6fb2"}},{id:"paper",label:"Paper",mode:"light",accent:"orange",vars:{bg:"#f4eedf",surface:"#fbf7ec",elevated:"#fffbf2",overlay:"#ece4cf",line:"#e2d8bd","line-strong":"#cdbf9c",fg:"#2b2318",muted:"#5c513f",faint:"#6e634e",teal:"#0f766e",ok:"#3f6d1f",warn:"#9a5a00",bad:"#b42318",info:"#1d5fa8"}},{id:"high-contrast-light",label:"High contrast (light)",mode:"light",accent:"blue",vars:{bg:"#ffffff",surface:"#ffffff",elevated:"#ffffff",overlay:"#efefef",line:"#6b6b6b","line-strong":"#3d3d3d",fg:"#000000",muted:"#262626",faint:"#4d4d4d",teal:"#0b5f59",ok:"#0b6b2e",warn:"#7a4a00",bad:"#b00020",info:"#0b4fb3"}},...H,...$];var S=[{fg:"fg",bg:"bg",min:7},{fg:"fg",bg:"surface",min:7},{fg:"muted",bg:"bg",min:4.5},{fg:"muted",bg:"surface",min:4.5},{fg:"muted",bg:"elevated",min:4.5},{fg:"accent",bg:"bg",min:4.5},{fg:"accent",bg:"surface",min:4.5},{fg:"accent-fg",bg:"accent",min:4.5},...["bg","surface","elevated","overlay"].map(e=>({fg:"faint",bg:e,min:4.5})),...["ok","warn","bad","info","teal"].map(e=>({fg:e,bg:"surface",min:3}))];var O=([e,a,n])=>`#${[e,a,n].map(t=>Math.round(Math.min(255,Math.max(0,t))).toString(16).padStart(2,"0")).join("")}`;function w(e){let[a,n,t]=g(e).map(o=>o/255),f=Math.max(a,n,t),r=Math.min(a,n,t),s=(f+r)/2,d=f-r;if(!d)return[0,0,s];let u=d/(1-Math.abs(2*s-1));return[(f===a?(n-t)/d+(n<t?6:0):f===n?(t-a)/d+2:(a-n)/d+4)*60,u,s]}function v(e,a,n){let t=s=>(s+e/30)%12,f=a*Math.min(n,1-n),r=s=>n-f*Math.max(-1,Math.min(t(s)-3,Math.min(9-t(s),1)));return O([r(0)*255,r(8)*255,r(4)*255])}function g(e){let a=e.trim().match(/^#([0-9a-f]{6})$/i);if(a)return[0,2,4].map(t=>parseInt(a[1].slice(t,t+2),16));let n=e.match(/rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/i);return n?[Number(n[1]),Number(n[2]),Number(n[3])]:null}var m=([e,a,n])=>{let t=f=>(f/=255,f<=.03928?f/12.92:((f+.055)/1.055)**2.4);return .2126*t(e)+.7152*t(a)+.0722*t(n)};var k=[{id:"none",label:"None",three:!1,hint:"The theme's plain background"},{id:"gradient",label:"Gradient",three:!1,hint:"Soft glows in the theme's colours (CSS)"},{id:"grid",label:"Grid",three:!1,hint:"A faint line grid (CSS)"},{id:"aurora",label:"Aurora",three:!0,hint:"Drifting light curtains (3D)"},{id:"particles",label:"Particles",three:!0,hint:"A slow cloud of floating particles (3D)"},{id:"starfield",label:"Starfield",three:!0,hint:"Flying through stars (3D)"},{id:"waves",label:"Waves",three:!0,hint:"A rolling shader-lit surface (3D)"},{id:"galaxy",label:"Galaxy",three:!0,hint:"A turning spiral galaxy and a ringed planet (3D)"},{id:"clouds",label:"Clouds",three:!0,hint:"Puffy clouds drifting past at different depths (3D)"},{id:"beach",label:"Beach",three:!0,hint:"A rolling sea, foam washing up the sand, a low sun (3D)"},{id:"mountains",label:"Mountains",three:!0,hint:"Layered ridgelines in haze under a moon, slowly panning (3D)"},{id:"cyber",label:"Cyber",three:!0,hint:"A neon grid rushing toward you, a striped sun and a skyline (3D)"}],R=e=>k.some(a=>a.id===e&&a.three);var A=60,y=.5,V=["accent","teal","info"],K=.6,G=.05;function E(e){let a=e.bg?g(e.bg):null;if(!a)return 0;let n=e.surface?g(e.surface):null,t=L([a,...x(e).map(o=>g(o))]),f=o=>S.filter(i=>i.bg===o&&i.min>=4.5&&i.fg!=="accent-fg").flatMap(i=>{let l=g(e[i.fg]??"");return l?[{l:m(l),min:i.min}]:[]}),r=f("bg"),s=f("surface"),d=(o,i)=>o.every(l=>(Math.max(l.l,i)+.05)/(Math.min(l.l,i)+.05)>=l.min+G),u=o=>t.every(i=>{let l=T(a,i,o);return d(r,m(l))?!n||d(s,m(T(l,n,K))):!1}),b=0;for(let o=1;o<=Math.round(y*100);o++){let i=o/100;if(!u(i))break;b=i}return b}var T=(e,a,n)=>[e[0]+(a[0]-e[0])*n,e[1]+(a[1]-e[1])*n,e[2]+(a[2]-e[2])*n];function x(e){let a=e.bg&&g(e.bg)||[0,0,0],n=m(a),f=n<.18?n+M.dark:Math.max(.05,n-M.light);return V.map(r=>e[r]).filter(r=>!!r&&!!g(r)).map(r=>{let[s,d]=w(r),u=Math.max(d,.7),b=0,o=1;for(let i=0;i<24;i++){let l=(b+o)/2;m(g(v(s,u,l)))<f?b=l:o=l}return v(s,u,(b+o)/2)})}var M={dark:.06,light:.2};function L(e,a=10){let n=[],t=(f,r,s)=>{if(f===e.length-1){let d=[...s,r];n.push([0,1,2].map(u=>d.reduce((b,o,i)=>b+o*e[i][u],0)/a));return}for(let d=0;d<=r;d++)t(f+1,r-d,[...s,d])};return e.length&&t(0,a,[]),n}var C=(e,a)=>Math.max(0,Math.min(1,e/100))*a;return F(P);})();
+OFBg.THREE="0.187.0";
+OFBg.engine=async()=>{const __ofThree=await import("three");
+"use strict";var OFBgEngine=(()=>{var me=Object.create;var U=Object.defineProperty;var pe=Object.getOwnPropertyDescriptor;var fe=Object.getOwnPropertyNames;var he=Object.getPrototypeOf,we=Object.prototype.hasOwnProperty;var J=(t=>typeof require<"u"?require:typeof Proxy<"u"?new Proxy(t,{get:(a,s)=>(typeof require<"u"?require:a)[s]}):t)(function(t){if(typeof require<"u")return require.apply(this,arguments);throw Error('Dynamic require of "'+t+'" is not supported')});var Me=(t,a)=>()=>(a||t((a={exports:{}}).exports,a),a.exports),ge=(t,a)=>{for(var s in a)U(t,s,{get:a[s],enumerable:!0})},Q=(t,a,s,d)=>{if(a&&typeof a=="object"||typeof a=="function")for(let r of fe(a))!we.call(t,r)&&r!==s&&U(t,r,{get:()=>a[r],enumerable:!(d=pe(a,r))||d.enumerable});return t};var H=(t,a,s)=>(s=t!=null?me(he(t)):{},Q(a||!t||!t.__esModule?U(s,"default",{value:t,enumerable:!0}):s,t)),ye=t=>Q(U({},"__esModule",{value:!0}),t);var Z=Me((Ie,Y)=>{"use strict";Y.exports=__ofThree});var Re={};ge(Re,{startBackground:()=>ae});var e=H(Z(),1),xe=1.5,$=14,ne=t=>{let a=document.createElement("canvas");return a.setAttribute("aria-hidden","true"),a.dataset.frames="0",t.appendChild(a),a};function ve(){try{let t=document.createElement("canvas").getContext("webgl2");return t?.getExtension("WEBGL_lose_context")?.loseContext(),!!t}catch{return!1}}var ee=0,te=t=>{let a=t.reason;a?.name==="OperationError"&&/popErrorScope/.test(a.message??"")&&(t.preventDefault(),t.stopImmediatePropagation())};function be(){ee++===0&&window.addEventListener("unhandledrejection",te,{capture:!0});let t=!0;return()=>{t&&(t=!1,setTimeout(()=>{--ee===0&&window.removeEventListener("unhandledrejection",te,{capture:!0})},5e3))}}async function Ce(t){let a=navigator.gpu;if(!a)return null;try{if(!await a.requestAdapter())return null}catch{return null}let[s,d]=await Promise.all([import("three/webgpu"),import("three/tsl")]),r=ne(t),i=be(),p=new s.WebGPURenderer({canvas:r,antialias:!0,powerPreference:"low-power"});try{if(await p.init(),!p.backend.isWebGPUBackend)throw new Error("not WebGPU");return{r:p,canvas:r,tsl:d,nodes:s,release:i}}catch{return p.dispose(),r.remove(),i(),null}}async function ae(t,a){let s,d,r,i,p=()=>{},m=a.allowWebGPU===!1?null:await Ce(t);if(m)s="webgpu",d=m.r,r=m.canvas,i={webgpu:!0,tsl:m.tsl,nodes:m.nodes},p=m.release;else{if(!ve())return null;r=ne(t);try{d=new e.WebGLRenderer({canvas:r,antialias:!0,powerPreference:"low-power"})}catch{return r.remove(),null}s="webgl",i={webgpu:!1}}r.dataset.renderer=s;let n=Ae[a.kind](i),o=a.palette,c=a.animate,u=!1,l=new e.Color,f=()=>{l.set(o.bg),d.setClearColor(l,1),n.setPalette(o)};f();let h=$,g=0,M=0,w=0,y=()=>{n.update(h),d.render(n.scene,n.camera),w++,r.dataset.frames=String(w)},C=b=>{if(u||!c||document.hidden){M=0;return}h+=Math.min(.1,Math.max(0,(b-g)/1e3)),g=b,y(),M=requestAnimationFrame(C)},A=()=>{M&&cancelAnimationFrame(M),M=0},P=()=>{if(!(u||M)){if(!c){h=$,y();return}document.hidden||(g=performance.now(),M=requestAnimationFrame(C))}},x=()=>{let b=Math.max(1,t.clientWidth),B=Math.max(1,t.clientHeight);d.setPixelRatio(Math.min(window.devicePixelRatio||1,xe)),d.setSize(b,B,!1),n.camera.aspect=b/B,n.camera.updateProjectionMatrix(),!c&&!u&&y()},z=()=>{document.hidden?A():c&&P()},S=new ResizeObserver(x);return x(),S.observe(t),document.addEventListener("visibilitychange",z),P(),{renderer:s,canvas:r,setPalette(b){o=b,f(),c||y()},setAnimate(b){b!==c&&(c=b,A(),P())},dispose(){u||(u=!0,A(),S.disconnect(),document.removeEventListener("visibilitychange",z),n.dispose(),d.dispose(),s==="webgl"&&d.getContext().getExtension("WEBGL_lose_context")?.loseContext(),r.remove(),p())}}}var Ae={aurora:Pe,particles:ze,starfield:Be,waves:Te,galaxy:ke,clouds:Le,beach:Ue,mountains:Ge,cyber:De};function E(t){t.traverse(a=>{let s=a;s.geometry?.dispose();let d=Array.isArray(s.material)?s.material:s.material?[s.material]:[];for(let r of d){for(let i of Object.values(r))i&&typeof i=="object"&&i.isTexture&&i.dispose();r.dispose()}a.isInstancedMesh&&a.dispose()})}function T(t){let a=t>>>0;return()=>(a=a*1664525+1013904223>>>0,a/4294967296)}function Pe(){let t=new e.Scene,a=new e.PerspectiveCamera(55,1,.1,100);a.position.set(0,-.5,12),a.lookAt(0,1.5,0);let s=256,d=64,r=new Uint8Array(s*d*4),i=T(7),p=Array.from({length:s},()=>.55+.45*i());for(let o=0;o<d;o++)for(let c=0;c<s;c++){let u=o/(d-1),l=c/(s-1),f=Math.min(1,u/.12)*Math.pow(1-u,1.4),h=.5+.5*Math.sin(l*Math.PI*2*11+Math.sin(l*Math.PI*2*3)*2.2),g=Math.round(255*Math.min(1,f*(.35+.65*h)*p[c]*1.15));r.set([g,g,g,255],(o*s+c)*4)}let m=new e.DataTexture(r,s,d,e.RGBAFormat);m.magFilter=e.LinearFilter,m.minFilter=e.LinearFilter,m.needsUpdate=!0;let n=[0,1,2].map(o=>{let c=new e.PlaneGeometry(36,7,180,1),u=new e.MeshBasicMaterial({transparent:!0,opacity:.9,alphaMap:m,side:e.DoubleSide,depthWrite:!1}),l=new e.Mesh(c,u);return l.position.set(0,-1.2+o*1.3,-o*2.8),l.frustumCulled=!1,t.add(l),{g:c,m:u,base:Float32Array.from(c.getAttribute("position").array),phase:o*1.7}});return{scene:t,camera:a,update(o){for(let c of n){let u=c.g.getAttribute("position"),l=u.array;for(let f=0;f<l.length;f+=3){let h=c.base[f],g=c.base[f+1],M=g>0,w=Math.sin(h*.22+o*.35+c.phase)*1.1+Math.sin(h*.07-o*.21+c.phase*2)*1.6;l[f+1]=g+w*(M?1.25:1),l[f+2]=Math.cos(h*.15+o*.27+c.phase)*2.2+(M?.9:0)}u.needsUpdate=!0}},setPalette(o){n.forEach((c,u)=>c.m.color.set(o.colors[u%3]))},dispose(){E(t)}}}function ze(){let t=new e.Scene,a=new e.PerspectiveCamera(60,1,.1,100);a.position.set(0,0,18);let s=700,d=T(11),r=new e.Group;t.add(r);let i=new e.InstancedMesh(new e.IcosahedronGeometry(.075,0),new e.MeshBasicMaterial({transparent:!0,opacity:.95}),s);r.add(i),i.frustumCulled=!1;let p=Array.from({length:s},()=>{let n=4+d()*12,o=d()*Math.PI*2,c=(d()-.5)*Math.PI;return{x:Math.cos(o)*Math.cos(c)*n*1.4,y:Math.sin(c)*n*.8,z:Math.sin(o)*Math.cos(c)*n,ph:d()*6.28,s:.5+d()*1.3,mix:d()*.55}}),m=new e.Object3D;return{scene:t,camera:a,update(n){r.rotation.y=n*.035,r.rotation.x=Math.sin(n*.05)*.12,p.forEach((o,c)=>{m.position.set(o.x+Math.sin(n*.2+o.ph)*.45,o.y+Math.sin(n*.31+o.ph*1.3)*.55,o.z),m.rotation.set(n*.3+o.ph,n*.2,0),m.scale.setScalar(o.s),m.updateMatrix(),i.setMatrixAt(c,m.matrix)}),i.instanceMatrix.needsUpdate=!0},setPalette(n){let o=new e.Color(n.bg),c=new e.Color;p.forEach((u,l)=>{c.set(n.colors[l%3]).lerp(o,u.mix),i.setColorAt(l,c)}),i.instanceColor&&(i.instanceColor.needsUpdate=!0)},dispose(){E(t)}}}function Be(){let t=new e.Scene,a=new e.PerspectiveCamera(70,1,.1,200);a.position.set(0,0,6);let s=1400,d=96,r=T(5),i=new e.InstancedMesh(new e.OctahedronGeometry(.05,0),new e.MeshBasicMaterial({transparent:!0,opacity:.95}),s);t.add(i),i.frustumCulled=!1;let p=Array.from({length:s},()=>{let n=0,o=0;do n=(r()-.5)*56,o=(r()-.5)*34;while(Math.abs(n)<1.2&&Math.abs(o)<1.2);return{x:n,y:o,z0:r()*d,v:2.5+r()*4,mix:r()*.6}}),m=new e.Object3D;return{scene:t,camera:a,update(n){p.forEach((o,c)=>{let u=(o.z0+n*o.v)%d-(d-4);m.position.set(o.x,o.y,u),m.scale.set(1,1,1+o.v*1.6),m.updateMatrix(),i.setMatrixAt(c,m.matrix)}),i.instanceMatrix.needsUpdate=!0},setPalette(n){let o=new e.Color(n.bg),c=new e.Color;p.forEach((u,l)=>{c.set(n.colors[l%3]).lerp(o,u.mix),i.setColorAt(l,c)}),i.instanceColor&&(i.instanceColor.needsUpdate=!0)},dispose(){E(t)}}}var Ee=`
+uniform float uTime;
+varying float vH; varying float vLight; varying float vDist;
+void main() {
+  vec3 p = position;
+  float ax = p.x * 0.35 + uTime * 0.6, az = p.z * 0.28 - uTime * 0.45, axz = (p.x + p.z) * 0.18 + uTime * 0.3;
+  float h = sin(ax) * 0.6 + sin(az) * 0.5 + sin(axz) * 0.4;
+  float dx = cos(ax) * 0.21 + cos(axz) * 0.072, dz = cos(az) * 0.14 + cos(axz) * 0.072;
+  vec3 n = normalize(vec3(-dx, 1.0, -dz));
+  vLight = max(dot(n, normalize(vec3(-0.4, 0.8, 0.3))), 0.0);
+  vH = h; p.y += h;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0); vDist = -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`,Se=`
+uniform vec3 uBg; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
+varying float vH; varying float vLight; varying float vDist;
+void main() {
+  float k = clamp((vH + 1.5) / 3.0, 0.0, 1.0);
+  vec3 col = mix(uC3, uC1, smoothstep(0.2, 0.8, k));
+  col = mix(col, uC2, smoothstep(0.75, 1.0, k) * 0.6);
+  col = mix(uBg, col, 0.25 + 0.75 * smoothstep(0.62, 1.0, vLight));
+  float f = vH * 2.4; float line = 1.0 - min(abs(fract(f - 0.5) - 0.5) / max(fwidth(f), 1e-4), 1.0);
+  float fade = 1.0 - smoothstep(8.0, 46.0, vDist);
+  col = mix(col, uC2, line * 0.8 * (1.0 - smoothstep(4.0, 30.0, vDist)));
+  gl_FragColor = vec4(mix(uBg, col, fade * (0.4 + 0.6 * k)), 1.0);
+}`,G=(t,a)=>{let s=parseInt(t.slice(1),16);return a.set((s>>16&255)/255,(s>>8&255)/255,(s&255)/255)};function Te(t){let a=new e.Scene,s=new e.PerspectiveCamera(55,1,.1,120);s.position.set(0,5.5,13),s.lookAt(0,0,-8);let d=new e.PlaneGeometry(80,80,220,220);d.rotateX(-Math.PI/2);let r,i,p;if(t.webgpu&&t.tsl&&t.nodes){let{uniform:n,positionLocal:o,positionView:c,sin:u,cos:l,vec3:f,float:h,mix:g,smoothstep:M,clamp:w,varying:y,normalize:C,dot:A,max:P,min:x,abs:z,fract:S,fwidth:b}=t.tsl,B=n(0),D=n(new e.Color),_=n(new e.Color),R=n(new e.Color),N=n(new e.Color),L=o,O=L.x.mul(.35).add(B.mul(.6)),j=L.z.mul(.28).sub(B.mul(.45)),F=L.x.add(L.z).mul(.18).add(B.mul(.3)),V=u(O).mul(.6).add(u(j).mul(.5)).add(u(F).mul(.4)),oe=l(O).mul(.21).add(l(F).mul(.072)),se=l(j).mul(.14).add(l(F).mul(.072)),re=y(P(A(C(f(oe.negate(),1,se.negate())),C(f(-.4,.8,.3))),0)),q=y(V),I=new t.nodes.MeshBasicNodeMaterial;I.positionNode=L.add(f(0,V,0));let W=w(q.add(1.5).div(3),0,1),ie=g(g(N,_,M(.2,.8,W)),R,M(.75,1,W).mul(.6)),ce=g(D,ie,h(.25).add(M(.62,1,re).mul(.75))),X=q.mul(2.4),le=h(1).sub(x(z(S(X.sub(.5)).sub(.5)).div(P(b(X),1e-4)),1)),K=c.z.negate(),de=h(1).sub(M(8,46,K)),ue=g(ce,R,le.mul(.8).mul(h(1).sub(M(4,30,K))));I.colorNode=g(D,ue,de.mul(h(.4).add(W.mul(.6)))),p=I,r=k=>{B.value=k},i=k=>{D.value.set(k.bg),_.value.set(k.colors[0]),R.value.set(k.colors[1]),N.value.set(k.colors[2])}}else{let n={uTime:{value:0},uBg:{value:new e.Vector3},uC1:{value:new e.Vector3},uC2:{value:new e.Vector3},uC3:{value:new e.Vector3}};p=new e.ShaderMaterial({uniforms:n,vertexShader:Ee,fragmentShader:Se}),r=o=>{n.uTime.value=o},i=o=>{G(o.bg,n.uBg.value),G(o.colors[0],n.uC1.value),G(o.colors[1],n.uC2.value),G(o.colors[2],n.uC3.value)}}let m=new e.Mesh(d,p);return m.frustumCulled=!1,a.add(m),{scene:a,camera:s,update:n=>r(n),setPalette:n=>i(n),dispose(){E(a)}}}var v=(t,a,s)=>new e.Color(t.colors[a%3]).lerp(new e.Color(t.bg),s);function ke(){let t=new e.Scene,a=new e.PerspectiveCamera(55,1,.1,200);a.position.set(0,7.5,15),a.lookAt(0,-.5,0);let s=1800,d=T(21),r=new e.Group;r.rotation.z=.25,t.add(r);let i=new e.InstancedMesh(new e.OctahedronGeometry(.05,0),new e.MeshBasicMaterial({transparent:!0,opacity:.95}),s);i.frustumCulled=!1,r.add(i);let p=Array.from({length:s},(l,f)=>{let h=f%3,g=.5+Math.pow(d(),.75)*11.5,M=(d()+d()+d()-1.5)*.55;return{arm:h,r:g,a0:h*Math.PI*2/3+g*.55+M,y:(d()+d()-1)*.5*(1-g/13),s:.6+d()*1.1,mix:d()*.55}}),m=new e.Mesh(new e.IcosahedronGeometry(.75,2),new e.MeshBasicMaterial({transparent:!0,opacity:.9}));r.add(m);let n=new e.Group;n.position.set(-10,4.2,-9),t.add(n);let o=new e.Mesh(new e.IcosahedronGeometry(1.5,3),new e.MeshBasicMaterial);n.add(o);let c=new e.Mesh(new e.RingGeometry(2.1,3.3,72),new e.MeshBasicMaterial({side:e.DoubleSide,transparent:!0,opacity:.7}));c.rotation.x=Math.PI/2.4,n.add(c);let u=new e.Object3D;return{scene:t,camera:a,update(l){p.forEach((f,h)=>{let g=f.a0+l*(.9/(1.5+f.r));u.position.set(Math.cos(g)*f.r,f.y,Math.sin(g)*f.r),u.scale.setScalar(f.s),u.updateMatrix(),i.setMatrixAt(h,u.matrix)}),i.instanceMatrix.needsUpdate=!0,m.scale.setScalar(1+Math.sin(l*.8)*.06),n.rotation.y=l*.05,c.rotation.z=l*.02,n.position.y=4.2+Math.sin(l*.15)*.3},setPalette(l){p.forEach((f,h)=>i.setColorAt(h,v(l,f.arm,f.mix))),i.instanceColor&&(i.instanceColor.needsUpdate=!0),m.material.color.copy(v(l,1,0)),o.material.color.copy(v(l,2,.35)),c.material.color.copy(v(l,0,.2))},dispose(){E(t)}}}function Le(){let t=new e.Scene,a=new e.PerspectiveCamera(55,1,.1,120);a.position.set(0,0,14);let s=26,d=7,r=T(33),i=76,p=new e.InstancedMesh(new e.IcosahedronGeometry(1,2),new e.MeshBasicMaterial,s*d);p.frustumCulled=!1,t.add(p);let m=Array.from({length:s},(o,c)=>{let u=-2-r()*32;return{i:c,x0:(r()-.5)*i,y:-4+r()*11,z:u,v:.25+r()*.45,ph:r()*6.28,haze:.2+(-u-2)/32*.55,puffs:Array.from({length:d},(l,f)=>({dx:(f-(d-1)/2)*(.9+r()*.5),dy:(r()-.3)*.9*(1-Math.abs(f-(d-1)/2)/d),s:1+r()*1.1,tone:r()*.25}))}}),n=new e.Object3D;return{scene:t,camera:a,update(o){let c=0;for(let u of m){let l=((u.x0+o*u.v+i/2)%i+i)%i-i/2,f=u.y+Math.sin(o*.2+u.ph)*.25;for(let h of u.puffs)n.position.set(l+h.dx,f+h.dy,u.z),n.scale.set(h.s*1.25,h.s*.8,h.s),n.updateMatrix(),p.setMatrixAt(c++,n.matrix)}p.instanceMatrix.needsUpdate=!0},setPalette(o){let c=0;for(let u of m)for(let l of u.puffs)p.setColorAt(c++,v(o,u.i%2===0?2:1,Math.min(.9,u.haze+l.tone)));p.instanceColor&&(p.instanceColor.needsUpdate=!0)},dispose(){E(t)}}}function Ue(){let t=new e.Scene,a=new e.PerspectiveCamera(55,1,.1,150);a.position.set(0,3.2,14),a.lookAt(0,1.2,-20);let s=new e.PlaneGeometry(110,60,110,50);s.rotateX(-Math.PI/2),s.translate(0,0,-30);let d=Float32Array.from(s.getAttribute("position").array),r=new Float32Array(d.length);s.setAttribute("color",new e.BufferAttribute(r,3));let i=new e.Mesh(s,new e.MeshBasicMaterial({vertexColors:!0}));i.frustumCulled=!1,t.add(i);let p=new e.Mesh(new e.PlaneGeometry(110,16),new e.MeshBasicMaterial);p.rotation.x=-Math.PI/2,p.position.set(0,-.35,8),t.add(p);let m=new e.PlaneGeometry(110,1.4,160,1);m.rotateX(-Math.PI/2);let n=Float32Array.from(m.getAttribute("position").array),o=new e.Mesh(m,new e.MeshBasicMaterial({transparent:!0,opacity:.85}));o.frustumCulled=!1,t.add(o);let c=new e.Mesh(new e.CircleGeometry(4.2,64),new e.MeshBasicMaterial);c.position.set(9,6.5,-70),t.add(c);let u=new e.InstancedMesh(new e.BoxGeometry(1,.02,.18),new e.MeshBasicMaterial({transparent:!0,opacity:.8}),14);u.frustumCulled=!1,t.add(u);let l={deep:new e.Color,crest:new e.Color,bg:new e.Color},f=new e.Color,h=new e.Object3D,g=(M,w,y)=>Math.sin(M*.18+y*.7)*.35+Math.sin(w*.32+y*1.1)*.45+Math.sin((M+w)*.11-y*.5)*.3;return{scene:t,camera:a,update(M){let w=s.getAttribute("position"),y=w.array;for(let x=0;x<y.length;x+=3){let z=d[x],S=d[x+2],b=g(z,S,M);y[x+1]=b;let B=Math.min(1,-S/60);f.copy(l.deep).lerp(l.crest,Math.max(0,Math.min(1,(b+.6)/1.6))*.85).lerp(l.bg,B*.7),r[x]=f.r,r[x+1]=f.g,r[x+2]=f.b}w.needsUpdate=!0,s.getAttribute("color").needsUpdate=!0;let C=Math.sin(M*.45)*1.4,A=m.getAttribute("position"),P=A.array;for(let x=0;x<P.length;x+=3){let z=n[x];P[x+2]=n[x+2]+1.2+C+Math.sin(z*.35+M*.9)*.35,P[x+1]=.05}A.needsUpdate=!0;for(let x=0;x<14;x++){let z=-60+x*3.6;h.position.set(9+Math.sin(M*1.3+x*1.7)*.6,.6,z),h.scale.set(2.6-x*.12+Math.sin(M*2+x)*.5,1,1),h.updateMatrix(),u.setMatrixAt(x,h.matrix)}u.instanceMatrix.needsUpdate=!0},setPalette(M){l.deep.copy(v(M,1,.25)),l.crest.copy(v(M,2,0)),l.bg.set(M.bg),p.material.color.copy(v(M,0,.85)),o.material.color.copy(v(M,2,0)),c.material.color.copy(v(M,0,0)),u.material.color.copy(v(M,0,.1))},dispose(){E(t)}}}function Ge(){let t=new e.Scene,a=new e.PerspectiveCamera(50,1,.1,220);a.position.set(0,2,16);let s=T(44),r=Array.from({length:5},(m,n)=>{let o=[s()*6.28,s()*6.28,s()*6.28],c=3.2+n*1.6,u=-8-n*14,l=120+n*40,f=new e.Shape;f.moveTo(-l/2,-30);for(let g=-l/2;g<=l/2;g+=1.25){let M=Math.sin(g*.045+o[0])*.55+Math.sin(g*.13+o[1])*.3+Math.abs(Math.sin(g*.29+o[2]))*.25;f.lineTo(g,-2.5+n*1.2+M*c)}f.lineTo(l/2,-30),f.closePath();let h=new e.Mesh(new e.ShapeGeometry(f),new e.MeshBasicMaterial);return h.position.z=u,t.add(h),{mesh:h,i:n}}),i=new e.Mesh(new e.CircleGeometry(3.4,64),new e.MeshBasicMaterial);i.position.set(-14,14,-90),t.add(i);let p=Array.from({length:4},(m,n)=>{let o=new e.Mesh(new e.PlaneGeometry(160,5),new e.MeshBasicMaterial({transparent:!0,opacity:.35,depthWrite:!1}));return o.position.set(0,-1+n*2.2,-14-n*14),t.add(o),o});return{scene:t,camera:a,update(m){a.position.x=Math.sin(m*.035)*14,a.position.y=2+Math.sin(m*.05)*.6,a.lookAt(a.position.x*.4,2.5,-40),p.forEach((n,o)=>{n.position.x=Math.sin(m*.06+o*1.9)*12}),i.position.y=14+Math.sin(m*.02)*1.5},setPalette(m){r.forEach(n=>n.mesh.material.color.copy(v(m,[1,2,0,2,1][n.i],.1+n.i*.17))),i.material.color.copy(v(m,0,0)),p.forEach(n=>n.material.color.copy(v(m,2,.6)))},dispose(){E(t)}}}function De(){let t=new e.Scene,a=new e.PerspectiveCamera(60,1,.1,200);a.position.set(0,2.4,10),a.lookAt(0,3,-60);let s=90,d=45,r=41,i=T(55),p=new e.InstancedMesh(new e.BoxGeometry(90,.02,.07),new e.MeshBasicMaterial,d);p.frustumCulled=!1,t.add(p);let m=new e.InstancedMesh(new e.BoxGeometry(.05,.02,s+20),new e.MeshBasicMaterial,r);m.frustumCulled=!1,t.add(m);let n=new e.Object3D;for(let w=0;w<r;w++)n.position.set((w-(r-1)/2)*2.2,0,-s/2+5),n.updateMatrix(),m.setMatrixAt(w,n.matrix);let o=new e.Mesh(new e.CircleGeometry(13,72),new e.MeshBasicMaterial);o.position.set(0,9,-96),t.add(o);let c=Array.from({length:7},()=>{let w=new e.Mesh(new e.PlaneGeometry(30,.5),new e.MeshBasicMaterial);return w.position.z=-95.5,t.add(w),w}),u=70,l=new e.InstancedMesh(new e.BoxGeometry(1,1,1),new e.MeshBasicMaterial,u);l.frustumCulled=!1,t.add(l);let f=Array.from({length:u},()=>({x:(i()<.5?-1:1)*(7+i()*40),z:-40-i()*45,w:1.5+i()*3,h:2+Math.pow(i(),2)*16,mix:.35+i()*.4}));f.forEach((w,y)=>{n.position.set(w.x,w.h/2,w.z),n.scale.set(w.w,w.h,w.w),n.updateMatrix(),l.setMatrixAt(y,n.matrix)});let h=new e.Mesh(new e.OctahedronGeometry(1.1,0),new e.MeshBasicMaterial({transparent:!0,opacity:.9}));h.position.set(0,6.5,-18),t.add(h);let g={line:new e.Color,bg:new e.Color},M=new e.Color;return{scene:t,camera:a,update(w){for(let y=0;y<d;y++){let C=(y*(s/d)+w*7)%s-s+8;n.position.set(0,0,C),n.scale.set(1,1,1),n.updateMatrix(),p.setMatrixAt(y,n.matrix),p.setColorAt(y,M.copy(g.line).lerp(g.bg,Math.min(.92,-C/s)))}p.instanceMatrix.needsUpdate=!0,p.instanceColor&&(p.instanceColor.needsUpdate=!0),c.forEach((y,C)=>{let A=((C*1.6-w*.6)%11.2+11.2)%11.2;y.position.y=9-A,y.scale.y=.4+A/11.2*1.6}),h.rotation.set(w*.4,w*.6,0),h.position.y=6.5+Math.sin(w*.9)*.4},setPalette(w){g.line.copy(v(w,0,0)),g.bg.set(w.bg);for(let y=0;y<r;y++)m.setColorAt(y,v(w,0,.35));m.instanceColor&&(m.instanceColor.needsUpdate=!0),o.material.color.copy(v(w,2,0)),c.forEach(y=>y.material.color.set(w.bg)),f.forEach((y,C)=>l.setColorAt(C,v(w,1,y.mix))),l.instanceColor&&(l.instanceColor.needsUpdate=!0),h.material.color.copy(v(w,1,0))},dispose(){E(t)}}}return ye(Re);})();
+return OFBgEngine};
+/*OF-BG3D-END*/
+</script>
+<script>
 {
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -378,7 +455,7 @@ const PRESETS = {
   "Plain English": "Explain things simply and concretely for a smart non-specialist. Short paragraphs, examples, no jargon without a one-line definition.",
 };
 const TONE = { precise: "Be precise and literal; prefer the most likely interpretation and avoid speculation.", balanced: "Balance precision with helpful suggestions.", creative: "Explore alternatives and creative options freely, clearly labelled as ideas." };
-let sample = null, limits = null, ctl = null, effort = "", busy = false, answerOk = false;
+let sample = null, limits = null, ctl = null, effort = "", busy = false, answerOk = false, modelPath = "artifact"; // "artifact": Claude through the artifact runtime; "direct": a provider API with the user's key
 let turns = store.get("of.turns", []);
 let files = [];        // {name, text?, blob?, url?}
 $("#instr").value = store.get("of.instr", PRESETS["Reverse engineer"]);
@@ -403,9 +480,11 @@ function opts(extra = {}) {
 }
 const FILES_RULE = "When you write code, put each file in its own fenced block whose info line names the file, e.g. ```html index.html, ```css style.css, ```js game.js. Web apps and games should be runnable as plain HTML/CSS/JS (index.html entry) so they preview live. Always output complete files, never fragments or \"rest unchanged\".";
 function standing() { const t = $("#tone").value; return [$("#instr").value.trim(), t ? TONE[t] : "", missionText(), FILES_RULE].filter(Boolean).join("\n\n"); }
-function showApplied(r) { $("#applied").textContent = `Answered by ${r.modelApplied ?? "the " + r.modelTierApplied + " tier"}${effort ? ` · effort ${effort}` : ""}${r.truncated ? " · cut short" : ""}`; }
-const ERR = { not_granted: "Claude isn't allowed for this page. Allow it from the page's permissions to use the workbench.", sampling_disabled: "Claude isn't available for this account.", rate_limited: "Usage limit or too many requests right now. Try again in a little while.", session_expired: "Please sign in to Claude again.", refused: "Claude declined that request. Try rephrasing it.", prompt_too_large: "That's too much text at once. Attach fewer or smaller files.", image_rejected: "One of the images couldn't be used. Try a PNG or JPEG under 20 MB.", images_unavailable: "Images can't be sent from this view.", empty_completion: "Claude returned nothing. Try asking differently.", invalid_json: "The report came back malformed. Try again." };
-const errText = (e) => ERR[e?.code] ?? "Something went wrong reaching Claude. Try again.";
+function showApplied(r) { $("#applied").textContent = `Answered by ${r.modelApplied ?? "the " + r.modelTierApplied + " tier"}${effort && modelPath === "artifact" ? ` · effort ${effort}` : ""}${r.truncated ? " · cut short" : ""}`; }
+const ERR = { not_granted: "Claude isn't allowed for this page. Allow it from the page's permissions to use the workbench.", sampling_disabled: "Claude isn't available for this account.", rate_limited: "Usage limit or too many requests right now. Try again in a little while.", session_expired: "Please sign in to Claude again.", refused: "Claude declined that request. Try rephrasing it.", prompt_too_large: "That's too much text at once. Attach fewer or smaller files.", image_rejected: "One of the images couldn't be used. Try a PNG or JPEG under 20 MB.", images_unavailable: "Images can't be sent from this view.", empty_completion: "Claude returned nothing. Try asking differently.", invalid_json: "The report came back malformed. Try again.",
+  no_key: "Add an API key (or a local server's address) under Keys to chat.", no_model: "Choose a model for this provider under Keys.", auth: "The provider refused the key. Check it under Keys.",
+  network: "Couldn't reach the provider. Check the connection; a local server must also allow this page's origin (CORS, e.g. OLLAMA_ORIGINS=*).", http: "The provider returned an error." };
+const errText = (e) => (ERR[e?.code] ?? `Something went wrong reaching ${modelPath === "direct" ? "the model" : "Claude"}. Try again.`) + (modelPath === "direct" && e?.detail ? ` (${e.detail})` : "");
 
 /* ---- tiny safe Markdown: escape first, then format ---- */
 function md(src) {
@@ -736,6 +815,8 @@ $("#toolUse").onclick = () => { if (!$("#toolOut").classList.contains("err")) { 
 
 /* ---- Run: Python (Pyodide), JavaScript, TypeScript and SQLite, all inside this page ---- */
 const BASE = new URL(".", location.href).href;
+/** Where the Run tab's engines load from: rt/ next to the page (the artifact publishes them there), or the CDN copies the portable build names. */
+const RT = Object.assign({ pyodide: BASE + "rt/pyodide/", pyStdlib: "python_stdlib.zip.wasm", sqljs: BASE + "rt/", sucrase: BASE + "rt/sucrase.min.js", sucraseEsm: "" }, window.OF_RT);
 const LANGS = [
   { id: "python", label: "Python", stdin: "Ada", sample: 'import statistics, json\nnums = [3, 1, 4, 1, 5, 9, 2, 6]\nprint("mean", statistics.mean(nums), "median", statistics.median(nums))\nname = input("Name? ")\nprint(json.dumps({"hello": name, "total": sum(nums)}))' },
   { id: "js", label: "JavaScript", sample: 'const fib = (n) => (n < 2 ? n : fib(n - 1) + fib(n - 2));\nconsole.log("fib(20) =", fib(20));\nconsole.log([5, 3, 8].sort((a, b) => a - b));' },
@@ -745,18 +826,22 @@ const LANGS = [
 let runLang = LANGS[0], pyWorker = null, pySeq = 0, SQL = null, sqlDb = null, running = null;
 const loadScript = (src) => new Promise((ok, no) => {
   if (document.querySelector(`script[data-rt="${src}"]`)) return ok();
-  const el = document.createElement("script"); el.src = BASE + src; el.dataset.rt = src; el.onload = ok; el.onerror = () => no(new Error(`Couldn't load ${src}`)); document.head.append(el);
+  const el = document.createElement("script"); el.src = new URL(src, BASE).href; el.dataset.rt = src; el.onload = ok; el.onerror = () => no(new Error(`Couldn't load ${src}`)); document.head.append(el);
 });
 const workerOf = (fn) => new Worker(URL.createObjectURL(new Blob([`(${fn})()`], { type: "text/javascript" })));
 function pyMain() {
   let py = null;
+  // Pyodide (loaded as an ES module) treats a worker where importScripts("data:…") succeeds as a classic worker and refuses to start. The
+  // artifact frame's policy already blocks data: scripts; a page opened from disk does not, and module workers can't start from blob: there.
+  // Refusing data: here gives every page the artifact's behaviour; nothing in this worker loads a data: script.
+  const imp = self.importScripts; self.importScripts = (...urls) => { if (urls.some((u) => /^data:/i.test(String(u)))) throw new Error("data: scripts are not loaded in this worker"); return imp.apply(self, urls); };
   self.onmessage = async (e) => {
-    const { id, code, stdin, base } = e.data; const post = (m) => postMessage({ id, ...m });
+    const { id, code, stdin, rt } = e.data; const post = (m) => postMessage({ id, ...m });
     try {
       if (!py) {
         post({ status: "Starting Python: about 13 MB the first time, then cached…" });
-        const m = await import(base + "rt/pyodide/pyodide.mjs");
-        py = await m.loadPyodide({ indexURL: base + "rt/pyodide/", stdLibURL: base + "rt/pyodide/python_stdlib.zip.wasm" }); // stdlib zip served under a web media type artifacts accept
+        const m = await import(rt.pyodide + "pyodide.mjs");
+        py = await m.loadPyodide({ indexURL: rt.pyodide, stdLibURL: rt.pyodide + rt.pyStdlib }); // the artifact serves the stdlib zip under a web media type it accepts
         post({ status: "Python " + py.runPython("import sys; sys.version.split()[0]") + " ready" });
       }
       const lines = String(stdin || "").split("\n"); let i = 0;
@@ -788,7 +873,7 @@ function runPython(code, stdin, sink) {
     pyWorker ??= workerOf(pyMain); const w = pyWorker, id = ++pySeq;
     const h = (e) => { if (e.data.id !== id) return; if (e.data.done) { w.removeEventListener("message", h); resolve(e.data.code); } else if (e.data.status) sink("status", e.data.status); else sink(e.data.stream, e.data.text); };
     w.addEventListener("message", h); w.onerror = (e) => { sink("stderr", String(e.message || "worker error") + "\n"); resolve(2); };
-    w.postMessage({ id, code, stdin, base: BASE });
+    w.postMessage({ id, code, stdin, rt: { pyodide: RT.pyodide, pyStdlib: RT.pyStdlib } });
     running = { kill: () => { w.terminate(); if (pyWorker === w) pyWorker = null; resolve(130); } };
   });
 }
@@ -809,7 +894,7 @@ function sqlTable(r) {
   return [line(r.columns), w.map((n) => "-".repeat(n)).join("  "), ...rows.map(line)].join("\n") + `\n(${rows.length} row${rows.length === 1 ? "" : "s"})\n`;
 }
 async function runSql(code, sink) {
-  if (!SQL) { sink("status", "Loading SQLite…"); await loadScript("rt/sql-wasm.js"); SQL = await initSqlJs({ locateFile: (f) => BASE + "rt/" + f }); }
+  if (!SQL) { sink("status", "Loading SQLite…"); await loadScript(RT.sqljs + "sql-wasm.js"); SQL = await initSqlJs({ locateFile: (f) => RT.sqljs + f }); }
   sqlDb ??= new SQL.Database();
   try { const res = sqlDb.exec(code); if (!res.length) sink("stdout", `OK · ${sqlDb.getRowsModified()} row(s) changed\n`); for (const r of res) sink("stdout", sqlTable(r)); return 0; }
   catch (e) { sink("stderr", String(e.message || e) + "\n"); return 1; }
@@ -822,7 +907,11 @@ async function execCode(lang, code, stdin = "", onOut = () => {}) {
     if (lang === "python") rc = await runPython(code, stdin, sink);
     else if (lang === "js" || lang === "ts") {
       let src = code;
-      if (lang === "ts") { await loadScript("rt/sucrase.min.js"); src = self.sucraseTransform(code, /<[A-Za-z][^>]*>/.test(code)); }
+      if (lang === "ts") {
+        if (RT.sucraseEsm && !self.sucraseTransform) { const { transform } = await import(RT.sucraseEsm); self.sucraseTransform = (c, jsx) => transform(c, { transforms: jsx ? ["typescript", "jsx"] : ["typescript"], production: true }).code; }
+        else await loadScript(RT.sucrase);
+        src = self.sucraseTransform(code, /<[A-Za-z][^>]*>/.test(code));
+      }
       rc = await runJs(src, stdin, sink);
     } else if (lang === "sql") rc = await runSql(code, sink);
     else { sink("stderr", `There's no ${lang} runner in this page.\n`); rc = 127; }
@@ -1007,10 +1096,9 @@ for (const [el, after] of [["#q"], ["#steerText"], ["#paste", () => labFilesNote
 
 /* ---- appearance: mode, palette (theme-factory presets), background ---- */
 const PALS = (() => { try { return JSON.parse(document.querySelector("style").textContent.match(/OF-PALETTE-META (\[.*?\]) \*\//)[1]).filter((p) => /^[a-z]+$/.test(p.id) && p.swatch.every((c) => /^#[0-9a-f]{6}$/i.test(c))); } catch { return []; } })();
-const look = Object.assign({ mode: "", pal: "", bg: "" }, store.get("of.look", {}));
+const look = Object.assign({ mode: "", pal: "", bg: "none" }, store.get("of.look", {}));
 if (look.pal && !PALS.some((p) => p.id === look.pal)) look.pal = "";
 $("#pal").innerHTML = [{ id: "", name: "OmniForge (default)", swatch: ["#090b10", "#8b7bff", "#4fe0c8", "#f6f7fa"] }, ...PALS].map((p) => `<button type="button" data-v="${p.id}" aria-label="${esc(p.name)}" title="${esc(p.name)}" aria-pressed="false">${p.swatch.map((c) => `<span style="background:${c}"></span>`).join("")}</button>`).join("");
-let bgStop = null, bgToken = 0;
 function applyLook() {
   const r = document.documentElement;
   if (look.mode) r.dataset.theme = look.mode; else delete r.dataset.theme;
@@ -1020,58 +1108,64 @@ function applyLook() {
   $("#bgSel").value = look.bg;
   store.set("of.look", look);
 }
-$("#modeSeg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; look.mode = b.dataset.v; applyLook(); };
-$("#pal").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; look.pal = b.dataset.v; applyLook(); if (look.bg) setBg(look.bg); };
+$("#modeSeg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; look.mode = b.dataset.v; applyLook(); bgRefresh(); };
+$("#pal").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; look.pal = b.dataset.v; applyLook(); bgRefresh(); };
 $("#bgSel").onchange = () => { look.bg = $("#bgSel").value; applyLook(); setBg(look.bg); };
 const cssVar = (n) => { const t = document.createElement("span"); t.style.color = `var(${n})`; t.hidden = true; document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return c; };
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+/* Backgrounds: exactly the web app's list, scrim maths and 3D scenes (generated block OF-BG3D, from apps/web). Each one sits behind the
+   page under a scrim of the theme's own background colour: safeReveal says how much may show through before any text colour on the page
+   background would drop below its contrast minimum, and the strength slider only ranges within that. */
+const BGX = window.OFBg ?? null;
+const BG_LIST = BGX?.BACKGROUNDS ?? [{ id: "none", label: "None", three: false, hint: "" }];
+$("#bgSel").innerHTML = BG_LIST.map((b) => `<option value="${esc(b.id)}" title="${esc(b.hint)}">${esc(b.label)}</option>`).join("");
+{ const was = { "": "none", stars: "starfield" }[look.bg]; if (was) look.bg = was; } // names an earlier version of this page saved
+if (!BG_LIST.some((b) => b.id === look.bg)) look.bg = "none";
+if (!Number.isFinite(look.bgI)) look.bgI = BGX?.DEFAULT_BG_INTENSITY ?? 60;
+$("#bgInt").value = String(look.bgI);
+let bgEngine = null, bgToken = 0;
+const rgbHex = (c) => { const m = String(c).match(/rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/i); return m ? "#" + [m[1], m[2], m[3]].map((x) => Math.round(+x).toString(16).padStart(2, "0")).join("") : c; };
+/** The page's resolved colours under the names backgrounds.ts reads (this page has no separate faint or info colour: muted and warn stand in). */
+function bgVars() { const v = { bg: cssVar("--bg"), surface: cssVar("--surface"), fg: cssVar("--ink"), muted: cssVar("--muted"), accent: cssVar("--acc"), teal: cssVar("--teal"), info: cssVar("--warn") }; for (const k in v) v[k] = rgbHex(v[k]); v.faint = v.muted; return v; }
+function bgLook() {
+  const v = bgVars(); const reveal = BGX.revealFor(look.bgI, BGX.safeReveal(v)); const c = BGX.drawPalette(v);
+  return { reveal, palette: { bg: v.bg, colors: [c[0] ?? v.bg, c[1] ?? c[0] ?? v.bg, c[2] ?? c[0] ?? v.bg] } };
+}
+const bgNote = (t) => { $("#bgNote").textContent = t; };
+const STILL = "Your system asks for reduced motion, so this background shows one still frame.";
+/** Scrim, colours and engine palette for the current theme and strength, without restarting the scene. */
+function bgRefresh() {
+  const el = $("#bgfx"); if (!el || !BGX || el.dataset.background === "none") return;
+  const { reveal, palette } = bgLook();
+  palette.colors.forEach((c, i) => el.style.setProperty(`--bg-c${i + 1}`, c));
+  el.dataset.reveal = reveal.toFixed(2); el.querySelector(".bg-scrim").style.opacity = String(1 - reveal);
+  bgEngine?.setPalette(palette);
+}
 function setBg(k) {
-  bgStop?.(); bgStop = null; const token = ++bgToken;
+  bgEngine?.dispose(); bgEngine = null; const token = ++bgToken;
   let el = $("#bgfx"); if (!el) { el = document.createElement("div"); el.id = "bgfx"; el.setAttribute("aria-hidden", "true"); document.body.prepend(el); }
-  el.replaceChildren(); el.dataset.k = k; el.dataset.renderer = k === "stars" ? "canvas2d" : k === "waves" ? "loading" : k ? "css" : "none";
-  document.documentElement.classList.toggle("fx", !!k);
-  $("#bgNote").textContent = k && reduceMotion.matches && /aurora|stars|waves/.test(k) ? "Your system asks for reduced motion, so this background stays still." : "";
-  if (k === "stars") bgStop = starfield(el);
-  if (k === "waves") { let stop = null; bgStop = () => { bgToken++; stop?.(); }; waves3d(el, token).then((s) => { if (token === bgToken) stop = s; else s?.(); }); }
+  const def = BG_LIST.find((b) => b.id === k);
+  el.replaceChildren(); el.dataset.background = def && BGX ? k : "none";
+  document.documentElement.classList.toggle("fx", el.dataset.background !== "none");
+  bgNote(!BGX ? "The backgrounds did not load in this page." : "");
+  if (el.dataset.background === "none") { el.hidden = true; el.dataset.renderer = "none"; return; }
+  el.hidden = false;
+  const fill = document.createElement("div"), scrim = document.createElement("div"); scrim.className = "bg-scrim";
+  if (!def.three) { fill.className = k === "grid" ? "bg-css-grid" : "bg-css-gradient"; el.append(fill, scrim); el.dataset.renderer = "css"; bgRefresh(); return; }
+  const host = document.createElement("div"); el.append(host, scrim); el.dataset.renderer = "pending"; bgRefresh();
+  const css = (why) => { if (token !== bgToken) return; fill.className = "bg-css-gradient"; host.replaceWith(fill); el.dataset.renderer = "css"; bgNote(`${why}, so the gradient shows instead.`); };
+  const animate = !reduceMotion.matches;
+  if (!animate) bgNote(STILL);
+  BGX.engine()
+    .then((E) => (token === bgToken ? E.startBackground(host, { kind: k, palette: bgLook().palette, animate }) : null))
+    .then((e) => { if (token !== bgToken) { e?.dispose(); return; } if (!e) return css("WebGL is off in this browser"); bgEngine = e; el.dataset.renderer = e.renderer; })
+    .catch(() => css("three.js could not load here (offline, or the CDN is blocked)"));
 }
-function loop(draw) { let raf = 0, last = performance.now(); const tick = (t) => { raf = requestAnimationFrame(tick); if (document.hidden) { last = t; return; } draw(Math.min(0.05, (t - last) / 1000), t / 1000); last = t; }; if (reduceMotion.matches) draw(0, 0); else raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf); }
-function starfield(el) {
-  const cv = document.createElement("canvas"); el.append(cv); const g = cv.getContext("2d"); if (!g) return null;
-  let w = 0, h = 0, stars = []; const acc = cssVar("--acc"), ink = cssVar("--ink");
-  const size = () => { const dpr = Math.min(2, devicePixelRatio || 1); w = cv.clientWidth; h = cv.clientHeight; cv.width = w * dpr; cv.height = h * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); stars = Array.from({ length: Math.min(260, Math.round((w * h) / 5200)) }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() })); };
-  size(); const ro = new ResizeObserver(size); ro.observe(cv);
-  const stop = loop((dt) => {
-    g.clearRect(0, 0, w, h);
-    for (const s of stars) {
-      s.z -= dt * 0.06; if (s.z <= 0.02) { s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1; s.z = 1; }
-      const px = w / 2 + (s.x / s.z) * w * 0.35, py = h / 2 + (s.y / s.z) * h * 0.35; if (px < 0 || px > w || py < 0 || py > h) continue;
-      const r = Math.max(0.4, (1 - s.z) * 2.2); g.globalAlpha = Math.min(0.9, (1 - s.z) * 1.1); g.fillStyle = s.z < 0.3 ? acc : ink; g.beginPath(); g.arc(px, py, r, 0, 6.283); g.fill();
-    }
-  });
-  return () => { stop(); ro.disconnect(); };
-}
-const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js";
-async function waves3d(el, token) {
-  const fallback = (why) => { if (token !== bgToken) return null; el.dataset.k = "aurora"; el.dataset.renderer = "css"; $("#bgNote").textContent = `${why}, so this shows the Aurora background instead.`; return null; };
-  { const probe = document.createElement("canvas"); let gl = null; try { gl = probe.getContext("webgl2") || probe.getContext("webgl"); } catch {} if (!gl) return fallback("WebGL is off in this browser"); gl.getExtension("WEBGL_lose_context")?.loseContext(); }
-  let THREE; try { THREE = await import(THREE_URL); } catch { return fallback("three.js could not load here"); }
-  if (token !== bgToken) return null;
-  let renderer; try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" }); } catch { return fallback("WebGL is off in this browser"); }
-  el.append(renderer.domElement); el.dataset.renderer = "webgl";
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 0.1, 200); cam.position.set(0, 7, 16); cam.lookAt(0, 0, -6);
-  const N = 90, geo = new THREE.PlaneGeometry(60, 60, N, N); geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.PointsMaterial({ size: 0.09, color: new THREE.Color(cssVar("--acc")), transparent: true, opacity: 0.85 });
-  scene.add(new THREE.Points(geo, mat));
-  const pos = geo.attributes.position, base = Float32Array.from(pos.array);
-  const size = () => { const w = el.clientWidth, h = el.clientHeight; renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.setSize(w, h, false); cam.aspect = w / Math.max(1, h); cam.updateProjectionMatrix(); };
-  size(); const ro = new ResizeObserver(size); ro.observe(el);
-  const stop = loop((dt, t) => {
-    for (let i = 0; i < pos.count; i++) { const x = base[i * 3], z = base[i * 3 + 2]; pos.array[i * 3 + 1] = Math.sin(x * 0.35 + t * 0.9) * 0.6 + Math.cos(z * 0.3 + t * 0.7) * 0.6; }
-    pos.needsUpdate = true; renderer.render(scene, cam);
-  });
-  return () => { stop(); ro.disconnect(); geo.dispose(); mat.dispose(); renderer.dispose(); };
-}
-applyLook(); if (look.bg) setBg(look.bg);
+$("#bgInt").oninput = () => { look.bgI = Number($("#bgInt").value); store.set("of.look", look); bgRefresh(); };
+reduceMotion.addEventListener?.("change", () => { bgEngine?.setAnimate(!reduceMotion.matches); bgNote(reduceMotion.matches && bgEngine ? STILL : ""); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => requestAnimationFrame(bgRefresh));
+applyLook(); setBg(look.bg);
 
 /* ---- Devices: what is plugged into this computer (read-only) ---- */
 const D = window.OFDev ?? null;
@@ -1210,13 +1304,198 @@ desktopReady = (async () => {
   desktop = await window.claude?.use?.("desktop").catch(() => null) ?? null;
   if (desktop?.app?.dock) desktop.app.dock.setIcon(drawIcon()).catch(() => {});
 })();
+/* ---- models: the artifact runtime when this page runs inside Claude, otherwise the provider the user picks, called directly with their key ---- */
+const PROVIDERS = {
+  anthropic: { label: "Anthropic", api: "anthropic", base: "https://api.anthropic.com/v1", tools: true, hint: "Calls api.anthropic.com from this page (it sends Anthropic's direct-browser-access header)." },
+  openai: { label: "OpenAI", api: "openai", base: "https://api.openai.com/v1", tools: true, hint: "Calls api.openai.com from this page." },
+  openrouter: { label: "OpenRouter", api: "openai", base: "https://openrouter.ai/api/v1", tools: true, hint: "Calls openrouter.ai from this page; model ids look like vendor/model." },
+  gemini: { label: "Google Gemini", api: "gemini", base: "https://generativelanguage.googleapis.com/v1beta", tools: false, hint: "Calls the Gemini API from this page. Attached files go in as text (no file tools)." },
+  custom: { label: "OpenAI-compatible (Ollama, LM Studio…)", api: "openai", base: "", tools: false, custom: true, hint: "Any server with /v1/chat/completions, e.g. Ollama at http://localhost:11434/v1 or LM Studio at http://localhost:1234/v1. The server must allow this page's origin (Ollama: OLLAMA_ORIGINS=*)." },
+};
+const KEYS = "of.providers"; // { active, <provider id>: { key, model, base? } } in this browser's localStorage only
+const keyStore = { get() { const c = store.get(KEYS, {}); return c && typeof c === "object" ? c : {}; }, set(c) { store.set(KEYS, c); }, forget() { try { localStorage.removeItem(KEYS); } catch {} } };
+function activeProvider() { const c = keyStore.get(); return PROVIDERS[c.active] ? { id: c.active, ...PROVIDERS[c.active], ...(c[c.active] ?? {}) } : null; }
+const baseOf = (p) => String(p.custom ? p.base || "" : p.base).trim().replace(/\/+$/, "");
+const fail = (code, detail, text) => Object.assign(new Error(detail || code), { code, detail, text });
+/** A specific Claude model picked in the rig applies to Anthropic; tiers (and Claude ids on other providers) use the model saved under Keys. */
+const modelFor = (p, o) => (o.model && !(p.id !== "anthropic" && /^claude-/.test(o.model)) ? o.model : p.model || "");
+function toMessages(input) {
+  const list = typeof input === "string" ? [{ role: "user", content: input }] : input.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content ?? "") }));
+  const out = []; for (const m of list) { const last = out.at(-1); if (last?.role === m.role) last.content += "\n\n" + m.content; else out.push({ ...m }); }
+  if (out[0]?.role !== "user") out.unshift({ role: "user", content: "(continuing the conversation)" });
+  return out;
+}
+const blob64 = async (b) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+async function* sseData(res) {
+  const rd = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+  const take = (chunk) => chunk.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).replace(/^ /, "")).join("\n");
+  for (;;) {
+    const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
+    for (let m; (m = /\r?\n\r?\n/.exec(buf)); ) { const d = take(buf.slice(0, m.index)); buf = buf.slice(m.index + m[0].length); if (d) yield d; }
+  }
+  const d = take(buf); if (d) yield d;
+}
+async function apiFetch(url, init, signal) {
+  let res; try { res = await fetch(url, { ...init, signal }); } catch (e) { throw signal?.aborted ? fail("cancelled") : fail("network", String(e?.message ?? e)); }
+  if (!res.ok) {
+    let msg = ""; try { const t = await res.text(); try { const j = JSON.parse(t); msg = j?.error?.message ?? j?.message ?? t; } catch { msg = t; } } catch {}
+    throw fail(res.status === 401 || res.status === 403 ? "auth" : res.status === 429 ? "rate_limited" : res.status === 413 ? "prompt_too_large" : "http", `HTTP ${res.status}${msg ? `: ${String(msg).slice(0, 300)}` : ""}`);
+  }
+  return res;
+}
+const isSse = (res) => /event-stream/i.test(res.headers.get("content-type") ?? "");
+async function callTool(tools, name, input) {
+  const t = tools.find((x) => x.name === name); if (!t) return { error: true, out: `No tool named ${name}` };
+  try { const r = await t.execute(input ?? {}); return { error: false, out: typeof r === "string" ? r : JSON.stringify(r) }; } catch (e) { return { error: true, out: String(e?.message ?? e) }; }
+}
+const MAX_ROUNDS = 16;
+/** Each adapter streams text through emit(delta) and runs tool calls until the model stops asking for them. */
+const ADAPTERS = {
+  async openai(p, model, msgs, imgs, tools, signal, emit) {
+    const headers = { "content-type": "application/json", ...(p.key ? { authorization: `Bearer ${p.key}` } : {}), ...(p.id === "openrouter" ? { "x-title": "OmniForge RE" } : {}) };
+    const messages = msgs.map((m) => ({ ...m }));
+    if (imgs.length) { const last = messages.at(-1); last.content = [{ type: "text", text: last.content }, ...imgs.map((i) => ({ type: "image_url", image_url: { url: `data:${i.type};base64,${i.data}` } }))]; }
+    const defs = tools?.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema ?? { type: "object", properties: {} } } }));
+    let truncated = false;
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const res = await apiFetch(`${baseOf(p)}/chat/completions`, { method: "POST", headers, body: JSON.stringify({ model, messages, stream: true, ...(defs ? { tools: defs } : {}) }) }, signal);
+      let text = "", finish = null; const calls = [];
+      if (!isSse(res)) { const j = await res.json(); const ch = j.choices?.[0] ?? {}; text = ch.message?.content ?? ""; if (text) emit(text); finish = ch.finish_reason; for (const c of ch.message?.tool_calls ?? []) calls.push({ id: c.id, name: c.function?.name ?? "", args: c.function?.arguments ?? "" }); }
+      else for await (const d of sseData(res)) {
+        if (d.trim() === "[DONE]") break;
+        let j; try { j = JSON.parse(d); } catch { continue; }
+        if (j.error) throw fail("http", String(j.error.message ?? j.error));
+        const ch = j.choices?.[0]; if (!ch) continue;
+        if (ch.delta?.content) { text += ch.delta.content; emit(ch.delta.content); }
+        for (const tc of ch.delta?.tool_calls ?? []) { const c = (calls[tc.index ?? 0] ??= { id: "", name: "", args: "" }); if (tc.id) c.id = tc.id; if (tc.function?.name) c.name += tc.function.name; if (tc.function?.arguments) c.args += tc.function.arguments; }
+        if (ch.finish_reason) finish = ch.finish_reason;
+      }
+      truncated = finish === "length";
+      const todo = calls.filter((c) => c?.name);
+      if (!tools || !todo.length) return { truncated };
+      messages.push({ role: "assistant", content: text || null, tool_calls: todo.map((c, i) => ({ id: c.id || `call_${round}_${i}`, type: "function", function: { name: c.name, arguments: c.args || "{}" } })) });
+      for (const [i, c] of todo.entries()) { let input = {}; try { input = JSON.parse(c.args || "{}"); } catch {} const r = await callTool(tools, c.name, input); messages.push({ role: "tool", tool_call_id: c.id || `call_${round}_${i}`, content: r.out }); }
+      if (text) emit("\n\n");
+    }
+    return { truncated };
+  },
+  async anthropic(p, model, msgs, imgs, tools, signal, emit) {
+    const headers = { "content-type": "application/json", "x-api-key": p.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
+    const messages = msgs.map((m) => ({ ...m }));
+    if (imgs.length) { const last = messages.at(-1); last.content = [...imgs.map((i) => ({ type: "image", source: { type: "base64", media_type: i.type, data: i.data } })), { type: "text", text: last.content }]; }
+    const defs = tools?.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema ?? { type: "object", properties: {} } }));
+    let truncated = false;
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const res = await apiFetch(`${baseOf(p)}/messages`, { method: "POST", headers, body: JSON.stringify({ model, max_tokens: 8192, messages, stream: true, ...(defs ? { tools: defs } : {}) }) }, signal);
+      const blocks = []; let stop = null;
+      if (!isSse(res)) { const j = await res.json(); for (const b of j.content ?? []) { blocks.push(b.type === "tool_use" ? { type: "tool_use", id: b.id, name: b.name, json: JSON.stringify(b.input ?? {}) } : { type: b.type, text: b.text ?? "" }); if (b.text) emit(b.text); } stop = j.stop_reason; }
+      else for await (const d of sseData(res)) {
+        let j; try { j = JSON.parse(d); } catch { continue; }
+        if (j.type === "error") throw fail(/overloaded|rate/i.test(j.error?.type ?? "") ? "rate_limited" : "http", String(j.error?.message ?? "stream error"));
+        if (j.type === "content_block_start") blocks[j.index] = j.content_block?.type === "tool_use" ? { type: "tool_use", id: j.content_block.id, name: j.content_block.name, json: "" } : { type: j.content_block?.type ?? "text", text: j.content_block?.text ?? "" };
+        else if (j.type === "content_block_delta") { const b = blocks[j.index]; if (!b) continue; if (j.delta?.type === "text_delta") { b.text += j.delta.text; emit(j.delta.text); } else if (j.delta?.type === "input_json_delta") b.json += j.delta.partial_json ?? ""; }
+        else if (j.type === "message_delta" && j.delta?.stop_reason) stop = j.delta.stop_reason;
+      }
+      truncated = stop === "max_tokens";
+      const uses = blocks.filter((b) => b?.type === "tool_use");
+      if (!tools || !uses.length) return { truncated };
+      messages.push({ role: "assistant", content: blocks.filter(Boolean).flatMap((b) => b.type === "tool_use" ? [{ type: "tool_use", id: b.id, name: b.name, input: (() => { try { return JSON.parse(b.json || "{}"); } catch { return {}; } })() }] : b.type === "text" && b.text ? [{ type: "text", text: b.text }] : []) });
+      const results = []; for (const u of uses) { let input = {}; try { input = JSON.parse(u.json || "{}"); } catch {} const r = await callTool(tools, u.name, input); results.push({ type: "tool_result", tool_use_id: u.id, content: r.out, ...(r.error ? { is_error: true } : {}) }); }
+      messages.push({ role: "user", content: results });
+      if (blocks.some((b) => b?.text)) emit("\n\n");
+    }
+    return { truncated };
+  },
+  async gemini(p, model, msgs, imgs, tools, signal, emit) {
+    const contents = msgs.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+    if (imgs.length) contents.at(-1).parts.push(...imgs.map((i) => ({ inline_data: { mime_type: i.type, data: i.data } })));
+    const res = await apiFetch(`${baseOf(p)}/models/${encodeURIComponent(model.replace(/^models\//, ""))}:streamGenerateContent?alt=sse`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": p.key }, body: JSON.stringify({ contents }) }, signal);
+    let finish = null;
+    const take = (j) => { if (j.error) throw fail("http", String(j.error.message ?? "error")); const c = j.candidates?.[0]; for (const part of c?.content?.parts ?? []) if (part.text && !part.thought) emit(part.text); if (c?.finishReason) finish = c.finishReason; };
+    if (!isSse(res)) { const j = await res.json(); for (const x of Array.isArray(j) ? j : [j]) take(x); }
+    else for await (const d of sseData(res)) { let j; try { j = JSON.parse(d); } catch { continue; } take(j); }
+    return { truncated: finish === "MAX_TOKENS" };
+  },
+};
+function parseJsonReply(t) {
+  const fenced = String(t).match(/```(?:json)?\s*\n?([\s\S]*?)```/);
+  for (const c of [fenced?.[1], String(t)]) { if (!c) continue; try { return JSON.parse(c); } catch {} const a = c.indexOf("{"), b = c.lastIndexOf("}"); if (a >= 0 && b > a) { try { return JSON.parse(c.slice(a, b + 1)); } catch {} } }
+  throw fail("invalid_json");
+}
+/** The same call shape as the artifact runtime's `sample` (text or messages in, { text, modelApplied, truncated } out, onText while it streams). */
+function directSample() {
+  const run = async (input, o = {}) => {
+    const p = activeProvider();
+    if (!p || (p.custom ? !baseOf(p) : !p.key)) throw fail("no_key");
+    const model = modelFor(p, o); if (!model) throw fail("no_model");
+    const imgs = o.images?.length ? await Promise.all(o.images.map(async (b) => ({ type: b.type || "image/png", data: await blob64(b) }))) : [];
+    let all = ""; const emit = (d) => { all += d; o.onText?.({ text: all }); };
+    try {
+      const r = await ADAPTERS[p.api](p, model, toMessages(input), imgs, p.tools && o.tools?.length ? o.tools : null, o.signal, emit);
+      if (!all.trim()) throw fail("empty_completion");
+      return { text: all.trim(), modelApplied: `${model} · ${p.label}`, truncated: r.truncated };
+    } catch (e) {
+      if (o.signal?.aborted || e?.name === "AbortError" || e?.code === "cancelled") throw fail("cancelled", "", all);
+      e.text ??= all; throw e;
+    }
+  };
+  run.json = async (prompt, o) => parseJsonReply((await run(prompt, o)).text);
+  run.limits = async () => ({ images: { maxCount: 4 }, tools: !!activeProvider()?.tools, modelTiers: ["quick", "default", "complex"] });
+  return run;
+}
+/** Downloads outside Claude: an ordinary browser download of the same file. */
+const browserDownloads = { async save({ filename, data }) { const b = data instanceof Blob ? data : new Blob([data], { type: "application/octet-stream" }); const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(b), download: filename }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30_000); } };
+
+/* ---- Keys panel (only outside Claude) ---- */
+$("#kProv").innerHTML = Object.entries(PROVIDERS).map(([id, p]) => `<option value="${id}">${esc(p.label)}</option>`).join("");
+function keysFill(id) {
+  const c = keyStore.get(), p = PROVIDERS[id], v = c[id] ?? {};
+  $("#kProv").value = id; $("#kBaseRow").hidden = !p.custom; $("#kBase").value = v.base ?? "";
+  $("#kKey").value = v.key ?? ""; $("#kKeyL").textContent = p.custom ? "API key (optional for a local server)" : "API key";
+  $("#kModel").value = v.model ?? ""; $("#kModels").innerHTML = ""; $("#kHint").textContent = p.hint;
+}
+function readyText() { const p = activeProvider(); return p ? `Ready · ${p.label}${p.model ? ` · ${p.model}` : ""}. Messages go straight to that provider with your key.` : "Add an API key (or a local server) under Keys to chat. Keys stay on this device."; }
+$("#kProv").onchange = () => keysFill($("#kProv").value);
+$("#kSave").onclick = async () => {
+  const id = $("#kProv").value, p = PROVIDERS[id], c = keyStore.get();
+  const v = { key: $("#kKey").value.trim(), model: $("#kModel").value.trim(), ...(p.custom ? { base: $("#kBase").value.trim().replace(/\/+$/, "") } : {}) };
+  if (p.custom ? !/^https?:\/\/\S+$/.test(v.base) : !v.key) { $("#kStatus").textContent = p.custom ? "Enter the server's base URL, e.g. http://localhost:11434/v1." : "Paste a key first."; return; }
+  if (!v.model) { $("#kStatus").textContent = "Enter a model id, or use Load models."; return; }
+  c.active = id; c[id] = v; keyStore.set(c);
+  limits = await sample.limits(); $("#kStatus").textContent = `Saved on this device. Using ${p.label} · ${v.model}.`; setStatus(readyText());
+};
+$("#kForget").onclick = () => { keyStore.forget(); keysFill($("#kProv").value); limits = { images: { maxCount: 4 }, tools: false }; $("#kStatus").textContent = "Keys and server addresses forgotten on this device."; setStatus(readyText()); };
+$("#kLoad").onclick = async () => {
+  const id = $("#kProv").value, p = { id, ...PROVIDERS[id], key: $("#kKey").value.trim(), base: PROVIDERS[id].custom ? $("#kBase").value.trim() : PROVIDERS[id].base };
+  $("#kStatus").textContent = "Loading models…";
+  try {
+    const headers = p.api === "anthropic" ? { "x-api-key": p.key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" } : p.api === "gemini" ? { "x-goog-api-key": p.key } : p.key ? { authorization: `Bearer ${p.key}` } : {};
+    const j = await (await apiFetch(`${baseOf(p)}/models${p.api === "gemini" ? "?pageSize=1000" : p.api === "anthropic" ? "?limit=1000" : ""}`, { headers }, undefined)).json();
+    const ids = p.api === "gemini" ? (j.models ?? []).filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent")).map((m) => String(m.name).replace(/^models\//, "")) : (j.data ?? []).map((m) => String(m.id));
+    $("#kModels").innerHTML = ids.slice(0, 500).map((m) => `<option value="${esc(m)}"></option>`).join("");
+    $("#kStatus").textContent = ids.length ? `${ids.length} models: pick one in the Model box.` : "The provider listed no models.";
+  } catch (e) { $("#kStatus").textContent = `${ERR[e?.code] ?? "Couldn't list models."}${e?.detail ? ` (${e.detail})` : ""}`; }
+};
+$("#keysBtn").onclick = () => { const k = $("#keys"); k.open = true; k.scrollIntoView({ block: "start", behavior: "smooth" }); $("#kProv").focus({ preventScroll: true }); };
+
 (async () => {
-  downloads = await window.claude?.use?.("downloads").catch(() => null) ?? null;
-  if (!downloads) $("#dl").hidden = true;
-  sample = await window.claude?.use?.("sample").catch(() => null) ?? null;
-  limits = sample ? await sample.limits().catch(() => null) : null;
-  if (!sample) setStatus("Open this page in Claude to use your Claude models.");
-  else setStatus(`Ready${limits?.images ? " · images on (paste or drop them)" : ""}${limits?.tools ? " · tools on" : ""}. The first message asks your permission.`);
+  if (typeof window.claude?.use === "function") {
+    downloads = await window.claude.use("downloads").catch(() => null) ?? null;
+    if (!downloads) $("#dl").hidden = true;
+    sample = await window.claude.use("sample").catch(() => null) ?? null;
+    limits = sample ? await sample.limits().catch(() => null) : null;
+    if (!sample) setStatus("Open this page in Claude to use your Claude models.");
+    else setStatus(`Ready${limits?.images ? " · images on (paste or drop them)" : ""}${limits?.tools ? " · tools on" : ""}. The first message asks your permission.`);
+    return;
+  }
+  modelPath = "direct"; downloads = browserDownloads; sample = directSample(); limits = await sample.limits();
+  document.documentElement.dataset.models = "direct";
+  $(".rig").prepend($("#keys")); $("#keys").hidden = false; $("#keysBtn").hidden = false; // first in the settings column (on a phone, the first thing below the tabs)
+  keysFill(activeProvider()?.id ?? "anthropic");
+  if (!activeProvider()) $("#keys").open = true;
+  $("#rigNote").textContent = "Outside Claude, this page calls the provider you choose under Keys directly, with your own key. Instructions and style go in as a standing first message. A specific Claude model above applies to Anthropic; tiers use the model saved under Keys. Effort and fast answers apply only inside Claude.";
+  if (window.OF_RT?.sucraseEsm) $("#runNote").textContent = "Python 3 (Pyodide with the standard library), JavaScript, TypeScript and SQLite run inside this page and cost no model usage. JavaScript works offline; Python, SQLite and TypeScript load their engines from cdn.jsdelivr.net the first time.";
+  setStatus(readyText());
 })();
 }
 </script>

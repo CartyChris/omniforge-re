@@ -3,19 +3,29 @@
  * Builds the generated parts of apps/claude-artifact/index.html (single-file artifact):
  *  1. OF-DEVICES: packages/core's device parsers + hostScan, bundled by esbuild into an IIFE (`window.OFDev`).
  *  2. OF-PALETTES: the 10 theme-factory palettes as light/dark token sets, derived in OKLCH, every text pair ≥ 4.5:1.
- * `--check` rebuilds in memory and fails if the file is stale or any contrast pair fails.
+ *  3. OF-IMPORTMAP + OF-BG3D: the web app's background list, scrim maths (apps/web/src/lib/backgrounds.ts) and 3D scene engine
+ *     (apps/web/src/components/fx/bg3d/engine.ts). `window.OFBg` holds the list and maths; `OFBg.engine()` loads three.js through
+ *     the import map (cdn.jsdelivr.net, the exact version apps/web depends on) and only then runs the engine, so nothing 3D loads
+ *     until a 3D background is chosen.
+ * It also writes the portable single-file build (apps/claude-artifact/dist/omniforge-portable.html, or `--out <file>`): the same page
+ * as a standalone document for file:// or any web server, with a web app manifest and icons inline. It never contains a key:
+ * keys are typed into the page and kept in that browser's localStorage.
+ * `--check` rebuilds in memory and fails if index.html is stale, any contrast pair fails, or the portable build fails its checks.
+ * `--portable-only [--out <file>]` writes only the portable file (index.html untouched).
  */
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HTML = path.join(ROOT, "apps/claude-artifact/index.html");
 const ENTRY = path.join(ROOT, "apps/claude-artifact/devices-entry.ts");
-const ESBUILD = path.join(ROOT, "apps/web/node_modules/.bin/esbuild");
-const check = process.argv.includes("--check");
-const fail = (m) => { console.error(`build-artifact: ${m}`); process.exit(1); };
+const WEB = path.join(ROOT, "apps/web");
+export const PORTABLE_OUT = path.join(ROOT, "apps/claude-artifact/dist/omniforge-portable.html");
+class BuildError extends Error {}
+const fail = (m) => { throw new BuildError(`build-artifact: ${m}`); };
 
 /* ---------------- colour maths (sRGB ↔ OKLab/OKLCH, WCAG contrast) ---------------- */
 const hex2rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -100,11 +110,72 @@ function palettesBlock() {
   return `${out.map((o) => o.css).join("\n")}\n/*OF-PALETTE-META ${JSON.stringify(meta)} */`;
 }
 
-function devicesBlock() {
-  if (!fs.existsSync(ESBUILD)) fail(`esbuild not found at ${ESBUILD} (run pnpm install)`);
-  const js = execFileSync(ESBUILD, [ENTRY, "--bundle", "--format=iife", "--global-name=OFDev", "--minify", "--target=es2022", "--legal-comments=none", "--charset=utf8"], { encoding: "utf8", maxBuffer: 32 << 20 });
-  if (/<\/script/i.test(js)) fail("bundle contains </script");
-  return js.trim();
+
+/* ---------------- esbuild (apps/web's copy) ---------------- */
+const webRequire = createRequire(path.join(WEB, "package.json"));
+function esbuild() {
+  try { return webRequire("esbuild"); } catch { return fail("esbuild not found under apps/web (run pnpm install)"); }
+}
+const common = { bundle: true, minify: true, target: "es2022", legalComments: "none", charset: "utf8", write: false, logLevel: "silent" };
+const noScriptClose = (js, what) => { if (/<\/script/i.test(js)) fail(`${what} bundle contains </script`); return js.trim(); };
+
+async function devicesBlock() {
+  const r = await esbuild().build({ ...common, entryPoints: [ENTRY], format: "iife", globalName: "OFDev" });
+  return noScriptClose(r.outputFiles[0].text, "devices");
+}
+
+/* ---------------- 3D backgrounds: the web app's own sources ---------------- */
+/** Exact versions apps/web depends on (the import map and the portable runtimes must match what the web app ships). */
+function webDep(name) {
+  const v = JSON.parse(fs.readFileSync(path.join(WEB, "package.json"), "utf8")).dependencies?.[name];
+  if (!/^\d+\.\d+\.\d+$/.test(v ?? "")) fail(`apps/web must pin an exact ${name} version (found ${v})`);
+  return v;
+}
+/** three's entry files for "three", "three/webgpu" and "three/tsl", read from its package.json exports (no .min.js is published). */
+export function threeImports() {
+  const version = webDep("three");
+  const dir = path.join(WEB, "node_modules/three"); // three's exports hide ./package.json, so read it from apps/web's install directly
+  if (!fs.existsSync(path.join(dir, "package.json"))) fail("three is not installed under apps/web (run pnpm install)");
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+  if (pkg.version !== version) fail(`installed three is ${pkg.version} but apps/web pins ${version} (run pnpm install)`);
+  const file = (e) => (typeof e === "string" ? e : e?.import ?? e?.default);
+  const map = { three: file(pkg.exports?.["."]), "three/webgpu": file(pkg.exports?.["./webgpu"]), "three/tsl": file(pkg.exports?.["./tsl"]) };
+  for (const [k, f] of Object.entries(map)) if (!f || !fs.existsSync(path.join(dir, f))) fail(`three@${version} has no file for ${k}`);
+  const cdn = `https://cdn.jsdelivr.net/npm/three@${version}/`;
+  return { version, dir, cdn, imports: Object.fromEntries(Object.entries(map).map(([k, f]) => [k, cdn + f.replace(/^\.\//, "")])) };
+}
+function importMapBlock() {
+  return `<script type="importmap">${JSON.stringify({ imports: threeImports().imports })}</script>`;
+}
+const WEB_SRC = path.join(WEB, "src");
+/** themes.ts imports lib/storage (IndexedDB at module load) only for applyTheme, which the artifact never calls: give it a no-op stand-in. */
+const storageStub = {
+  name: "of-storage-stub",
+  setup(b) {
+    b.onResolve({ filter: /(^|\/)storage(\.ts)?$/ }, (a) => (a.importer.startsWith(WEB_SRC) ? { path: "storage", namespace: "of-stub" } : undefined));
+    b.onLoad({ filter: /.*/, namespace: "of-stub" }, () => ({ contents: "export const ls={get:(k,d)=>d,set:()=>false,raw:()=>null,setRaw:()=>false};", loader: "js" }));
+  },
+};
+/** `three` comes from the import map at run time: inside OFBg.engine() it is the module object `__ofThree`. three/webgpu and three/tsl stay dynamic imports. */
+const threeFromScope = {
+  name: "of-three-scope",
+  setup(b) {
+    b.onResolve({ filter: /^three$/ }, () => ({ path: "three", namespace: "of-three" }));
+    b.onResolve({ filter: /^three\// }, (a) => ({ path: a.path, external: true }));
+    b.onLoad({ filter: /.*/, namespace: "of-three" }, () => ({ contents: "module.exports=__ofThree;", loader: "js" }));
+  },
+};
+async function bg3dBlock() {
+  const tsconfig = path.join(WEB, "tsconfig.json");
+  const lib = path.join(WEB_SRC, "lib/backgrounds.ts"), engine = path.join(WEB_SRC, "components/fx/bg3d/engine.ts");
+  const eb = esbuild();
+  const list = await eb.build({ ...common, tsconfig, format: "iife", globalName: "OFBg", plugins: [storageStub],
+    stdin: { contents: `export { BACKGROUNDS, DEFAULT_BG_INTENSITY, REVEAL_MAX, drawPalette, safeReveal, revealFor, isThreeKind } from ${JSON.stringify(lib)};`, resolveDir: ROOT, loader: "ts" } });
+  const eng = await eb.build({ ...common, tsconfig, format: "iife", globalName: "OFBgEngine", plugins: [storageStub, threeFromScope],
+    stdin: { contents: `export { startBackground } from ${JSON.stringify(engine)};`, resolveDir: ROOT, loader: "ts" } });
+  const a = noScriptClose(list.outputFiles[0].text, "background list"), e = noScriptClose(eng.outputFiles[0].text, "3D engine");
+  if (/\bimport\s*\(\s*["'](?!three\/(webgpu|tsl)["'])/.test(e) || /\bimport\s*\(/.test(a)) fail("the background bundles may only import three/webgpu and three/tsl at run time");
+  return `${a}\nOFBg.THREE=${JSON.stringify(threeImports().version)};\nOFBg.engine=async()=>{const __ofThree=await import("three");\n${e}\nreturn OFBgEngine};`;
 }
 
 const between = (src, begin, end, body) => {
@@ -113,15 +184,96 @@ const between = (src, begin, end, body) => {
   return src.slice(0, i + begin.length) + "\n" + body + "\n" + src.slice(j);
 };
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const src = fs.readFileSync(HTML, "utf8");
+/** index.html with every generated block rebuilt from its sources. */
+export async function buildIndex(src = fs.readFileSync(HTML, "utf8")) {
   let next = between(src, "/*OF-PALETTES-BEGIN*/", "/*OF-PALETTES-END*/", palettesBlock());
-  next = between(next, "/*OF-DEVICES-BEGIN*/", "/*OF-DEVICES-END*/", devicesBlock());
-  if (check) {
-    if (next !== src) fail("apps/claude-artifact/index.html is stale: run node scripts/build-artifact.mjs");
-    console.log(`build-artifact: up to date (${(Buffer.byteLength(src) / 1024).toFixed(1)} KB; ${PALETTES.length} palettes pass 4.5:1)`);
-  } else {
-    fs.writeFileSync(HTML, next);
-    console.log(`build-artifact: wrote ${path.relative(ROOT, HTML)} (${(Buffer.byteLength(next) / 1024).toFixed(1)} KB)`);
+  next = between(next, "/*OF-DEVICES-BEGIN*/", "/*OF-DEVICES-END*/", await devicesBlock());
+  next = between(next, "<!--OF-IMPORTMAP-BEGIN-->", "<!--OF-IMPORTMAP-END-->", importMapBlock());
+  next = between(next, "/*OF-BG3D-BEGIN*/", "/*OF-BG3D-END*/", await bg3dBlock());
+  return next;
+}
+
+/* ---------------- portable single file ---------------- */
+/** A small opaque PNG of the OmniForge mark (dark tile, faint outer hexagon, violet inner hexagon), drawn with 4×4 supersampling. */
+export function iconPng(size) {
+  const outer = [[16, 2], [28, 9], [28, 23], [16, 30], [4, 23], [4, 9]], inner = [[16, 9], [22, 12.5], [22, 19.5], [16, 23], [10, 19.5], [10, 12.5]];
+  const inside = (pts, x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  const segDist = (x, y, [ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay; const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - ax - t * dx, y - ay - t * dy); };
+  const edge = (x, y) => Math.min(...outer.map((p, i) => segDist(x, y, p, outer[(i + 1) % outer.length])));
+  const BG = [15, 18, 25], RIM = [232, 234, 240], ACC = [139, 123, 255], SS = 4, PAD = 0.72; // the mark fills 72% (inside the maskable safe zone)
+  const rows = [];
+  for (let py = 0; py < size; py++) {
+    const row = Buffer.alloc(1 + size * 3); // filter byte 0, then RGB
+    for (let px = 0; px < size; px++) {
+      const acc = [0, 0, 0];
+      for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) {
+        const x = ((px + (sx + 0.5) / SS) / size - 0.5) * 32 / PAD + 16, y = ((py + (sy + 0.5) / SS) / size - 0.5) * 32 / PAD + 16;
+        let c = BG;
+        if (edge(x, y) <= 1) c = BG.map((v, i) => v + (RIM[i] - v) * 0.55);
+        if (inside(inner, x, y)) c = ACC;
+        for (let i = 0; i < 3; i++) acc[i] += c[i];
+      }
+      for (let i = 0; i < 3; i++) row[1 + px * 3 + i] = Math.round(acc[i] / (SS * SS));
+    }
+    rows.push(row);
+  }
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 2; // 8-bit RGB
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(Buffer.concat(rows), { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
+}
+/** API keys look like these; the portable file must contain none (keys are only ever typed into the page). */
+export const KEY_PATTERNS = [/sk-ant-[A-Za-z0-9_-]{20,}/, /\bsk-(?:proj-|or-v1-)?[A-Za-z0-9_-]{20,}/, /AIza[0-9A-Za-z_-]{30,}/];
+const SUCRASE = "3.35.0"; // TypeScript in the Run tab (the artifact ships its own copy under rt/; the portable file loads this one)
+
+/** The standalone document: doctype, PWA metadata and icons inline, CDN runtimes for the Run tab. Same page and code otherwise. */
+export function portableFrom(index) {
+  const png = (n) => `data:image/png;base64,${iconPng(n).toString("base64")}`;
+  const manifest = { name: "OmniForge RE", short_name: "OmniForge", description: "Reverse-engineering workbench in one file. Bring your own model key.", display: "standalone", background_color: "#0f1219", theme_color: "#0f1219", icons: [{ src: png(192), sizes: "192x192", type: "image/png", purpose: "any" }, { src: png(512), sizes: "512x512", type: "image/png", purpose: "any maskable" }] };
+  const rt = { pyodide: `https://cdn.jsdelivr.net/npm/pyodide@${webDep("pyodide")}/`, pyStdlib: "python_stdlib.zip", sqljs: `https://cdn.jsdelivr.net/npm/sql.js@${webDep("sql.js")}/dist/`, sucraseEsm: `https://cdn.jsdelivr.net/npm/sucrase@${SUCRASE}/+esm` };
+  const head = [
+    `<meta name="theme-color" content="#0f1219">`,
+    `<meta name="mobile-web-app-capable" content="yes">`,
+    `<meta name="apple-mobile-web-app-capable" content="yes">`,
+    `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`,
+    `<meta name="apple-mobile-web-app-title" content="OmniForge">`,
+    `<link rel="icon" type="image/png" href="${png(64)}">`,
+    `<link rel="apple-touch-icon" sizes="180x180" href="${png(180)}">`,
+    `<link rel="manifest" href="data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifest))}">`,
+    `<script>window.OF_PORTABLE=true;window.OF_RT=${JSON.stringify(rt)};</script>`,
+  ].join("\n");
+  const title = "<title>OmniForge RE Claude</title>";
+  if (!index.includes(title)) fail("index.html lost its <title>");
+  const out = `<!doctype html>\n<html lang="en">\n${index.replace(title, `<title>OmniForge RE (portable)</title>\n${head}`)}`;
+  const charsetAt = out.search(/<meta charset="utf-8">/i);
+  if (charsetAt < 0 || charsetAt > 1000) fail("the portable file must declare UTF-8 in its first 1024 bytes");
+  for (const re of KEY_PATTERNS) if (re.test(out)) fail(`the portable file contains something that looks like an API key (${re})`);
+  return out;
+}
+
+export async function buildPortable() { return portableFrom(await buildIndex()); }
+
+const kb = (s) => `${(Buffer.byteLength(s) / 1024).toFixed(1)} KB`;
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const check = process.argv.includes("--check");
+    const oi = process.argv.indexOf("--out"); const out = oi > 0 ? path.resolve(process.argv[oi + 1] ?? fail("--out needs a file")) : PORTABLE_OUT;
+    const src = fs.readFileSync(HTML, "utf8");
+    const next = await buildIndex(src);
+    const portable = portableFrom(next);
+    if (process.argv.includes("--portable-only")) { // tests and the web build: write only the portable file, never index.html
+      fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, portable);
+      console.log(`build-artifact: wrote ${path.relative(ROOT, out) || out} (${kb(portable)})`);
+    } else if (check) {
+      if (next !== src) fail("apps/claude-artifact/index.html is stale: run node scripts/build-artifact.mjs");
+      console.log(`build-artifact: up to date (${kb(src)}; ${PALETTES.length} palettes pass 4.5:1; three@${threeImports().version}; portable build ${kb(portable)}, no key-like strings)`);
+    } else {
+      fs.writeFileSync(HTML, next);
+      fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, portable);
+      console.log(`build-artifact: wrote ${path.relative(ROOT, HTML)} (${kb(next)}) and ${path.relative(ROOT, out)} (${kb(portable)})`);
+    }
+  } catch (e) {
+    console.error(e instanceof BuildError ? e.message : e); process.exit(1);
   }
 }

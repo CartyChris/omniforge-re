@@ -56,4 +56,9 @@ describe("Vercel config.json (Build Output API v3)", () => {
     for (const path of ["/", "/index.html", "/preview-frame.htmlx", "/assets/a.js"]) expect(headersFor(withPreview.routes, path)["content-security-policy"], path).toBe(CSP);
     expect(CSP).not.toContain("unsafe-inline' 'unsafe-eval"); expect(CSP).toMatch(/script-src 'self' 'wasm-unsafe-eval';/);
   });
+
+  it("sends /portable.html (the standalone single-file version) as a download, never as a page on this origin", () => {
+    expect(headersFor(config.routes, "/portable.html")).toEqual({ ...security, "cache-control": "no-cache", "content-disposition": 'attachment; filename="omniforge-portable.html"' });
+    for (const path of ["/", "/portable.htmlx", "/assets/portable.html"]) expect(headersFor(config.routes, path)["content-disposition"], path).toBeUndefined();
+  });
 });
