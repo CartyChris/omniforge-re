@@ -101,7 +101,10 @@ test("each scene preset sets its theme and its moving 3D background together, an
     const r = await rendererOf(page);
     if (r !== "css") { const f = await frames(page); expect(f).toBeGreaterThan(0); await expect.poll(() => frames(page)).toBeGreaterThan(f); }
     await page.waitForTimeout(800);
-    if (r !== "css") { const px = await strayPixels(page); expect(px.n).toBeGreaterThan(1000); if (px.bad) stray.push(`${bg}: ${px.bad}/${px.n}, e.g. ${px.worst}`); }
+    if (r !== "css") {
+      const px = await strayPixels(page); expect(px.n).toBeGreaterThan(1000); if (px.bad) stray.push(`${bg}: ${px.bad}/${px.n}, e.g. ${px.worst}`);
+      if (r === "webgl") expect(px.drawn, `${bg} shows in the sampled strip`).toBeGreaterThan(0); // (a WebGPU canvas may not show in headless screenshots)
+    }
     if (shots) await page.screenshot({ path: `${shots}/${s.background}.png` });
   }
   expect(stray, "every scene draws only mixtures of bg and its palette").toEqual([]);
