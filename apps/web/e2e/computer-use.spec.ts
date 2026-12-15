@@ -169,6 +169,6 @@ test("Computer use: Debian through the app's range proxy, or an honest reason it
   await expect(machine.getByTestId("machine-status")).toHaveText("Running", { timeout: 300_000 });
   await expect(page.getByRole("tab", { name: "Terminal 1" })).toBeVisible({ timeout: 60_000 });
   await typeLine(page, "cat /etc/debian_version");
-  await expect(term(page)).toContainText(/^13\.\d+/m, { timeout: 120_000 });
+  await expect(term(page)).toContainText(/debian_version\s*13\.\d+/, { timeout: 120_000 });
   noErrors(errors);
 });
