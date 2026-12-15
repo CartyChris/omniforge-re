@@ -14,6 +14,7 @@ import { useApp } from "@/lib/store";
 import { useApprovals } from "@/lib/approvals";
 import { onRunFinished, stopRun, useRuns } from "@/lib/runs";
 import { StorageBanner } from "@/components/layout/StorageBanner";
+import { UpdateBanner } from "@/components/layout/UpdateBanner";
 import { setQuickStartHidden } from "@/lib/workflow";
 import { detectInput, analyzeWebsites } from "@/lib/analyze";
 import { Button, Kbd, Progress, StatusDot } from "@/components/ui/primitives";
@@ -269,6 +270,7 @@ export function Shell() {
           </header>
 
           <StorageBanner />
+          <UpdateBanner />
           <main id="main" className="page-enter min-h-0 flex-1 overflow-y-auto pb-20 lg:pb-0" key={loc.pathname.split("/")[1]}><Outlet /></main>
 
           {/* bottom nav (mobile) */}

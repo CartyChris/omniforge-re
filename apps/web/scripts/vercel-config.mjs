@@ -4,6 +4,7 @@
  *   - every response: CSP and the other security headers
  *   - /assets/*: content-hashed by Vite, so cached for a year and marked immutable
  *   - index.html and theme-init.js: not hashed, so `no-cache` (revalidate on every load) to pick up new deploys at once
+ *   - /portable.html: served as a download (attachment), revalidated on every request
  *   - /api/*: never cached
  */
 export const SECURITY_HEADERS = Object.freeze({ "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "permissions-policy": "camera=(self), microphone=(self), geolocation=()", "strict-transport-security": "max-age=63072000; includeSubDomains" });
@@ -19,6 +20,8 @@ export function vercelRoutes(csp, previewCsp) {
     { src: "/(index\\.html)?", headers: { "cache-control": NO_CACHE }, continue: true },
     { src: "/theme-init\\.js", headers: { "cache-control": NO_CACHE }, continue: true },
     ...(previewCsp ? [{ src: "/preview-frame\\.html", headers: { "content-security-policy": previewCsp, "cache-control": NO_CACHE }, continue: true }] : []),
+    // the portable single-file version runs from disk or the user's own server, not under this site's CSP: always a download
+    { src: "/portable\\.html", headers: { "content-disposition": 'attachment; filename="omniforge-portable.html"', "cache-control": NO_CACHE }, continue: true },
     { src: "/api/(.*)", headers: { "cache-control": "no-store" }, continue: true },
     { handle: "filesystem" },
     { src: "/api/(.*)", status: 404 },

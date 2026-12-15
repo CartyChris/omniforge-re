@@ -157,6 +157,22 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.tag.outputs.publish == 'true'
         with: { path: dist, merge-multiple: true }
+      # The portable single-file version (the Claude artifact as one HTML file that runs from disk or any web server with the user's own
+      # model keys; it never contains a key), built from this commit and attached next to the DMGs.
+      - uses: pnpm/action-setup@v4
+        if: steps.tag.outputs.publish == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.tag.outputs.publish == 'true'
+        with: { node-version: 22, cache: pnpm }
+      - name: Build the portable single-file version
+        if: steps.tag.outputs.publish == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          node scripts/build-artifact.mjs --check
+          node scripts/build-artifact.mjs --portable-only --out dist/omniforge-portable.html
+          (cd dist && sha256sum omniforge-portable.html | tee SHA256SUMS-portable.txt)
       - uses: softprops/action-gh-release@v2
         if: steps.tag.outputs.publish == 'true'
         with:
@@ -168,3 +184,6 @@ jobs:
             **macOS (Apple Silicon and Intel).** Builds are verified in CI (architecture, bundled engine, DMG contents, launch smoke test).
             Unless the release notes say it is signed and notarised, the app is **unsigned**: after copying it to Applications, right-click → Open once, or run
             `xattr -dr com.apple.quarantine "/Applications/OmniForge RE.app"`.
+
+            **Portable single-file version (any OS, phones included).** `omniforge-portable.html` opens from disk or any web server. Add your own
+            Anthropic, OpenAI, OpenRouter, Gemini or local (Ollama, LM Studio) key under Keys; keys stay in that browser on that device.
