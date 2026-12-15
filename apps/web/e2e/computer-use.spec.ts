@@ -64,6 +64,7 @@ test("Computer use: boots the base shell under the production CSP, runs uname in
   await page.goto("/#/settings");
   await page.goto("/#/computer");
   await expect(page.getByRole("dialog", { name: "Machine" }).getByTestId("machine-status")).toHaveText("Running");
+  await page.getByRole("button", { name: "Terminal", exact: true }).click(); // bring the Terminal window to the front
   await page.getByRole("tab", { name: "Terminal 1" }).click();
   await expect(term(page)).toContainText("sum=42");
   noErrors(errors);
