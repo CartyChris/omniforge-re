@@ -210,5 +210,27 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
   were reviewed before merging: injection-looking strings are test fixtures checking fencing, `new Function` appears only
   in tests, and no dependency or install script changed. They skipped the desktop bridge binary read and AssemblyScript.
 
+## 1.9: Computer use, 15 3D scenes, liquid glass, one version everywhere
+- **Plan:** written as a depth pass first, then run as parallel worktree agents (scenes, glass, portable/artifact,
+  Computer use), while the version notice and the parity script were built on main. Every agent branch was reviewed
+  before merging: URLs, server routes, and HTML injection sinks. Nothing unexpected was found. The Debian proxy only
+  ever fetches one fixed release file and checks every redirect host.
+- **Why Debian goes through a proxy:** GitHub release files redirect to storage that sends no CORS headers, so a page
+  cannot read them. Alpine (4 MB) is downloaded at build time, checked against its SHA-256, and served by the app
+  itself. Debian (78 MB) is read in ranges of at most 4 MB through `/api/unkernel/debian` (web) or
+  `/bridge/unkernel/debian` (Mac). These routes are unauthenticated but fixed to that one file.
+- **A test that passed when it should not have:** the first artifact glass test sampled rendered pixels only. With the
+  panel forced to 5% opacity it still passed, because the scenes are dim behind the scrim. It now also compares the
+  panel's drawn opacity with `glassVars`, and fails on that mutation.
+- **Computer use in the artifact:** a probe from a `file://` page showed that unkernel loads from cdn.jsdelivr.net and
+  boots the base system on the main thread without cross-origin isolation. So the artifact got a real Computer tab
+  rather than a link. The web app's recipes are bundled into it, so both run the same checks.
+- **Bugs found by the Computer use work:** the HTTP recipe's `pkill -f` matched its own `sh -c` line; the second
+  terminal was also called "Terminal 1"; the terminal tab list had invalid ARIA; screenshot download used `fetch(data:)`,
+  which the CSP blocks.
+- **Agent Teams on the Mac:** there is no desktop-specific layout code. The web and desktop layouts measure identical in
+  Chromium at two sizes, so the difference the user saw was most likely an older installed app. The update notice
+  covers that from now on. WKWebView itself could not be run here.
+
 ## Known gaps / not done
 See FEATURES.md rows marked N or P. Blocked by environment: Vercel deploy to the user's account (connector bound to another team); Apple signing (no certificate); live cloud-model and OSV.dev calls (no keys / egress).

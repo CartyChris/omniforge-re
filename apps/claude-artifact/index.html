@@ -890,7 +890,7 @@ $("#toolUse").onclick = () => { if (!$("#toolOut").classList.contains("err")) { 
 /* ---- Run: Python (Pyodide), JavaScript, TypeScript and SQLite, all inside this page ---- */
 const BASE = new URL(".", location.href).href;
 /** Where the Run tab's engines load from: rt/ next to the page (the artifact publishes them there), or the CDN copies the portable build names. */
-const RT = Object.assign({ pyodide: BASE + "rt/pyodide/", pyStdlib: "python_stdlib.zip.wasm", sqljs: BASE + "rt/", sucrase: BASE + "rt/sucrase.min.js", sucraseEsm: "" }, window.OF_RT);
+const RT = Object.assign({ pyodide: BASE + "rt/pyodide/", pyStdlib: "python_stdlib.zip.wasm", sqljs: BASE + "rt/", sucrase: BASE + "rt/sucrase.min.js", sucraseEsm: "", unkernel: BASE + "rt/unkernel/" }, window.OF_RT);
 const LANGS = [
   { id: "python", label: "Python", stdin: "Ada", sample: 'import statistics, json\nnums = [3, 1, 4, 1, 5, 9, 2, 6]\nprint("mean", statistics.mean(nums), "median", statistics.median(nums))\nname = input("Name? ")\nprint(json.dumps({"hello": name, "total": sum(nums)}))' },
   { id: "js", label: "JavaScript", sample: 'const fib = (n) => (n < 2 ? n : fib(n - 1) + fib(n - 2));\nconsole.log("fib(20) =", fib(20));\nconsole.log([5, 3, 8].sort((a, b) => a - b));' },
@@ -1304,7 +1304,10 @@ async function cuBoot() {
       const sdk = await import(pin.sdk);
       const sup = await sdk.checkSupport();
       if (!sup.ok) throw new Error(`this browser can't run it: ${(sup.problems ?? []).join("; ")}`);
-      const vm = await sdk.createKernel({ memoryMiB: Number($("#cuMem").value) || 512, onProgress: (p) => {
+      // the artifact serves the kernel itself (rt/unkernel/<version>/, published next to the page: an artifact can't fetch from other hosts);
+      // the portable file leaves it to the SDK, which fetches unkernel.wasm from next to its own module on the CDN
+      const kernel = RT.unkernel ? { kernel: `${RT.unkernel}${pin.version}/unkernel.wasm`, kernelFetch: { cache: "default" } } : {};
+      const vm = await sdk.createKernel({ ...kernel, memoryMiB: Number($("#cuMem").value) || 512, onProgress: (p) => {
         if (p.stage === "download") cuState(`Downloading the kernel${p.total ? ` ${Math.round((p.loaded / p.total) * 100)}%` : ""} (${(p.loaded / 1048576).toFixed(1)} MB)…`);
         else if (p.stage === "compile") cuState("Compiling the kernel…");
         else if (p.stage === "start") cuState("Booting Linux…");

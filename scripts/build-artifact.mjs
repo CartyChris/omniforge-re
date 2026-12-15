@@ -253,7 +253,7 @@ const SUCRASE = "3.35.0"; // TypeScript in the Run tab (the artifact ships its o
 export function portableFrom(index) {
   const png = (n) => `data:image/png;base64,${iconPng(n).toString("base64")}`;
   const manifest = { name: "OmniForge RE", short_name: "OmniForge", description: "Reverse-engineering workbench in one file. Bring your own model key.", display: "standalone", background_color: "#0f1219", theme_color: "#0f1219", icons: [{ src: png(192), sizes: "192x192", type: "image/png", purpose: "any" }, { src: png(512), sizes: "512x512", type: "image/png", purpose: "any maskable" }] };
-  const rt = { pyodide: `https://cdn.jsdelivr.net/npm/pyodide@${webDep("pyodide")}/`, pyStdlib: "python_stdlib.zip", sqljs: `https://cdn.jsdelivr.net/npm/sql.js@${webDep("sql.js")}/dist/`, sucraseEsm: `https://cdn.jsdelivr.net/npm/sucrase@${SUCRASE}/+esm` };
+  const rt = { pyodide: `https://cdn.jsdelivr.net/npm/pyodide@${webDep("pyodide")}/`, pyStdlib: "python_stdlib.zip", sqljs: `https://cdn.jsdelivr.net/npm/sql.js@${webDep("sql.js")}/dist/`, sucraseEsm: `https://cdn.jsdelivr.net/npm/sucrase@${SUCRASE}/+esm`, unkernel: "" };
   const head = [
     `<meta name="theme-color" content="#0f1219">`,
     `<meta name="mobile-web-app-capable" content="yes">`,

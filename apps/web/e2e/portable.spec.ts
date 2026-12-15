@@ -343,3 +343,33 @@ test("computer use: the portable file boots a real Linux kernel (unkernel) and r
   await expect(page.locator("#cuCmd")).toBeDisabled();
   expect(errors).toEqual([]);
 });
+
+test("computer use in the Claude artifact: the kernel comes from rt/ next to the page (an artifact can't fetch from other hosts), only the SDK module from the CDN", async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors = await hermetic(page);
+  const uk = JSON.parse(fs.readFileSync(path.join(ROOT, "apps/web/package.json"), "utf8")).dependencies.unkernel as string;
+  const ukDir = fs.realpathSync(path.join(ROOT, "apps/web/node_modules/unkernel"));
+  const ORIGIN = "http://artifact.test"; const seen: string[] = [];
+  // the artifact's own origin: index.html and the files published next to it under rt/
+  await page.route(`${ORIGIN}/**`, (r: Route) => {
+    const p = new URL(r.request().url()).pathname; seen.push(p);
+    if (p === "/index.html") return r.fulfill({ status: 200, headers: { "content-type": "text/html" }, body: fs.readFileSync(path.join(ROOT, "apps/claude-artifact/index.html")) });
+    if (p === `/rt/unkernel/${uk}/unkernel.wasm`) return r.fulfill({ status: 200, headers: { "content-type": "application/wasm" }, body: fs.readFileSync(path.join(ukDir, "dist/unkernel.wasm")) });
+    return r.fulfill({ status: 404 });
+  });
+  await page.route(`https://cdn.jsdelivr.net/npm/unkernel@${uk}/**`, (r: Route) => {
+    const rel = new URL(r.request().url()).pathname.replace(`/npm/unkernel@${uk}/`, ""); seen.push(`cdn:${rel}`);
+    const f = path.join(ukDir, rel);
+    if (rel.endsWith(".wasm") || !f.startsWith(ukDir + path.sep) || !fs.existsSync(f)) return r.fulfill({ status: 404, headers: CORS });
+    return r.fulfill({ status: 200, headers: { ...CORS, "content-type": "text/javascript" }, body: fs.readFileSync(f) });
+  });
+  await page.goto(`${ORIGIN}/index.html`);
+  await page.getByRole("tab", { name: "Computer" }).click();
+  await page.locator("#cuBoot").click();
+  await expect(page.locator("#cuState")).toContainText("Running: Linux", { timeout: 240_000 });
+  expect(seen).toContain(`/rt/unkernel/${uk}/unkernel.wasm`);
+  expect(seen.filter((s) => s.startsWith("cdn:") && s.endsWith(".wasm"))).toEqual([]);
+  await page.locator("#cuCmd").fill("echo artifact-$((20+22))"); await page.locator("#cuCmd").press("Enter");
+  await expect(page.locator("#cuOut")).toContainText("artifact-42");
+  expect(errors).toEqual([]);
+});

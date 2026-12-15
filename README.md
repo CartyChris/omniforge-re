@@ -32,6 +32,19 @@ Two apps, one engine and one project format:
 
 **More than a crawler:** page copy is kept as Markdown for faithful rebuilds · jQuery/Angular/lodash/… versions and their known vulnerabilities are identified (retire.js rules) · Python/Java/Go/Rust/C#/TS source is parsed with tree-sitter · minified or obfuscated JS can be made readable in a sandbox (desktop) · a pixel + structure compare checks a rebuild against its reference · your installed **Claude Code, Codex CLI, Gemini CLI, OpenCode or Aider** can rebuild or edit a private copy of a folder (with its own sign-in, using your existing subscription), with a per-file diff you approve before anything is written, optionally with pinned **MCP** tools · OmniForge's own agents load **Agent Skills** (`SKILL.md`, from `~/.claude/skills` and friends on the Mac) and call **MCP servers** directly, with tool pinning · **Sign in with OpenRouter** (no key to paste) next to Anthropic, OpenAI, Gemini, xAI, Moonshot and local Ollama/LM Studio/llama.cpp/MLX/vLLM · **Ask AI** retrieves the evidence, page copy and source passages that match your question · on the Mac, **OWASP Noir** (if installed) adds endpoints from 50+ frameworks to folder analysis · secrets are redacted with our rules plus all 221 **gitleaks** rules · and OmniForge itself is an **MCP server** (`omniforge-bridge mcp`, setup on the Integrations page) so Claude Code, Cursor or Claude Desktop can analyse a site or a public GitHub repository, search and export what was found, look up the stacks it can target and ask for a rebuild brief (ten read/plan tools; none writes, runs or deploys).
 
+**New in 1.9** ([details](docs/1.9/README.md)):
+- **Computer use:** a real Linux machine ([unkernel](https://github.com/pithings/unkernel), Linux compiled to WebAssembly)
+  inside the app, with BusyBox, Alpine or Debian. Use it in full terminals, run test recipes that report PASS / FAIL /
+  SKIPPED with evidence, or let an AI operator drive it (run commands, type, press keys, read the screen and files).
+- **15 moving 3D scenes** (new: Nebula, Rain, Underwater, Dunes, Snow, Helix) and **liquid glass** panels (Frosted,
+  Liquid, Clear, Tinted, Smoked, with a strength slider). Text on glass stays readable; this is measured on rendered pixels.
+- **One version everywhere:** CI checks the web app, Mac app and Claude artifact against each other. The artifact now
+  has Computer use, the glass styles and all 18 backgrounds. It also ships as **one HTML file**
+  ([`omniforge-portable.html`](https://github.com/CartyChris/omniforge-re/releases/latest/download/omniforge-portable.html),
+  or [/portable.html](https://omniforge-re.vercel.app/portable.html)) that runs from disk on a phone or computer with
+  your own Anthropic, OpenAI, OpenRouter, Gemini or local model key, kept only in that browser.
+- **The Mac app tells you when a newer version exists** (Settings → About this build, and a banner).
+
 **New in 1.8** ([details](docs/1.8/README.md)):
 - **You don't lose work anymore.** AI runs (AI Chat, Remake, Repo Rip, Build Studio, Workspace AI, Ask AI) keep going when you switch section,
   show in the top bar with Stop, and come back live with their plan and inputs. Agent runs apply only their own changes,

@@ -12,17 +12,22 @@ They are not committed here (≈14 MB); fetch them from npm:
 | `rt/pyodide/python_stdlib.zip.wasm` | `pyodide@314.0.8` `python_stdlib.zip`, bytes unchanged, renamed so the artifact host serves it |
 | `rt/sql-wasm.js`, `rt/sql-wasm.wasm` | `sql.js` `dist/` (MIT) |
 | `rt/sucrase.min.js` | `sucrase` browser bundle (MIT) |
+| `rt/unkernel/<version>/unkernel.wasm` | `unkernel` (the exact version `apps/web` pins) `dist/unkernel.wasm`: the Linux kernel + BusyBox base system, GPL-2.0. The Computer tab loads the SDK module from cdn.jsdelivr.net (scripts may come from there) and this file from next to the page (an artifact can't fetch from other hosts). |
+| `rt/unkernel/<version>/{LICENSE-GPL-2.0.txt,LICENSE-MIT.txt,THIRD-PARTY.md}` | the same package's `LICENSE`, `LICENSE-MIT`, `THIRD-PARTY.md` |
 
 Checked in the artifact viewer: Python (stdlib, `input()`), JavaScript, TypeScript and SQLite all run and print their output.
 
 ## Generated parts (`node scripts/build-artifact.mjs`, `--check` in CI)
 
-Two blocks of `index.html` are generated; edit their sources, not the page:
+These blocks of `index.html` are generated; edit their sources, not the page:
 
 | Marker | Source |
 | --- | --- |
 | `/*OF-PALETTES-BEGIN*/` … `END` | The 10 theme-factory palettes, derived in OKLCH by `scripts/build-artifact.mjs`. The build fails if any text or background pair in light or dark mode is under 4.5:1. |
 | `/*OF-DEVICES-BEGIN*/` … `END` | `devices-entry.ts`, which is `packages/core`'s device parsers plus `hostScan`, bundled by esbuild into `window.OFDev` (≈67 KB). |
+| `<!--OF-IMPORTMAP-BEGIN-->` … `END` | three.js on cdn.jsdelivr.net at the exact version `apps/web` depends on. |
+| `/*OF-BG3D-BEGIN*/` … `END` | The web app's background list, scrim maths, glass presets and their contrast floor (`window.OFBg`), and its 3D scene engine (`OFBg.engine()`). |
+| `/*OF-COMPUTER-BEGIN*/` … `END` | The web app's Computer use recipes (`apps/web/src/lib/computer/recipes.ts`) as `window.OFComputer`, and the pinned unkernel version. |
 
 ## Devices tab
 
