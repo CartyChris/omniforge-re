@@ -1,0 +1,217 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { BACKGROUNDS } from "../src/lib/backgrounds";
+import { noErrors, prepare } from "./helpers";
+
+/**
+ * The portable single-file build of the Claude artifact (scripts/build-artifact.mjs), opened straight from disk (file://) at a phone
+ * size. Outside Claude it has no artifact runtime, so chat goes to the provider saved under Keys, called directly with the user's key:
+ * here an OpenAI-compatible server on 127.0.0.1:4599, answered by page.route (it checks the key and model, so a request without them
+ * fails). The backgrounds are the web app's own list and 3D engine; three.js is served from node_modules in place of the CDN, so the
+ * test needs no network. The last test checks the web app serves the same file at /portable.html and links to it from Settings.
+ */
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const FILE = path.join(os.tmpdir(), `omniforge-portable-e2e-${process.pid}.html`);
+const BASE = "http://127.0.0.1:4599/v1", KEY = "local-e2e-key-0123", MODEL = "e2e-chat-model";
+const KEY_LIKE = [/sk-ant-[A-Za-z0-9_-]{20,}/, /\bsk-(?:proj-|or-v1-)?[A-Za-z0-9_-]{20,}/, /AIza[0-9A-Za-z_-]{30,}/];
+const executablePath = process.env.CHROME_PATH ?? (fs.existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined);
+
+test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, launchOptions: { executablePath, args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } });
+test.beforeAll(() => { execFileSync(process.execPath, [path.join(ROOT, "scripts/build-artifact.mjs"), "--portable-only", "--out", FILE], { stdio: "pipe" }); });
+test.afterAll(() => { fs.rmSync(FILE, { force: true }); });
+
+const url = () => pathToFileURL(FILE).href;
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-private-network": "true" };
+/** Fonts and the CDN stay off the network: fonts are aborted, three.js comes from apps/web's node_modules (the import map's exact version). */
+async function hermetic(page: Page, { three = true } = {}) {
+  const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  const version = JSON.parse(fs.readFileSync(path.join(ROOT, "apps/web/package.json"), "utf8")).dependencies.three as string;
+  const dir = path.join(ROOT, "apps/web/node_modules/three");
+  await page.route(`https://cdn.jsdelivr.net/npm/three@${version}/**`, (r: Route) => {
+    if (!three) return r.abort();
+    const rel = new URL(r.request().url()).pathname.replace(`/npm/three@${version}/`, "");
+    const f = path.join(dir, rel);
+    if (!f.startsWith(dir + path.sep) || !fs.existsSync(f)) return r.fulfill({ status: 404, headers: CORS });
+    return r.fulfill({ status: 200, headers: { ...CORS, "content-type": "text/javascript" }, body: fs.readFileSync(f) });
+  });
+  return errors;
+}
+
+test("opened from disk on a phone, it chats through a saved OpenAI-compatible server, keeps the key on the device only, and forgets it", async ({ page }) => {
+  const errors = await hermetic(page);
+  const calls: { auth?: string; body: { model?: string; stream?: boolean; messages?: { role: string; content: unknown }[] } }[] = [];
+  await page.route(`${BASE}/chat/completions`, async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+    const body = req.postDataJSON(); calls.push({ auth: req.headers()["authorization"], body });
+    if (req.headers()["authorization"] !== `Bearer ${KEY}` || body.model !== MODEL) return route.fulfill({ status: 401, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify({ error: { message: "wrong key or model" } }) });
+    const sse = ["Hello from ", "the mocked ", "model."].map((t) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: t } }] })}\n\n`).join("")
+      + `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
+    return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "text/event-stream" }, body: sse });
+  });
+  await page.goto(url());
+
+  // no artifact runtime here: the direct path is chosen and the Keys panel is offered
+  await expect(page.locator("html")).toHaveAttribute("data-models", "direct");
+  await expect(page.locator("#keysBtn")).toBeVisible();
+  await expect(page.locator("#keys")).toHaveAttribute("open", "");
+
+  // phone layout: nothing wider than the screen, every tab on screen and touch-sized
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  for (const t of await page.getByRole("tab").all()) {
+    const b = (await t.boundingBox())!; expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(390); expect(b.height).toBeGreaterThanOrEqual(44);
+  }
+  const wide = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("body *")].filter((e) => e.offsetParent && !e.closest("pre,.toolout,.codeview,#bgfx") && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.id || e.className || e.tagName).slice(0, 5));
+  expect(wide).toEqual([]);
+
+  // save an OpenAI-compatible server (base URL, key, model) and chat through it
+  await page.locator("#kProv").selectOption("custom");
+  await page.locator("#kBase").fill(BASE); await page.locator("#kKey").fill(KEY); await page.locator("#kModel").fill(MODEL);
+  await page.locator("#kSave").click();
+  await expect(page.locator("#kStatus")).toContainText("Saved on this device");
+  await page.locator("#q").fill("Say hello in five words.");
+  await page.locator("#send").click();
+  await expect(page.locator(".msg.a .bub").last()).toHaveText("Hello from the mocked model.");
+  await expect(page.locator(".msg.a .meta").last()).toContainText(MODEL);
+  expect(calls.length).toBe(1);
+  expect(calls[0]!.body.stream).toBe(true);
+  expect(JSON.stringify(calls[0]!.body.messages?.at(-1))).toContain("Say hello in five words.");
+
+  // persisted on this device after a reload
+  await page.reload();
+  await expect(page.locator("#kProv")).toHaveValue("custom");
+  await expect(page.locator("#kBase")).toHaveValue(BASE);
+  await expect(page.locator("#kKey")).toHaveValue(KEY);
+  await expect(page.locator("#applied")).toContainText(MODEL);
+
+  // forgotten: inputs cleared, nothing left in storage, still gone after a reload
+  await page.locator("#keysBtn").click();
+  await page.locator("#kForget").click();
+  await expect(page.locator("#kStatus")).toContainText("forgotten");
+  await expect(page.locator("#kKey")).toHaveValue(""); await expect(page.locator("#kBase")).toHaveValue("");
+  expect(await page.evaluate(() => localStorage.getItem("of.providers"))).toBeNull();
+  await page.reload();
+  await expect(page.locator("#kKey")).toHaveValue("");
+  await page.locator("#q").fill("Anyone there?"); await page.locator("#send").click();
+  await expect(page.locator("#applied")).toContainText("Add an API key");
+  expect(calls.length).toBe(1);
+
+  // the file itself never holds a key, and is a phone-ready standalone page
+  const html = fs.readFileSync(FILE, "utf8");
+  for (const re of KEY_LIKE) expect(html, String(re)).not.toMatch(re);
+  expect(html).not.toContain(KEY);
+  expect(html.startsWith("<!doctype html>")).toBe(true);
+  expect(html).toMatch(/<meta name="viewport" content="[^"]*viewport-fit=cover/);
+  expect(html).toMatch(/<link rel="apple-touch-icon" sizes="180x180" href="data:image\/png;base64,/);
+  const manifest = JSON.parse(decodeURIComponent(html.match(/<link rel="manifest" href="data:application\/manifest\+json,([^"]+)"/)![1]!));
+  expect(manifest).toMatchObject({ display: "standalone", name: "OmniForge RE" });
+  for (const icon of manifest.icons) expect(Buffer.from(icon.src.split(",")[1], "base64").subarray(1, 4).toString()).toBe("PNG");
+  expect(errors).toEqual([]);
+});
+
+test("with an Anthropic key it streams from the Messages API with the direct-browser header and runs the page's file tools", async ({ page }) => {
+  const errors = await hermetic(page);
+  const bodies: { messages: { role: string; content: unknown }[]; tools?: { name: string }[]; model: string; stream: boolean }[] = []; const heads: Record<string, string>[] = [];
+  const ev = (o: object) => `event: ${(o as { type: string }).type}\ndata: ${JSON.stringify(o)}\n\n`;
+  await page.route("https://api.anthropic.com/v1/messages", async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+    const body = req.postDataJSON(); bodies.push(body); heads.push(req.headers());
+    const first = bodies.length === 1;
+    const sse = ev({ type: "message_start", message: { id: "m", role: "assistant", content: [] } }) + (first
+      ? ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_1", name: "list_files", input: {} } }) + ev({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: "{}" } }) + ev({ type: "content_block_stop", index: 0 }) + ev({ type: "message_delta", delta: { stop_reason: "tool_use" } })
+      : ev({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }) + ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "One file: " } }) + ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "notes.txt." } }) + ev({ type: "message_delta", delta: { stop_reason: "end_turn" } }))
+      + ev({ type: "message_stop" });
+    return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "text/event-stream" }, body: sse });
+  });
+  await page.goto(url());
+  await page.locator("#kProv").selectOption("anthropic");
+  await page.locator("#kKey").fill("e2e-anthropic-key"); await page.locator("#kModel").fill("e2e-model");
+  await page.locator("#kSave").click();
+  await page.locator("#pick").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello notes") });
+  await page.locator("#q").fill("What did I attach?"); await page.locator("#send").click();
+  await expect(page.locator(".msg.a .bub").last()).toHaveText("One file: notes.txt.");
+  expect(bodies.length).toBe(2);
+  expect(heads[0]).toMatchObject({ "x-api-key": "e2e-anthropic-key", "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" });
+  expect(bodies[0]).toMatchObject({ model: "e2e-model", stream: true });
+  expect(bodies[0]!.tools?.map((t) => t.name)).toEqual(["list_files", "read_file", "search_files"]);
+  const result = JSON.stringify(bodies[1]!.messages.at(-1));
+  expect(result).toContain('"tool_result"'); expect(result).toContain("toolu_1"); expect(result).toContain("notes.txt");
+  expect(errors).toEqual([]);
+});
+
+test("the background picker lists exactly the web app's backgrounds, and a 3D scene draws frames under the scrim", async ({ page }) => {
+  const errors = await hermetic(page);
+  await page.goto(url());
+  await page.getByText("Appearance", { exact: true }).click();
+  const options = await page.locator("#bgSel option").evaluateAll((os) => os.map((o) => [(o as HTMLOptionElement).value, o.textContent]));
+  expect(options).toEqual(BACKGROUNDS.map((b) => [b.id, b.label]));
+
+  const layer = page.locator("#bgfx");
+  await page.locator("#bgSel").selectOption({ label: "Waves" });
+  await expect(layer).toHaveAttribute("data-background", "waves");
+  await expect(layer).toHaveAttribute("data-renderer", /^(webgl|webgpu)$/, { timeout: 30_000 });
+  const frames = () => layer.locator("canvas").getAttribute("data-frames").then(Number);
+  await expect.poll(frames).toBeGreaterThan(0);
+  const f = await frames(); await expect.poll(frames).toBeGreaterThan(f); // it animates
+  const reveal = Number(await layer.getAttribute("data-reveal"));
+  expect(reveal).toBeGreaterThan(0); expect(reveal).toBeLessThanOrEqual(0.5);
+  expect(Number(await layer.locator(".bg-scrim").evaluate((e) => getComputedStyle(e).opacity))).toBeCloseTo(1 - reveal, 2);
+  await page.locator("#bgInt").fill("0");
+  await expect(layer).toHaveAttribute("data-reveal", "0.00");
+
+  // CSS backgrounds need no WebGL; the choice persists
+  await page.locator("#bgSel").selectOption({ label: "Grid" });
+  await expect(layer).toHaveAttribute("data-renderer", "css");
+  await expect(layer.locator(".bg-css-grid")).toHaveCount(1);
+  await page.reload();
+  await expect(layer).toHaveAttribute("data-background", "grid");
+  expect(errors).toEqual([]);
+});
+
+test("with reduced motion a 3D background draws one still frame; without three.js it falls back to the CSS gradient", async ({ page }) => {
+  const errors = await hermetic(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(url());
+  await page.evaluate(() => localStorage.setItem("of.look", JSON.stringify({ bg: "galaxy", bgI: 100 })));
+  await page.reload();
+  const layer = page.locator("#bgfx");
+  await expect(layer).toHaveAttribute("data-renderer", /^(webgl|webgpu)$/, { timeout: 30_000 });
+  // still frames are redrawn only when the size or colours change: the count settles and stays put
+  const frames = () => layer.locator("canvas").getAttribute("data-frames").then(Number);
+  await expect.poll(frames).toBeGreaterThan(0);
+  await page.waitForTimeout(800); const still = await frames();
+  await page.waitForTimeout(1200); expect(await frames()).toBe(still);
+  expect(still).toBeLessThanOrEqual(4);
+  await expect(page.locator("#bgNote")).toContainText("reduced motion");
+  expect(errors).toEqual([]);
+
+  const offline = await page.context().newPage(); await hermetic(offline, { three: false });
+  await offline.goto(url());
+  const l2 = offline.locator("#bgfx");
+  await expect(l2).toHaveAttribute("data-renderer", "css", { timeout: 30_000 });
+  await expect(l2.locator(".bg-css-gradient")).toHaveCount(1);
+  await expect(offline.locator("#bgNote")).toContainText("three.js could not load");
+});
+
+test("the web app serves the portable file at /portable.html and Settings offers it as a download", async ({ page, request }) => {
+  const res = await request.get("/portable.html");
+  expect(res.status()).toBe(200);
+  const served = await res.text();
+  expect(served.startsWith("<!doctype html>")).toBe(true); expect(served).toContain("<title>OmniForge RE (portable)</title>");
+  for (const re of KEY_LIKE) expect(served, String(re)).not.toMatch(re);
+
+  const errors = await prepare(page);
+  await page.goto("/#/settings");
+  const link = page.getByTestId("portable-download");
+  await expect(link).toHaveText("Download portable single-file version");
+  const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+  expect(download.suggestedFilename()).toBe("omniforge-portable.html");
+  expect(fs.readFileSync((await download.path())!, "utf8")).toBe(served);
+  noErrors(errors);
+});
