@@ -1,5 +1,5 @@
 {
-  "_comment": "Production dependencies must be under one of these SPDX licences (for 'A OR B' one allowed alternative is enough; 'A AND B' needs both). Anything else fails scripts/license-audit.mjs unless listed in 'exceptions' with a reason and, where the risk is shipping the code, a bundleMarker that must be ABSENT from the built bundle. CC-BY-4.0 (data, e.g. caniuse-lite) is permitted but requires attribution in the shipped app's third-party notices. MPL-2.0 (file-level copyleft; e.g. Pyodide) is permitted for files shipped unmodified, with the licence and source location named in THIRD_PARTY_NOTICES.md. Zlib (permissive, OSI-approved; e.g. pako via esptool-js) is permitted.",
+  "_comment": "Production dependencies must be under one of these SPDX licences (for 'A OR B' one allowed alternative is enough; 'A AND B' needs both). Anything else fails scripts/license-audit.mjs unless listed in 'exceptions' with a reason and, where the risk is shipping the code, a bundleMarker that must be ABSENT from the built bundle. CC-BY-4.0 (data, e.g. caniuse-lite) is permitted but requires attribution in the shipped app's third-party notices. MPL-2.0 (file-level copyleft; e.g. Pyodide) is permitted for files shipped unmodified, with the licence and source location named in THIRD_PARTY_NOTICES.md. Zlib (permissive, OSI-approved; e.g. pako via esptool-js) is permitted. Code that is shipped under a copyleft licence (GPL-2.0-only for unkernel's Linux kernel and BusyBox, which run as a separate program inside the WebAssembly machine and are not linked into the app) may be excepted only with the reviewed 'version' pinned and 'requiredFiles': the licence texts and the source offer, which must be present in the built bundle.",
   "allowed": [
     "MIT",
     "ISC",
@@ -24,6 +24,18 @@
       "license": "Unknown (Sustainable Use License)",
       "reason": "Transitive dependency of @codesandbox/sandpack-client. Its licence limits use to internal-business or non-commercial purposes, so it is replaced by apps/web/src/lib/nodebox-stub.ts in the production bundle.",
       "bundleMarker": "nodebox-runtime.codesandbox.io"
+    },
+    {
+      "name": "unkernel",
+      "version": "0.3.0-261211-8c60aa6",
+      "license": "MIT AND GPL-2.0-only",
+      "reason": "Computer use. The JavaScript SDK is MIT. The kernel WebAssembly module (Linux) and the BusyBox userland inside it are GPL-2.0-only: shipped exactly as published (this app does not modify them), a separate program that the page loads and runs (aggregation, not linking into the app's code). The app ships the GPL-2.0 and MIT texts, unkernel's THIRD-PARTY notices and a notice naming the exact corresponding source (https://github.com/pithings/unkernel/tree/v0.3.0-261211-8c60aa6), shows the same in the page's About & licences window, and lists it in THIRD_PARTY_NOTICES.md.",
+      "requiredFiles": [
+        "unkernel/LICENSE-GPL-2.0.txt",
+        "unkernel/LICENSE-MIT.txt",
+        "unkernel/THIRD-PARTY.md",
+        "unkernel/NOTICE.txt"
+      ]
     }
   ]
 }
