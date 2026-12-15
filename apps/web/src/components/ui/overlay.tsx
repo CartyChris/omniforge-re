@@ -20,7 +20,7 @@ export function DialogContent({ title, description, children, className, side }:
   return (
     <DialogP.Portal>
       <DialogP.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_.15s_ease-out]" />
-      <DialogP.Content className={cn("fixed z-50 flex flex-col border border-line bg-surface shadow-[var(--shadow-pop)] outline-none",
+      <DialogP.Content className={cn("glass-float fixed z-50 flex flex-col border border-line bg-surface shadow-[var(--shadow-pop)] outline-none",
         side === "right" ? "inset-y-0 right-0 w-full max-w-lg rounded-l-2xl" : side === "bottom" ? "inset-x-0 bottom-0 max-h-[88dvh] rounded-t-2xl safe-b" : "left-1/2 top-1/2 max-h-[88dvh] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 rounded-2xl", className)}>
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0"><DialogP.Title className="text-base font-semibold tracking-tight">{title}</DialogP.Title>{description ? <DialogP.Description className="mt-1 text-[13px] text-muted">{description}</DialogP.Description> : <DialogP.Description className="sr-only">{title}</DialogP.Description>}</div>
@@ -41,12 +41,12 @@ export function Tip({ label, children, side = "right" }: { label: React.ReactNod
 /* ---------------- Popover ---------------- */
 export const Popover = PopoverP.Root;
 export const PopoverTrigger = PopoverP.Trigger;
-export const PopoverContent = ({ className, align = "start", ...p }: React.ComponentProps<typeof PopoverP.Content>) => <PopoverP.Portal><PopoverP.Content align={align} sideOffset={6} className={cn("z-50 w-72 rounded-xl border border-line bg-elevated p-3 shadow-[var(--shadow-pop)] outline-none animate-in", className)} {...p} /></PopoverP.Portal>;
+export const PopoverContent = ({ className, align = "start", ...p }: React.ComponentProps<typeof PopoverP.Content>) => <PopoverP.Portal><PopoverP.Content align={align} sideOffset={6} className={cn("glass-float z-50 w-72 rounded-xl border border-line bg-elevated p-3 shadow-[var(--shadow-pop)] outline-none animate-in", className)} {...p} /></PopoverP.Portal>;
 
 /* ---------------- Dropdown ---------------- */
 export const Dropdown = DropdownP.Root;
 export const DropdownTrigger = DropdownP.Trigger;
-export const DropdownContent = ({ className, align = "end", ...p }: React.ComponentProps<typeof DropdownP.Content>) => <DropdownP.Portal><DropdownP.Content align={align} sideOffset={6} className={cn("z-50 min-w-44 rounded-xl border border-line bg-elevated p-1 shadow-[var(--shadow-pop)] animate-in", className)} {...p} /></DropdownP.Portal>;
+export const DropdownContent = ({ className, align = "end", ...p }: React.ComponentProps<typeof DropdownP.Content>) => <DropdownP.Portal><DropdownP.Content align={align} sideOffset={6} className={cn("glass-float z-50 min-w-44 rounded-xl border border-line bg-elevated p-1 shadow-[var(--shadow-pop)] animate-in", className)} {...p} /></DropdownP.Portal>;
 export const DropdownItem = ({ className, danger, ...p }: React.ComponentProps<typeof DropdownP.Item> & { danger?: boolean }) => <DropdownP.Item className={cn("flex cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] outline-none data-[highlighted]:bg-overlay", danger ? "text-bad" : "text-fg", className)} {...p} />;
 export const DropdownSep = () => <DropdownP.Separator className="my-1 h-px bg-line" />;
 export const DropdownLabel = ({ children }: { children: React.ReactNode }) => <DropdownP.Label className="px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-wider text-faint">{children}</DropdownP.Label>;
@@ -58,7 +58,7 @@ export function Select({ value, onValueChange, options, placeholder, className, 
       <SelectP.Trigger aria-label={label} className={cn("inline-flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-line bg-bg px-3 text-sm text-fg transition hover:border-line-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 disabled:opacity-50 data-[placeholder]:text-faint", className)}>
         <span className="truncate"><SelectP.Value placeholder={placeholder} /></span><SelectP.Icon><ChevronDown className="size-4 text-muted" /></SelectP.Icon>
       </SelectP.Trigger>
-      <SelectP.Portal><SelectP.Content position="popper" sideOffset={6} className="z-[70] max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-line bg-elevated shadow-[var(--shadow-pop)] animate-in"><SelectP.Viewport className="p-1">
+      <SelectP.Portal><SelectP.Content position="popper" sideOffset={6} className="glass-float z-[70] max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl border border-line bg-elevated shadow-[var(--shadow-pop)] animate-in"><SelectP.Viewport className="p-1">
         {options.map((o) => <SelectP.Item key={o.value} value={o.value} disabled={o.disabled} className="relative flex cursor-pointer select-none items-center gap-2 rounded-lg py-2 pl-8 pr-3 text-[13px] outline-none data-[disabled]:opacity-40 data-[highlighted]:bg-overlay"><span className="absolute left-2.5 grid size-4 place-items-center"><SelectP.ItemIndicator><Check className="size-3.5 text-accent" /></SelectP.ItemIndicator></span><SelectP.ItemText>{o.label}</SelectP.ItemText>{o.hint && <span className="ml-auto text-[11px] text-faint">{o.hint}</span>}</SelectP.Item>)}
       </SelectP.Viewport></SelectP.Content></SelectP.Portal>
     </SelectP.Root>

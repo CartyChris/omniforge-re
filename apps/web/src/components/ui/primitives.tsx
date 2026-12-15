@@ -32,7 +32,8 @@ export function Badge({ tone = "neutral", dot, className, children, title }: { t
 
 /* ---------------- Card ---------------- */
 export const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement> & { interactive?: boolean }>(({ className, interactive, ...p }, ref) => (
-  <div ref={ref} className={cn("rounded-[var(--radius-card)] border border-line bg-surface", interactive && "lift cursor-pointer transition hover:border-line-strong hover:bg-elevated hover:shadow-[0_8px_30px_-12px_rgb(0_0_0/0.5)]", className)} {...p} />
+  // .glass: translucent when a glass preset is on (index.css); a card given its own background colour keeps it
+  <div ref={ref} className={cn("rounded-[var(--radius-card)] border border-line bg-surface", !/(^|\s)bg-/.test(className ?? "") && "glass", interactive && "lift cursor-pointer transition hover:border-line-strong hover:bg-elevated hover:shadow-[0_8px_30px_-12px_rgb(0_0_0/0.5)]", className)} {...p} />
 ));
 Card.displayName = "Card";
 export const CardHeader = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("flex items-center justify-between gap-3 border-b border-line px-4 py-3", className)} {...p} />;
