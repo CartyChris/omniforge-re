@@ -75,6 +75,24 @@ export const SCENE_THEMES: ThemeDef[] = [
   // Cyber: ink purple, hot magenta, electric cyan
   { id: "neon-grid", label: "Neon Grid", mode: "dark", accent: "pink", own: { accent: "#ff5ccf", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
     vars: { bg: "#0a0614", surface: "#110b22", elevated: "#17102e", overlay: "#1e153a", line: "#24183f", "line-strong": "#3a2763", fg: "#f3eaff", muted: "#c0b0dc", faint: "#a597c4", teal: "#22e6d2", ok: "#4cf08a", warn: "#ffd24a", bad: "#ff6b9a", info: "#5ab8ff" } },
+  // Nebula: plum black, rose, cyan and violet gas
+  { id: "nebula-bloom", label: "Nebula Bloom", mode: "dark", accent: "pink", own: { accent: "#ff7ac8", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#10081a", surface: "#170d24", elevated: "#1e122e", overlay: "#251738", line: "#2a1b40", "line-strong": "#43306a", fg: "#f7ecff", muted: "#c9b3dd", faint: "#b09cc8", teal: "#5fd8e0", ok: "#6fe0a0", warn: "#f5c86a", bad: "#ff8fa3", info: "#a98cff" } },
+  // Rain: wet night slate, amber street light, cool blue rain
+  { id: "rainy-night", label: "Rainy Night", mode: "dark", accent: "amber", own: { accent: "#f2b65c", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#0b1016", surface: "#10171f", elevated: "#161e28", overlay: "#1c2531", line: "#202a37", "line-strong": "#334255", fg: "#e7edf4", muted: "#a4b2c1", faint: "#8b9aab", teal: "#6ccfc4", ok: "#86d9a0", warn: "#f0c674", bad: "#ff9a9a", info: "#7fa6e6" } },
+  // Underwater: abyssal teal, bright caustics, sea green and deep blue
+  { id: "abyss", label: "Abyss", mode: "dark", accent: "teal", own: { accent: "#3fd6c6", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#03131a", surface: "#071b23", elevated: "#0b232c", overlay: "#102b35", line: "#12303b", "line-strong": "#1f4a57", fg: "#e2f6f6", muted: "#9cc3c6", faint: "#86adb2", teal: "#5fe0a8", ok: "#6fe0a0", warn: "#f2c66d", bad: "#ff9a8f", info: "#5aa8ff" } },
+  // Dunes: pale sand, burnt orange sun, teal and blue shade
+  { id: "sahara", label: "Sahara", mode: "light", accent: "orange", own: { accent: "#9a4a12", fg: "#ffffff" }, fonts: { body: FONT.freeSans },
+    vars: { bg: "#f7efe1", surface: "#fcf7ee", elevated: "#fffcf6", overlay: "#f0e5d1", line: "#e7d8bd", "line-strong": "#cfb78f", fg: "#2a1f12", muted: "#5e4c36", faint: "#67553f", teal: "#0f6b66", ok: "#3f6d1f", warn: "#8a5300", bad: "#a8362a", info: "#2d5f9a" } },
+  // Snow: polar night indigo, ice blue, frost teal, lavender
+  { id: "polar-night", label: "Polar Night", mode: "dark", accent: "blue", own: { accent: "#a9c8ff", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#0a0f1d", surface: "#0f1526", elevated: "#151c30", overlay: "#1b233a", line: "#202a44", "line-strong": "#33405f", fg: "#eef2fb", muted: "#a9b4cc", faint: "#929db7", teal: "#7fd6d8", ok: "#86d9a0", warn: "#f0c674", bad: "#ff9aa8", info: "#b4a8f0" } },
+  // Helix: lab-dark green, bioluminescent green, cyan and violet
+  { id: "biolume", label: "Biolume", mode: "dark", accent: "green", own: { accent: "#5fe8a0", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#06120d", surface: "#0b1a13", elevated: "#10221a", overlay: "#152a21", line: "#183026", "line-strong": "#284a3b", fg: "#e4f5ea", muted: "#9fc4ad", faint: "#89ae98", teal: "#3fd9d0", ok: "#6fe39a", warn: "#f0c674", bad: "#ff9a9a", info: "#b28cff" } },
 ];
 
 /** The background each scene theme was made for (Settings offers them as one-click pairs). */
@@ -85,6 +103,12 @@ export const SCENE_PAIRS: { theme: string; background: string; label: string }[]
   { theme: "alpine", background: "mountains", label: "Mountains" },
   { theme: "neon-grid", background: "cyber", label: "Cyber" },
   { theme: "ocean-depths", background: "aurora", label: "Aurora" },
+  { theme: "nebula-bloom", background: "nebula", label: "Nebula" },
+  { theme: "rainy-night", background: "rain", label: "Rain" },
+  { theme: "abyss", background: "underwater", label: "Underwater" },
+  { theme: "sahara", background: "dunes", label: "Dunes" },
+  { theme: "polar-night", background: "snow", label: "Snow" },
+  { theme: "biolume", background: "helix", label: "Helix" },
 ];
 
 export const THEMES: ThemeDef[] = [

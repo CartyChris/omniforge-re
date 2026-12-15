@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUNDS, REVEAL_MAX, backgroundKind, drawPalette, isThreeKind, revealFor, safeReveal } from "./backgrounds";
-import { ACCENTS, CONTRAST, CUSTOM_ACCENT, THEMES, contrastRatio, mixHex, themeVars } from "./themes";
+import { ACCENTS, CONTRAST, CUSTOM_ACCENT, SCENE_PAIRS, SCENE_THEMES, THEMES, contrastRatio, mixHex, themeVars } from "./themes";
 
 /** Independent re-check of a reveal on a finer (5%) grid of everything a background may draw. */
 function worstAt(vars: Record<string, string>, r: number, tol = 0): string[] {
@@ -22,14 +22,27 @@ function worstAt(vars: Record<string, string>, r: number, tol = 0): string[] {
 }
 
 describe("backgrounds", () => {
-  it("offers none (default), two CSS and nine 3D backgrounds", () => {
-    const three = ["aurora", "particles", "starfield", "waves", "galaxy", "clouds", "beach", "mountains", "cyber"];
+  it("offers none (default), two CSS and fifteen 3D backgrounds", () => {
+    const three = ["aurora", "particles", "starfield", "waves", "galaxy", "clouds", "beach", "mountains", "cyber", "nebula", "rain", "underwater", "dunes", "snow", "helix"];
     expect(BACKGROUNDS.map((b) => b.id)).toEqual(["none", "gradient", "grid", ...three]);
     expect(BACKGROUNDS.filter((b) => b.three).map((b) => b.id)).toEqual(three);
     expect(new Set(BACKGROUNDS.map((b) => b.label)).size).toBe(BACKGROUNDS.length);
     expect(isThreeKind("cyber")).toBe(true); expect(backgroundKind("mountains")).toBe("mountains");
     expect(backgroundKind(undefined)).toBe("none"); expect(backgroundKind("nonsense")).toBe("none"); expect(backgroundKind("waves")).toBe("waves");
     expect(isThreeKind("grid")).toBe(false); expect(isThreeKind("aurora")).toBe(true);
+  });
+
+  it("every scene preset pairs a scene theme with a 3D background, one each, and every 3D background past the first four has one", () => {
+    for (const s of SCENE_PAIRS) {
+      expect(THEMES.some((t) => t.id === s.theme), s.theme).toBe(true);
+      expect(isThreeKind(s.background), s.background).toBe(true);
+    }
+    expect(new Set(SCENE_PAIRS.map((s) => s.theme)).size).toBe(SCENE_PAIRS.length);
+    expect(new Set(SCENE_PAIRS.map((s) => s.background)).size).toBe(SCENE_PAIRS.length);
+    expect(new Set(SCENE_PAIRS.map((s) => s.label)).size).toBe(SCENE_PAIRS.length);
+    for (const t of SCENE_THEMES) expect(SCENE_PAIRS.some((s) => s.theme === t.id), t.id).toBe(true);
+    const unpaired = BACKGROUNDS.filter((b) => b.three && !SCENE_PAIRS.some((s) => s.background === b.id)).map((b) => b.id);
+    expect(unpaired).toEqual(["particles", "starfield", "waves"]); // the original abstract ones work with any theme
   });
 
   it("the scrim keeps text on the page background at its CONTRAST minimum for every theme × accent", () => {
