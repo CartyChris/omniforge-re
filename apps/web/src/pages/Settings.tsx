@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Download, Eye, FileClock, HardDrive, History, KeyRound, Lock, LockOpen, RotateCcw, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { DEFAULT_SETTINGS, useApp, type Settings as S } from "@/lib/store";
 import { ThemePicker } from "@/components/settings/ThemePicker";
+import { GlassPicker } from "@/components/settings/GlassPicker";
 import { db, ls, unsavedKeys } from "@/lib/storage";
 import { exportEverything, restoreBackup } from "@/lib/backup";
 import { bytes, checkQuota, requestPersistence, useQuota } from "@/lib/quota";
@@ -43,6 +44,7 @@ function General() {
     <div className="space-y-5">
       <Card><CardHeader><CardTitle>Appearance</CardTitle></CardHeader><CardBody className="divide-y divide-line">
         <div className="pb-4"><ThemePicker /></div>
+        <div className="py-4"><GlassPicker /></div>
         <ToggleRow title="Expanded sidebar" desc="Show section names next to the icons (desktop)." checked={settings.sidebarExpanded} onChange={(v) => patchSettings({ sidebarExpanded: v })} />
         <ToggleRow title="Open results automatically" desc="Jump to the investigation when an analysis finishes." checked={settings.autoOpenResults} onChange={(v) => patchSettings({ autoOpenResults: v })} />
         <ToggleRow title="Celebrations" desc="A short confetti burst when an analysis finishes. Always off when your system asks for reduced motion." checked={settings.celebrations} onChange={(v) => patchSettings({ celebrations: v })} />

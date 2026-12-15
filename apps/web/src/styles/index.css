@@ -92,6 +92,50 @@ button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
 .bg-css-gradient { background: radial-gradient(55% 60% at 12% 8%, var(--bg-c1), transparent 70%), radial-gradient(45% 55% at 88% 22%, var(--bg-c2), transparent 70%), radial-gradient(70% 55% at 55% 108%, var(--bg-c3), transparent 72%); }
 .bg-css-grid { background-image: linear-gradient(var(--bg-c1) 1px, transparent 1px), linear-gradient(90deg, var(--bg-c1) 1px, transparent 1px); background-size: 36px 36px; background-position: center; mask-image: radial-gradient(ellipse 90% 80% at 50% 40%, #000 40%, transparent 100%); }
 
+/* ---------------- Glass (lib/glass.ts; Settings → Appearance → Glass) ----------------
+   With a preset on, <html> has data-glass and --glass-* properties. .glass marks in-flow panels (cards, the rail, the top bar, the
+   composer) and .glass-float marks floating layers (dialogs, popovers, menus). Unlayered, so these win over the components' own bg-*
+   utilities; the fallbacks below revert to those (the solid look) with revert-layer. --glass-alpha / --glass-float-alpha never go below
+   the opacity glassFloor() proves keeps every text colour at its CONTRAST minimum over anything that can be behind the panel; the
+   white sheen, refraction band and grain are part of that proof at their strongest (all three are white and at most --glass-sheen,
+   --glass-refract and the grain's alpha). The 1px rim and edge highlight carry no text. */
+[data-glass] :is(.glass, .glass-float) {
+  background-color: rgb(var(--glass-rgb) / var(--glass-alpha));
+  background-image:
+    var(--glass-noise),
+    linear-gradient(180deg, rgb(255 255 255 / var(--glass-sheen)) 0%, rgb(255 255 255 / 0) 48%),
+    linear-gradient(118deg, rgb(255 255 255 / var(--glass-refract)) 0%, rgb(255 255 255 / 0) 26%, rgb(255 255 255 / 0) 70%, rgb(255 255 255 / calc(var(--glass-refract) * .7)) 100%);
+  background-size: 140px 140px, 100% 100%, 240% 240%;
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-position: 0 0, 0 0, 0% 0%;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  border-color: rgb(255 255 255 / var(--glass-rim));
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / var(--glass-edge)), inset 0 0 0 1px rgb(255 255 255 / calc(var(--glass-edge) * .22)), 0 1px 2px rgb(0 0 0 / calc(var(--glass-shadow) * .35)), 0 18px 44px -26px rgb(0 0 0 / var(--glass-shadow));
+}
+[data-glass] .glass-float {
+  background-color: rgb(var(--glass-rgb) / var(--glass-float-alpha));
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / var(--glass-edge)), inset 0 0 0 1px rgb(255 255 255 / calc(var(--glass-edge) * .22)), 0 28px 70px -24px rgb(0 0 0 / .55), 0 0 0 1px rgb(0 0 0 / calc(var(--glass-shadow) * .4));
+}
+/* the rail and the top bar: edge to edge, so no drop shadow, just the rim */
+[data-glass] :is(.glass, .glass-float).glass-bar { box-shadow: none; }
+/* a panel inside a panel draws no glass of its own (its text then sits on the outer panel, which is what the floor is proved for);
+   .glass-solo (the Settings previews) sits on its own background inside a panel and draws the full glass */
+[data-glass] :is(.glass, .glass-float) .glass:not(.glass-solo) { background-color: transparent; background-image: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 1px 0 0 rgb(255 255 255 / calc(var(--glass-edge) * .5)); }
+/* the liquid sheen: interactive panels sweep their refraction band across on hover (never with reduced motion) */
+[data-glass] .glass.lift { transition: transform .18s ease-out, opacity .18s ease-out, border-color .15s, background-position .9s cubic-bezier(.2, .7, .2, 1); }
+[data-glass] .glass.lift:hover { background-position: 0 0, 0 0, 100% 100%; }
+@media (prefers-reduced-motion: reduce) { [data-glass] .glass.lift { transition: none; } [data-glass] .glass.lift:hover { background-position: 0 0, 0 0, 0% 0%; } }
+/* Solid when the system asks for less transparency or more contrast, in forced colours, and where backdrop-filter is missing. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  [data-glass] :is(.glass, .glass-float), [data-glass] :is(.glass, .glass-float) .glass:not(.glass-solo) { background-color: revert-layer; background-image: revert-layer; background-size: revert-layer; background-repeat: revert-layer; background-position: revert-layer; -webkit-backdrop-filter: revert-layer; backdrop-filter: revert-layer; border-color: revert-layer; box-shadow: revert-layer; transition: revert-layer; }
+  [data-glass] :is(.glass, .glass-float).glass-bar { background-color: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-glass] :is(.glass, .glass-float), [data-glass] :is(.glass, .glass-float) .glass:not(.glass-solo) { background-color: revert-layer; background-image: revert-layer; background-size: revert-layer; background-repeat: revert-layer; background-position: revert-layer; border-color: revert-layer; box-shadow: revert-layer; transition: revert-layer; }
+  [data-glass] :is(.glass, .glass-float).glass-bar { background-color: var(--surface); }
+}
+
 .bg-grid { background-image: radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--fg) 7%, transparent) 1px, transparent 0); background-size: 22px 22px; }
 .glow { box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 40%, transparent), 0 8px 40px -8px color-mix(in oklab, var(--accent) 45%, transparent); }
 .text-gradient { background: linear-gradient(120deg, var(--accent), var(--teal)); -webkit-background-clip: text; background-clip: text; color: transparent; }

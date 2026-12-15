@@ -1,4 +1,6 @@
 import { expect, type Page } from "@playwright/test";
+import { drawPalette, hullSamples } from "../src/lib/backgrounds";
+import { parseColor, relLuminance } from "../src/lib/themes";
 
 /** Skip onboarding + the one-time authorised-use dialog, and collect console/page errors for assertion. */
 export async function prepare(page: Page, extra: Record<string, unknown> = {}) {
@@ -84,4 +86,32 @@ export async function chooseBackground(page: Page, label: string) {
   await page.goto(`${CSP_ORIGIN}/#/settings`);
   await page.getByRole("radio", { name: `${label} background` }).click();
   await expect(page.getByRole("radio", { name: `${label} background` })).toHaveAttribute("aria-checked", "true");
+}
+
+/**
+ * Pixels beside the content column (only the background shows there) whose luminance lies outside what a scene may draw: mixtures of
+ * the theme's bg and its draw palette, seen through the scrim at the layer's reveal. The theme colours are read from the page, as the
+ * background layer reads them. A scene drawing an unset colour (black), white, or any colour outside the palette fails this, which a
+ * frame counter cannot see. `drawn` counts sampled pixels that differ from bg at all, so a capture that shows no scene (nothing drawn
+ * there, or a canvas the screenshot cannot see) is not mistaken for a pass.
+ */
+export async function bgStrayPixels(page: Page) {
+  const vars = await page.evaluate(() => { const cs = getComputedStyle(document.documentElement); return Object.fromEntries(["bg", "accent", "teal", "info"].map((k) => [k, cs.getPropertyValue(`--${k}`).trim()])); });
+  const reveal = Number(await bgLayer(page).getAttribute("data-reveal"));
+  const bg = parseColor(vars.bg!)!;
+  const ls = hullSamples([bg, ...drawPalette(vars).map((c) => parseColor(c)!)]).map((p) => relLuminance([0, 1, 2].map((i) => bg[i]! + (p[i]! - bg[i]!) * reveal) as [number, number, number]));
+  const lo = Math.min(...ls) - 0.02, hi = Math.max(...ls) + 0.02;
+  const vp = page.viewportSize()!; const clip = { x: vp.width - 230, y: 80, width: 200, height: vp.height - 120 };
+  const png = (await page.screenshot({ clip })).toString("base64");
+  return page.evaluate(async ({ png, lo, hi, bg }) => {
+    const img = new Image(); img.src = `data:image/png;base64,${png}`; await img.decode();
+    const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const g = c.getContext("2d")!; g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data; const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    let n = 0, bad = 0, drawn = 0, worst = "";
+    for (let i = 0; i < d.length; i += 4 * 7) {
+      n++; if (Math.max(Math.abs(d[i]! - bg[0]!), Math.abs(d[i + 1]! - bg[1]!), Math.abs(d[i + 2]! - bg[2]!)) >= 2) drawn++;
+      const l = 0.2126 * f(d[i]!) + 0.7152 * f(d[i + 1]!) + 0.0722 * f(d[i + 2]!); if (l < lo || l > hi) { bad++; worst ||= `rgb(${d[i]},${d[i + 1]},${d[i + 2]}) l=${l.toFixed(3)} not in [${lo.toFixed(3)}, ${hi.toFixed(3)}]`; }
+    }
+    return { n, bad, drawn, worst };
+  }, { png, lo, hi, bg });
 }

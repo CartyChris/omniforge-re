@@ -145,7 +145,7 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: 
   const hits = useMemo(() => (q.trim().length >= 3 ? searchInvestigations(invs as Investigation[], q, 12) : []), [q, invs]);
   return (
     <Command.Dialog open={open} onOpenChange={setOpen} label="Command palette" className="fixed inset-0 z-[80] flex items-start justify-center bg-black/60 p-4 pt-[12vh] backdrop-blur-[2px]" shouldFilter>
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-line-strong bg-elevated shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
+      <div className="glass-float w-full max-w-xl overflow-hidden rounded-2xl border border-line-strong bg-elevated shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-line px-4"><Search className="size-4 text-muted" /><Command.Input value={q} onValueChange={setQ} placeholder="Type a URL, a GitHub repo, or search commands…" className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint" /><Kbd>esc</Kbd></div>
         <Command.List className="max-h-[60vh] overflow-y-auto p-2">
           <Command.Empty className="px-3 py-8 text-center text-sm text-muted">No matches.</Command.Empty>
@@ -237,7 +237,7 @@ export function Shell() {
       <div className={cn("flex h-dvh overflow-hidden text-fg", backgroundKind(settings.background) === "none" ? "bg-bg" : "bg-transparent")}>
         <AppBackground />
         {/* rail (desktop) */}
-        <aside className={cn("hidden shrink-0 flex-col border-r border-line bg-surface/60 transition-[width] duration-200 lg:flex", expanded ? "w-56" : "w-[60px]")} aria-label="Primary">
+        <aside className={cn("glass glass-bar hidden shrink-0 flex-col border-r border-line bg-surface/60 transition-[width] duration-200 lg:flex", expanded ? "w-56" : "w-[60px]")} aria-label="Primary">
           <div className="flex h-14 items-center gap-2.5 px-[14px]"><Logo className="size-8 shrink-0" />{expanded && <span className="text-[15px] font-semibold tracking-tight">OmniForge <span className="text-gradient">RE</span></span>}</div>
           <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-2">
             {NAV.filter((n) => n.id !== "settings").map((n) => (
@@ -259,7 +259,7 @@ export function Shell() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           {/* top bar */}
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface/60 px-3 backdrop-blur sm:gap-3 sm:px-4">
+          <header className="glass glass-bar flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface/60 px-3 backdrop-blur sm:gap-3 sm:px-4">
             <div className="flex items-center gap-2 lg:hidden"><Logo className="size-7" /></div>
             <ProjectSwitcher />
             <button onClick={() => setPalette(true)} className="mx-auto hidden h-9 w-full max-w-md items-center gap-2 rounded-lg border border-line bg-bg px-3 text-left text-sm text-faint transition hover:border-line-strong sm:flex" aria-label="Open command palette"><Search className="size-4" /><span className="flex-1 truncate">Analyze a URL or repo, or jump anywhere…</span><span className="flex gap-1"><Kbd>⌘</Kbd><Kbd>K</Kbd></span></button>
@@ -274,7 +274,7 @@ export function Shell() {
           <main id="main" className="page-enter min-h-0 flex-1 overflow-y-auto pb-20 lg:pb-0" key={loc.pathname.split("/")[1]}><Outlet /></main>
 
           {/* bottom nav (mobile) */}
-          <nav className="safe-b fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface/95 backdrop-blur lg:hidden" aria-label="Primary">
+          <nav className="glass-float glass-bar safe-b fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface/95 backdrop-blur lg:hidden" aria-label="Primary">
             {mobileItems.slice(0, 4).map((n) => <NavLink key={n.id} to={n.to} end={n.to === "/"} className={({ isActive }) => cn("flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-medium", isActive ? "text-accent" : "text-muted")}><n.icon className="size-5" />{n.short ?? n.label}</NavLink>)}
             <button onClick={() => setMore(true)} className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-muted" aria-label="More sections"><MoreHorizontal className="size-5" />More</button>
           </nav>
