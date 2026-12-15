@@ -3,7 +3,8 @@
  * Builds the generated parts of apps/claude-artifact/index.html (single-file artifact):
  *  1. OF-DEVICES: packages/core's device parsers + hostScan, bundled by esbuild into an IIFE (`window.OFDev`).
  *  2. OF-PALETTES: the 10 theme-factory palettes as light/dark token sets, derived in OKLCH, every text pair ≥ 4.5:1.
- *  3. OF-IMPORTMAP + OF-BG3D: the web app's background list, scrim maths (apps/web/src/lib/backgrounds.ts) and 3D scene engine
+ *  3. OF-IMPORTMAP + OF-BG3D: the web app's background list, scrim maths (apps/web/src/lib/backgrounds.ts), glass presets and their
+ *     proven opacity floor (apps/web/src/lib/glass.ts) and 3D scene engine
  *     (apps/web/src/components/fx/bg3d/engine.ts). `window.OFBg` holds the list and maths; `OFBg.engine()` loads three.js through
  *     the import map (cdn.jsdelivr.net, the exact version apps/web depends on) and only then runs the engine, so nothing 3D loads
  *     until a 3D background is chosen.
@@ -167,10 +168,10 @@ const threeFromScope = {
 };
 async function bg3dBlock() {
   const tsconfig = path.join(WEB, "tsconfig.json");
-  const lib = path.join(WEB_SRC, "lib/backgrounds.ts"), engine = path.join(WEB_SRC, "components/fx/bg3d/engine.ts");
+  const lib = path.join(WEB_SRC, "lib/backgrounds.ts"), glass = path.join(WEB_SRC, "lib/glass.ts"), engine = path.join(WEB_SRC, "components/fx/bg3d/engine.ts");
   const eb = esbuild();
   const list = await eb.build({ ...common, tsconfig, format: "iife", globalName: "OFBg", plugins: [storageStub],
-    stdin: { contents: `export { BACKGROUNDS, DEFAULT_BG_INTENSITY, REVEAL_MAX, drawPalette, safeReveal, revealFor, isThreeKind } from ${JSON.stringify(lib)};`, resolveDir: ROOT, loader: "ts" } });
+    stdin: { contents: `export { BACKGROUNDS, DEFAULT_BG_INTENSITY, REVEAL_MAX, drawPalette, safeReveal, revealFor, isThreeKind } from ${JSON.stringify(lib)};\nexport { GLASS_PRESETS, DEFAULT_GLASS_STRENGTH, glassVars, glassBlocked } from ${JSON.stringify(glass)};`, resolveDir: ROOT, loader: "ts" } });
   const eng = await eb.build({ ...common, tsconfig, format: "iife", globalName: "OFBgEngine", plugins: [storageStub, threeFromScope],
     stdin: { contents: `export { startBackground } from ${JSON.stringify(engine)};`, resolveDir: ROOT, loader: "ts" } });
   const a = noScriptClose(list.outputFiles[0].text, "background list"), e = noScriptClose(eng.outputFiles[0].text, "3D engine");

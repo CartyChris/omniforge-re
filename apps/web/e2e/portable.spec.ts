@@ -215,3 +215,55 @@ test("the web app serves the portable file at /portable.html and Settings offers
   expect(fs.readFileSync((await download.path())!, "utf8")).toBe(served);
   noErrors(errors);
 });
+
+/** WCAG contrast of two "#rrggbb"/[r,g,b] colours. */
+const lum = (c: number[]) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+/** Pixels of a screenshot (decoded in the page: no PNG library needed). */
+async function pixels(page: Page, png: Buffer, r: { x: number; y: number; w: number; h: number }): Promise<number[][]> {
+  return page.evaluate(async ([b64, r]) => {
+    const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+    const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d")!; x.drawImage(img, 0, 0);
+    const d = x.getImageData(r.x, r.y, r.w, r.h).data; const out: number[][] = [];
+    for (let i = 0; i < d.length; i += 4) out.push([d[i]!, d[i + 1]!, d[i + 2]!]);
+    return out;
+  }, [png.toString("base64"), r] as const);
+}
+
+test("glass: the web app's presets, each over a moving 3D scene, keep the panel's text at its contrast minimum on the rendered pixels", async ({ page }) => {
+  const errors = await hermetic(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(url());
+  await page.getByText("Appearance", { exact: true }).click();
+  const opts = await page.locator("#glassSel option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+  expect(opts).toEqual(["off", "frosted", "liquid", "clear", "tinted", "smoked"]);
+  await page.locator("#bgSel").selectOption({ label: "Nebula" });
+  await expect(page.locator("#bgfx")).toHaveAttribute("data-renderer", /^(webgl|webgpu)$/, { timeout: 30_000 });
+  await page.locator("#bgInt").fill("100");
+  await page.locator("#glassInt").fill("100");
+  const rig = page.locator(".rig");
+  const text = await page.evaluate(() => { const c = (n: string) => { const s = document.createElement("span"); s.style.color = `var(${n})`; document.body.append(s); const v = getComputedStyle(s).color; s.remove(); return v.match(/\d+/g)!.slice(0, 3).map(Number); }; return { ink: c("--ink"), muted: c("--muted") }; });
+  for (const g of opts.filter((x) => x !== "off")) {
+    await page.locator("#glassSel").selectOption(g);
+    await expect(page.locator("html")).toHaveAttribute("data-glass", g);
+    const alpha = Number(await page.locator("html").getAttribute("data-glass-alpha"));
+    expect(alpha).toBeGreaterThan(0); expect(alpha).toBeLessThan(1); // translucent, not solid
+    // the panel is drawn at exactly the opacity glassVars worked out (its contrast floor), not at some other value set later
+    const drawn = await rig.evaluate((e) => getComputedStyle(e).backgroundColor);
+    expect(Number(/rgba?\([^)]*?[,/]\s*([\d.]+)\)$/.exec(drawn)?.[1]), `${g}: panel opacity (${drawn})`).toBeCloseTo(alpha, 3);
+    expect(await rig.evaluate((e) => getComputedStyle(e).backdropFilter)).toMatch(/blur\(/);
+    await page.waitForTimeout(300);
+    // the rig's 16px padding at its top-left holds no text: only the panel itself (screenshot scale is the device's, 2)
+    const px = await pixels(page, await rig.screenshot(), { x: 6, y: 6, w: 20, h: 20 });
+    const worst = Math.min(...px.map((p) => ratio(text.muted, p)));
+    expect(worst, `${g}: muted text on the panel`).toBeGreaterThanOrEqual(4.5);
+    expect(Math.min(...px.map((p) => ratio(text.ink, p))), `${g}: body text on the panel`).toBeGreaterThanOrEqual(4.5);
+  }
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-glass", "smoked"); // persists
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce", forcedColors: "none", contrast: "more" } as Parameters<Page["emulateMedia"]>[0]);
+  await expect.poll(() => rig.evaluate((e) => getComputedStyle(e).backdropFilter)).toBe("none");
+  await page.getByText("Appearance", { exact: true }).click();
+  await expect(page.locator("#glassNote")).toContainText("more contrast");
+  expect(errors).toEqual([]);
+});
