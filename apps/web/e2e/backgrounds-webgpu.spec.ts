@@ -21,7 +21,7 @@ test("with a WebGPU adapter every 3D background starts, animates, stays in its p
     await chooseBackground(page, label);
     const r = await bgRendererOf(page); seen.push(`${label}:${r}`);
     if (r !== "css") {
-      const f = await bgFrames(page); expect(f).toBeGreaterThan(0); await expect.poll(() => bgFrames(page)).toBeGreaterThan(f);
+      const f = await bgFrames(page); await expect.poll(() => bgFrames(page)).toBeGreaterThan(f); // so frames > 0 too
       const px = await bgStrayPixels(page); expect(px.n).toBeGreaterThan(1000); if (px.bad) stray.push(`${label} (${r}): ${px.bad}/${px.n}, e.g. ${px.worst}`);
       // headless Chromium with SwiftShader presents a WebGPU canvas to the page but not to screenshots, so there the capture can be
       // plain bg: say so instead of counting it as a pixel check (backgrounds.spec.ts checks every scene's pixels on WebGL)

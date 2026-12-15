@@ -99,7 +99,7 @@ test("each scene preset sets its theme and its moving 3D background together, an
     await expect(page.getByRole("radio", { name: `${bg} background` })).toHaveAttribute("aria-checked", "true");
     await expect(layer(page)).toHaveAttribute("data-background", s.background);
     const r = await rendererOf(page);
-    if (r !== "css") { const f = await frames(page); expect(f).toBeGreaterThan(0); await expect.poll(() => frames(page)).toBeGreaterThan(f); }
+    if (r !== "css") { const f = await frames(page); await expect.poll(() => frames(page)).toBeGreaterThan(f); } // so frames > 0 too
     await page.waitForTimeout(800);
     if (r !== "css") {
       const px = await strayPixels(page); expect(px.n).toBeGreaterThan(1000); if (px.bad) stray.push(`${bg}: ${px.bad}/${px.n}, e.g. ${px.worst}`);
