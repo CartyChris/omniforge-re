@@ -85,6 +85,11 @@ export interface Recipe {
   /** null: runs; a string: why it cannot run on this machine (reported as skipped, never as a pass) */
   needs?: (host: Pick<RecipeHost, "distro" | "network">) => string | null;
   steps: (p: Record<string, string>) => RecipeStep[];
+  /**
+   * Run before the steps when what the recipe needs can only be learnt from the machine (e.g. whether a package mirror
+   * answers). `skip` turns its outcome into a reason to skip (reported as skipped, with the evidence), or null to go on.
+   */
+  preflight?: { exec: string; user?: string; timeoutMs?: number; skip: (o: ExecOutcome) => string | null };
   /** derived numbers for the report (e.g. a benchmark's rate), from the step outcomes */
   metrics?: (p: Record<string, string>, outcomes: StepOutcome[]) => Record<string, string>;
 }
@@ -117,6 +122,15 @@ export const RECIPES: Recipe[] = [
       { id: "expect", label: "Check output must contain", default: "jq-" },
     ],
     needs: (h) => (h.distro !== "alpine" ? "needs the Alpine system (apk); boot Alpine to run it" : !h.network ? "needs a network: apk downloads from Alpine's mirrors, which a browser can reach only through a Wisp relay (set one under Boot options)" : null),
+    preflight: {
+      exec: "apk update 2>&1; echo \"rc=$?\"; grep -m1 '^http' /etc/apk/repositories", user: "root", timeoutMs: 120_000,
+      skip: (o) => {
+        if (/^rc=0$/m.test(o.stdout)) return null;
+        const mirror = /^https?:\/\/([^/\s]+)/m.exec(o.stdout)?.[1] ?? "Alpine's package mirror";
+        const err = o.stdout.split("\n").find((l) => /ERROR|WARNING|error|unable|temporary/i.test(l))?.trim();
+        return `the guest cannot reach ${mirror} (apk update: ${err ?? (o.exitCode === null ? "timed out" : "failed")}); apk add needs that mirror, so this is not checked here. It runs where the relay's network reaches the mirror.`;
+      },
+    },
     steps: (p) => [
       { label: `apk add ${p.pkg}`, exec: `apk add --no-progress ${shq(p.pkg ?? "")}`, user: "root", timeoutMs: 300_000, expect: [{ kind: "exitCode", equals: 0 }] },
       { label: "Package is registered", exec: `apk info -e ${shq(p.pkg ?? "")}`, expect: [{ kind: "exitCode", equals: 0 }, { kind: "stdoutIncludes", text: p.pkg ?? "" }] },
@@ -153,7 +167,8 @@ export const RECIPES: Recipe[] = [
           "mkdir -p /tmp/omni-www", `printf '%s\\n' ${shq(p.body ?? "")} > /tmp/omni-www/index.html`,
           "cat > /tmp/omni-www/handler.sh <<'EOF'\n#!/bin/sh\nread -r line\nwhile IFS= read -r h; do h=$(printf %s \"$h\" | tr -d '\\r'); [ -z \"$h\" ] && break; done\nbody=$(cat /tmp/omni-www/index.html)\nprintf 'HTTP/1.1 200 OK\\r\\nContent-Type: text/plain\\r\\nContent-Length: %s\\r\\nConnection: close\\r\\n\\r\\n%s' \"$(printf %s \"$body\" | wc -c)\" \"$body\"\nEOF",
           "chmod +x /tmp/omni-www/handler.sh", "echo ready"].join("\n"), expect: [{ kind: "exitCode", equals: 0 }, { kind: "stdoutIncludes", text: "ready" }] },
-        { label: `Start the server on 127.0.0.1:${port}`, exec: `pkill -f '[n]c -lk -p ${port}' 2>/dev/null; (nc -lk -p ${port} -e /tmp/omni-www/handler.sh </dev/null >/dev/null 2>&1 &); sleep 0.5; echo started`, expect: [{ kind: "exitCode", equals: 0 }] },
+        // "${port}" is quoted when starting nc so that this shell's own command line does not match the pkill pattern
+        { label: `Start the server on 127.0.0.1:${port}`, exec: `pkill -f '[n]c -lk -p ${port}' 2>/dev/null; (nc -lk -p "${port}" -e /tmp/omni-www/handler.sh </dev/null >/dev/null 2>&1 &); sleep 0.5; echo started`, expect: [{ kind: "exitCode", equals: 0 }] },
         { label: `vm.fetch("http://localhost:${port}/")`, fetch: `http://localhost:${port}/`, expect: [{ kind: "httpStatus", equals: 200 }, { kind: "bodyIncludes", text: p.body ?? "" }] },
         { label: `vm.connect(${port}): raw HTTP/1.1`, connect: { port, send: "GET / HTTP/1.1\r\nHost: guest\r\nConnection: close\r\n\r\n" }, expect: [{ kind: "stdoutMatches", pattern: "^HTTP/1\\.1 200 OK" }, { kind: "stdoutIncludes", text: p.body ?? "" }] },
         { label: "Stop the server", exec: `pkill -f '[n]c -lk -p ${port}'; echo stopped`, expect: [{ kind: "stdoutIncludes", text: "stopped" }], soft: true },
@@ -218,6 +233,11 @@ export async function runRecipe(r: Recipe, host: RecipeHost, params: Record<stri
   const base = { recipe: r.id, title: r.title, distro: host.distro, params: p, startedAt: new Date(t0).toISOString() };
   const why = r.needs?.(host) ?? null;
   if (why) return { ...base, ms: 0, status: "skipped", skippedReason: why, steps: [], metrics: {} };
+  if (r.preflight) {
+    const pre = await host.exec(r.preflight.exec, { user: r.preflight.user, timeoutMs: r.preflight.timeoutMs }).catch((e: Error) => ({ stdout: "", stderr: e.message, exitCode: null, ms: 0 }));
+    const skip = r.preflight.skip(pre);
+    if (skip) return { ...base, ms: Math.round(host.now() - t0), status: "skipped", skippedReason: skip, steps: [], metrics: {} };
+  }
   const steps: StepReport[] = []; const outcomes: StepOutcome[] = [];
   let failed = false;
   for (const [i, s] of r.steps(p).entries()) {

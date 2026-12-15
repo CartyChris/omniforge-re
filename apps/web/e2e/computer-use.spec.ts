@@ -6,6 +6,7 @@ test.describe.configure({ mode: "serial" });
 
 const term = (page: Page) => page.getByTestId("terminal").locator(".xterm-rows");
 async function typeLine(page: Page, line: string) {
+  await expect(term(page)).toContainText("~", { timeout: 30_000 }); // the shell's prompt is up (base: "base ~ #", Alpine: "~ ⇒")
   await page.getByTestId("terminal").locator(".xterm-helper-textarea").focus();
   await page.keyboard.type(line); await page.keyboard.press("Enter");
 }
@@ -126,6 +127,17 @@ test("Computer use: boots the bundled Alpine image (checked against its SHA-256)
   await typeLine(page, "cat /etc/alpine-release; . /etc/os-release; echo id=$ID");
   await expect(term(page)).toContainText(/3\.24\.\d+/, { timeout: 30_000 });
   await expect(term(page)).toContainText("id=alpine");
+
+  // apk add needs Alpine's package mirror. This machine has no network relay, so the recipe is reported as skipped with
+  // the reason (never as a pass); with a relay whose network cannot reach the mirror, its preflight skips it with apk's error.
+  await page.getByRole("button", { name: "Testing recipes", exact: true }).click();
+  const recipes = page.getByRole("dialog", { name: "Testing recipes" });
+  await recipes.getByRole("combobox", { name: "Recipe" }).click();
+  await page.getByRole("option", { name: /Check a package installs/ }).click();
+  await recipes.getByRole("button", { name: "Run recipe" }).click();
+  const report = recipes.getByTestId("recipe-report").first();
+  await expect(report).toContainText("SKIPPED", { timeout: 60_000 });
+  await expect(report).toContainText(/Skipped: needs a network: apk downloads from Alpine's mirrors/);
   noErrors(errors);
 });
 

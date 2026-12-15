@@ -154,6 +154,25 @@ describe("recipe runner", () => {
     expect(r2.skippedReason).toMatch(/network/);
   });
 
+  it("skips the package check with apk's own error when the mirror is unreachable, and runs it when it answers", async () => {
+    const blocked = fakeHost({ "apk update": { stdout: "WARNING: fetching https://dl-cdn.alpinelinux.org/alpine/v3.24/main: temporary error (try again later)\nrc=1\nhttps://dl-cdn.alpinelinux.org/alpine/v3.24/main\n" } }, { distro: "alpine", network: true });
+    const r = await runRecipe(byId("package-install"), blocked);
+    expect(r.status).toBe("skipped");
+    expect(r.skippedReason).toMatch(/cannot reach dl-cdn\.alpinelinux\.org \(apk update: WARNING: fetching .*temporary error/);
+    expect(blocked.ran.some((c) => c.startsWith("apk add"))).toBe(false);
+    const open = fakeHost({ "apk update": { stdout: "OK: 26000 distinct packages available\nrc=0\n" }, "apk info": { stdout: "jq\n" }, "jq --version": { stdout: "jq-1.8.1\n" } }, { distro: "alpine", network: true });
+    const ok = await runRecipe(byId("package-install"), open);
+    expect(ok.status).toBe("pass");
+    expect(open.ran.some((c) => c.startsWith("apk add --no-progress 'jq'"))).toBe(true);
+  });
+
+  it("the HTTP recipe's pkill pattern matches the server but never the shell that runs it", () => {
+    const steps = byId("http-server").steps({ port: "8080", body: "x" });
+    const pattern = new RegExp("[n]c -lk -p 8080"); // what pkill -f '[n]c -lk -p 8080' looks for in each command line
+    for (const s of steps) if ("exec" in s) expect(pattern.test(s.exec), s.label).toBe(false); // pkill would kill its own sh -c
+    expect(pattern.test("nc -lk -p 8080 -e /tmp/omni-www/handler.sh")).toBe(true); // the running server
+  });
+
   it("checks the guest HTTP server through fetch and a raw connection", async () => {
     const host = fakeHost({ "echo ready": { stdout: "ready\n" }, "echo started": { stdout: "started\n" }, "echo stopped": { stdout: "stopped\n" } });
     const r = await runRecipe(byId("http-server"), host);
