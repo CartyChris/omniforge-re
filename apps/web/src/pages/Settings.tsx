@@ -51,6 +51,10 @@ function General() {
         <Field label="Spending cap per session (USD)" hint="Cloud calls stop (or fall back to a configured fallback model) once this is reached. Blank = no cap."><Input type="number" min={0} step={0.5} className="max-w-40" value={settings.maxCostUsd ?? ""} onChange={(e) => patchSettings({ maxCostUsd: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)) })} placeholder="No cap" /></Field>
         <p className="text-xs text-faint">Per-task model assignments live in AI Studio → Routing.</p>
       </CardBody></Card>
+      <Card><CardHeader><CardTitle>About · portable version</CardTitle></CardHeader><CardBody className="space-y-2">
+        <p className="text-[13px] text-muted">OmniForge RE's workbench (chat, RE Lab, dev tools, code runners, agent team, devices) as one HTML file. Open it from disk or put it on any web server, including on a phone, and add your own Anthropic, OpenAI, OpenRouter, Gemini or local (Ollama, LM Studio) key inside it. Keys stay in that browser on that device; the file never contains one.</p>
+        <a href="portable.html" download="omniforge-portable.html" className="inline-flex items-center gap-1.5 text-sm text-accent underline" data-testid="portable-download"><Download className="size-4" />Download portable single-file version</a>
+      </CardBody></Card>
     </div>
   );
 }
