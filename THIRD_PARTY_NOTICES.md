@@ -53,4 +53,16 @@ The MIT licence text is reproduced in the gitleaks section above.
 - **@xterm/addon-search 0.15.0, @xterm/addon-web-links 0.11.0, @xterm/addon-unicode11 0.8.0** — MIT, © The xterm.js authors.
 - **Linux guest kernel** (`apps/web/public/linux/bzImage`) — Linux 6.8 (GPL-2.0) with an embedded BusyBox/Lua initramfs (GPL-2.0 / MIT), run as data inside the v86 emulator, not linked into the app. Build script, kernel config and overlay: `scripts/linux-image/`; sources: Ubuntu `linux-source-6.8.0`, https://www.kernel.org/, https://busybox.net/.
 
+## Computer use: unkernel 0.3.0-261211-8c60aa6
+
+The Computer use section runs **unkernel** (https://github.com/pithings/unkernel), the Linux kernel compiled to WebAssembly. The npm package declares `MIT AND GPL-2.0-only`; it is shipped exactly as published and is not modified by this app. Corresponding source for this exact version: https://github.com/pithings/unkernel/tree/v0.3.0-261211-8c60aa6.
+
+- **SDK** (`unkernel`'s JavaScript, bundled into the Computer use chunk) — MIT, © 2026 Pooya Parsa.
+- **Kernel bundle** (`unkernel.wasm`, emitted as a separate, lazily fetched asset) — **Linux 7.3, GPL-2.0** (kernel.org stable plus unkernel's `arch/wasm` patches, grown from linux-wasm by Joel Severin) and **BusyBox 1.37.0, GPL-2.0** (Alpine's `busybox-static`), with unkernel's own kernel-side code under GPL-2.0-or-later. It runs as a separate program inside the page's WebAssembly machine; it is not linked into the app's code.
+- **Guest GL/Vulkan helpers** (`virgl.wasm`, `virgl.mjs`, `kwvk-naga.wasm`, emitted by the SDK's asset references and loaded only if a guest asks for GPU rendering, which this app does not enable) — virglrenderer (MIT, Mesa-derived), Emscripten runtime and musl (MIT), compiler-rt (Apache-2.0 WITH LLVM-exception); the module as a whole GPL-2.0-or-later.
+- **Alpine Linux 3.24 image** (`unkernel/alpine.erofs`, downloaded at build time from the unkernel release and checked against its SHA-256) — packages under their own licences (mostly MIT, BSD, GPL-2.0, LGPL-2.1); source through Alpine's aports.
+- **Debian 13 image** (optional; never shipped — read on demand through the app's range proxy from the unkernel release) — packages under their own licences, source at https://sources.debian.org/.
+
+The built app ships, next to the image in `unkernel/`: `LICENSE-GPL-2.0.txt`, `LICENSE-MIT.txt`, unkernel's `THIRD-PARTY.md` and `NOTICE.txt` (the source offer). `scripts/license-audit.mjs` fails the build's audit if any of them is missing or if the unkernel version changes without review.
+
 The Apache License 2.0 text: https://www.apache.org/licenses/LICENSE-2.0

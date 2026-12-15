@@ -164,6 +164,9 @@ importers:
       three:
         specifier: 0.187.0
         version: 0.187.0
+      unkernel:
+        specifier: 0.3.0-261211-8c60aa6
+        version: 0.3.0-261211-8c60aa6
       v86:
         specifier: 0.5.494
         version: 0.5.494
@@ -3253,6 +3256,11 @@ packages:
     resolution: {integrity: sha512-03KrMbjIFDWQR5RNPrSw3bd1r12JpyFQl9/yxjUbJtqkjmllqC5lFjZh6ujeuJCKr8EOQvRW872Oy/az+nLYxg==}
     engines: {node: '>=20.18.1'}
 
+  unkernel@0.3.0-261211-8c60aa6:
+    resolution: {integrity: sha512-jT9F0JIsmmdXmi2217tgIWDaE5HtquEUkrlj8mhFLBdKhTqlXebkZUqVgoavG6YUThvKMOQB9dnZreEOrpn+8g==}
+    engines: {node: '>=24.20'}
+    hasBin: true
+
   update-browserslist-db@1.3.4:
     resolution: {integrity: sha512-t8wonIOdQyOjtPd2VktlBu6QjTVTks6v8bSi7kd0r2Vll8TK1JYDZtRRdbmCHOAMphkZgrzK+L+vXK4pyZ8t4A==}
     hasBin: true
@@ -6290,6 +6298,8 @@ snapshots:
   undici-types@6.21.0: {}
 
   undici@7.30.1: {}
+
+  unkernel@0.3.0-261211-8c60aa6: {}
 
   update-browserslist-db@1.3.4(browserslist@4.29.3):
     dependencies:

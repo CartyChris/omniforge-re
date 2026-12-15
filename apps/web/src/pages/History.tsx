@@ -13,7 +13,7 @@ import { ExportMenu, type ExportOption } from "@/components/ui/ExportMenu";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Input, SectionTitle, Segmented, Spinner } from "@/components/ui/primitives";
 
 type Filter = "all" | "chat" | "build" | "edits";
-const KIND: Record<string, string> = { chat: "AI Chat", mission: "Mission", plan: "Plan", team: "Agent team", "studio-chat": "Studio chat", ask: "Ask", panel: "Workspace AI", cli: "CLI agent", analysis: "Analysis", edit: "Your edits", rewind: "Rewind", restore: "Restore" };
+const KIND: Record<string, string> = { chat: "AI Chat", mission: "Mission", plan: "Plan", team: "Agent team", "studio-chat": "Studio chat", ask: "Ask", panel: "Workspace AI", cli: "CLI agent", analysis: "Analysis", computer: "Computer use", edit: "Your edits", rewind: "Rewind", restore: "Restore" };
 const TONE = { running: "info", done: "ok", error: "bad", stopped: "warn", interrupted: "warn" } as const;
 const matches = (r: TraceRun, f: Filter) => f === "all" || (f === "chat" ? ["chat", "mission", "studio-chat", "ask", "panel", "cli"].includes(r.kind) : f === "build" ? ["plan", "team", "analysis"].includes(r.kind) : ["edit", "rewind", "restore"].includes(r.kind));
 const secs = (ms: number) => (ms < 1000 ? `${ms} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);

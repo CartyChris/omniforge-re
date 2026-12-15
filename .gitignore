@@ -23,3 +23,6 @@ research_notes/
 reports/
 apps/desktop/src-tauri/resources/tree-sitter/
 .claude/worktrees/
+
+# unkernel distro image + notices, fetched and verified at build time (apps/web/scripts/fetch-unkernel-distro.mjs)
+apps/web/public/unkernel/

@@ -85,4 +85,6 @@ export default defineConfig({
     },
   },
   worker: { format: "es" },
+  // unkernel loads unkernel.wasm (and its GL/Vulkan renderers) from next to its entry; Vite before 8 would pre-bundle the entry away from them
+  optimizeDeps: { exclude: ["unkernel"] },
 });

@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { analyzeSnapshot, assessRip, AGENT_CLIS, buildAgentPrompt, claudeAgentArgs, planAgentRun, type AgentCliId, discoverLocalServices, effective, investigateSource, type AgentEvent, type Investigation } from "@omniforge/core";
 import { analyzeHandler, binaryFetchHandler, probeHandler } from "../handlers.js";
+import { unkernelDebianHandler } from "../unkernel-distro.js";
 import { binreStatus, runDeepAnalysis, type DeepTool } from "./binre.js";
 import { HttpError, UserError, bytesToB64, err, json, readJson, sse } from "../http.js";
 import { BlockedUrlError, ProviderError, RightsError } from "@omniforge/core";
@@ -181,6 +182,8 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
     /* ---- REA ---- */
     /* ---- Binary Lab: guarded download + deep analysis with an installed decompiler (Ghidra / radare2 / rizin) ---- */
     if (is("POST", "/bridge/binary/fetch")) { need(p, "analyze"); return binaryFetchHandler(req, { mode: "local" }); }
+    // Computer use: the Debian image of the pinned unkernel release, as byte ranges (one fixed upstream file; public, like /bridge/health)
+    if (is("GET", "/bridge/unkernel/debian") || is("HEAD", "/bridge/unkernel/debian")) return unkernelDebianHandler(req);
     if (is("GET", "/bridge/binre/status")) { need(p, "rea"); return json(await binreStatus()); }
     if (is("POST", "/bridge/binre/analyze")) {
       need(p, "rea"); const b = await readJson(req, 180_000_000);
@@ -423,8 +426,9 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
       const origin = headers.get("origin");
       const cors: Record<string, string> = {};
       const pubPath = url.pathname === "/bridge/health" ? "*" : url.pathname === "/bridge/pair" ? origin : null;
+      const distro = url.pathname === "/bridge/unkernel/debian"; // read by the in-page Linux kernel with Range requests
       const allowed = pubPath ?? auth.allowOrigin(origin);
-      if (allowed) Object.assign(cors, { "access-control-allow-origin": allowed, vary: "Origin", "access-control-allow-headers": "authorization, content-type, x-omniforge-bridge", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-max-age": "600" });
+      if (allowed) Object.assign(cors, { "access-control-allow-origin": allowed, vary: "Origin", "access-control-allow-headers": `authorization, content-type, x-omniforge-bridge${distro ? ", range" : ""}`, "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-max-age": "600" });
       let response: Response;
       try {
         if (!auth.hostOk(headers.get("host"))) throw new AuthError(403, "Bad Host header");

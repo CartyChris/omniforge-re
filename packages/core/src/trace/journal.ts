@@ -10,7 +10,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
 /** What started the run. "edit" collects the user's own workspace edits; "rewind"/"restore" are History actions. */
-export type RunKind = "chat" | "mission" | "plan" | "team" | "studio-chat" | "ask" | "panel" | "cli" | "analysis" | "edit" | "rewind" | "restore";
+export type RunKind = "chat" | "mission" | "plan" | "team" | "studio-chat" | "ask" | "panel" | "cli" | "analysis" | "edit" | "rewind" | "restore" | "computer";
 export type RunStatus = "running" | "done" | "error" | "stopped" | "interrupted";
 export type TraceEventType = "start" | "text" | "tool" | "tool_result" | "agent" | "approval" | "command" | "file" | "note" | "end";
 

@@ -29,6 +29,18 @@ describe("evaluate", () => {
     expect(leaked.violations.map((v: { name: string }) => v.name).sort()).toEqual(["@codesandbox/nodebox", "g"]);
     expect(leaked.violations.find((v: { name: string }) => v.name === "@codesandbox/nodebox").why).toMatch(/present in the built bundle/);
   });
+  it("the unkernel (GPL-2.0 kernel) exception holds only at the reviewed version and only while its notices ship", () => {
+    const ex = policy.exceptions.find((e: { name: string }) => e.name === "unkernel");
+    const pkg = (v: string) => ({ "MIT AND GPL-2.0-only": [{ name: "unkernel", versions: [v] }] });
+    const all = () => true;
+    expect(evaluate(pkg(ex.version), policy, [], all).violations).toEqual([]);
+    expect(evaluate(pkg(ex.version), policy, []).violations).toEqual([]); // no bundle: files not checked
+    expect(evaluate(pkg("9.9.9"), policy, [], all).violations[0].why).toMatch(/reviewed version/);
+    const missing = evaluate(pkg(ex.version), policy, [], (f: string) => f !== "unkernel/LICENSE-GPL-2.0.txt").violations;
+    expect(missing).toHaveLength(1);
+    expect(missing[0].why).toMatch(/lacks unkernel\/LICENSE-GPL-2.0.txt/);
+    expect(ex.requiredFiles).toEqual(expect.arrayContaining(["unkernel/LICENSE-GPL-2.0.txt", "unkernel/NOTICE.txt"]));
+  });
   it("an unknown package without an exception fails", () => {
     expect(evaluate({ Unknown: [{ name: "mystery", versions: ["1"] }] }).violations).toHaveLength(1);
   });

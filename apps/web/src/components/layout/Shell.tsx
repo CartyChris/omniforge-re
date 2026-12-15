@@ -45,7 +45,7 @@ function ProjectSwitcher() {
 }
 
 /* ----------------------------- jobs popover ----------------------------- */
-const KIND_LABEL: Record<string, string> = { chat: "AI Chat", mission: "Mission", plan: "Build", team: "Agent team", "studio-chat": "Studio chat", ask: "Ask", panel: "Workspace AI", cli: "CLI agent", analysis: "Analysis" };
+const KIND_LABEL: Record<string, string> = { chat: "AI Chat", mission: "Mission", plan: "Build", team: "Agent team", "studio-chat": "Studio chat", ask: "Ask", panel: "Workspace AI", cli: "CLI agent", analysis: "Analysis", computer: "Computer use" };
 /** AI runs still going, as a stable key (changes only when one starts or ends, not on every streamed word). */
 const useRunList = () => {
   const key = useRuns((s) => Object.values(s.runs).map((r) => [r.id, r.kind, r.startedAt, r.route, r.title].join("\u0001")).join("\u0002"));
