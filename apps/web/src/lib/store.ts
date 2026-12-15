@@ -2,7 +2,8 @@ import { create } from "zustand";
 import { toast } from "sonner";
 import { createProject, exportProject as coreExport, importProject as coreImport, projectStats, upsertInvestigation, type CrawlConfig, type Investigation, type LogEntry, type ModelInfo, type Project, type ProviderConfig, type TaskKind, DEFAULT_CRAWL } from "@omniforge/core";
 import { db, ls } from "./storage";
-import { applyTheme, resolveTheme } from "./themes";
+import { applyTheme, resolveTheme, themeVars } from "./themes";
+import { applyGlass } from "./glass";
 import { Bridge, desktopLog, isTauri, probe, tauriBridge, type BridgeConn } from "./bridge";
 import { debounce } from "./utils";
 import { appLog } from "./log";
@@ -27,8 +28,11 @@ export interface Settings {
   sensing?: Partial<Record<string, boolean>>; sensingLive?: boolean;
   /** custom accent colour (used when accent is "custom") and background tint (null/absent = none); see lib/themes */ customAccent?: string; bgTint?: string | null;
   /** app background (lib/backgrounds; absent = "none"), how strongly it shows (0–100) and whether it moves */ background?: string; bgIntensity?: number; bgMotion?: boolean;
+  /** glass panels (lib/glass; absent = "off") and how see-through they are (0–100) */ glass?: string; glassStrength?: number;
 }
 const userColours = (s: Partial<Settings>) => ({ customAccent: s.customAccent, tint: s.bgTint });
+/** Glass depends on the resolved theme colours (its opacity floor is worked out from them), so it is re-applied with the theme. */
+const glassFor = (s: Settings) => applyGlass(themeVars(s.themeId, s.accent, userColours(s)), s.glass, s.glassStrength);
 export const DEFAULT_SETTINGS: Settings = {
   theme: "dark", localOnly: false, optimise: "quality", assignments: {}, defaultStack: "react-vite", crawl: { mode: "domain", maxDepth: 3, maxPages: 40, concurrency: 4, delayMs: 150, fetchAssets: true, respectRobots: true, followSitemaps: true, includeSubdomains: false, inspectExternal: false, render: false },
   onboarded: false, bridgeUrl: "http://127.0.0.1:4455", preferBridge: true, autoOpenResults: true, sidebarExpanded: false, celebrations: true, github: {}, vercel: {},
@@ -90,9 +94,9 @@ export const useApp = create<State>((set, get) => ({
     if (get().ready) return;
     const settings = { ...DEFAULT_SETTINGS, ...ls.get<Partial<Settings>>("omniforge.settings", {}) };
     settings.themeId ??= settings.theme;
-    settings.theme = applyTheme(settings.themeId, settings.accent, userColours(settings));
+    settings.theme = applyTheme(settings.themeId, settings.accent, userColours(settings)); glassFor(settings);
     // "system" follows the OS live
-    if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { const st = get().settings; if (st.themeId === "system") set({ settings: { ...st, theme: applyTheme("system", st.accent, userColours(st)) } }); });
+    if (typeof matchMedia === "function") matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { const st = get().settings; if (st.themeId === "system") { const next = { ...st, theme: applyTheme("system", st.accent, userColours(st)) }; glassFor(next); set({ settings: next }); } });
     const providers = ls.get<ProviderConfig[]>("omniforge.providers", []);
     let projects = (await db.get<ProjectIndexItem[]>("projects:index")) ?? [];
     let project: Project | null = null;
@@ -143,7 +147,9 @@ export const useApp = create<State>((set, get) => ({
     // keep the last few configurations so "Restore previous settings" can undo a change (settings never contain secrets)
     if (JSON.stringify(prev) !== JSON.stringify(settings)) ls.set("omniforge.settings.history", [prev, ...ls.get<Settings[]>("omniforge.settings.history", [])].slice(0, 8));
     ls.set("omniforge.settings", settings);
-    if (p.theme !== undefined || p.themeId !== undefined || p.accent !== undefined || "customAccent" in p || "bgTint" in p) settings.theme = applyTheme(settings.themeId, settings.accent, userColours(settings));
+    const themed = p.theme !== undefined || p.themeId !== undefined || p.accent !== undefined || "customAccent" in p || "bgTint" in p;
+    if (themed) settings.theme = applyTheme(settings.themeId, settings.accent, userColours(settings));
+    if (themed || "glass" in p || "glassStrength" in p) glassFor(settings);
     set({ settings });
   },
 
