@@ -373,3 +373,38 @@ test("computer use in the Claude artifact: the kernel comes from rt/ next to the
   await expect(page.locator("#cuOut")).toContainText("artifact-42");
   expect(errors).toEqual([]);
 });
+
+test("work is kept: a half-typed message and the whole conversation come back after a reload, a full device says so, New conversation can be undone, and Save chat downloads it all", async ({ page }) => {
+  const errors = await hermetic(page);
+  await page.goto(url());
+  await page.locator("#q").fill("half a question about the login flow");
+  // 60 messages: more than the 40 an older version kept
+  await page.evaluate(() => { localStorage.setItem("of.turns", JSON.stringify(Array.from({ length: 60 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `message ${i + 1} ` + "x".repeat(900) })))); });
+  await page.reload();
+  await expect(page.locator("#q")).toHaveValue("half a question about the login flow");
+  await expect(page.locator("#log .msg")).toHaveCount(60);
+
+  // New conversation can be taken back, and saving afterwards keeps all 60
+  await page.locator("#clear").click();
+  await expect(page.locator("#log .msg")).toHaveCount(0);
+  await page.locator("#undoClear").click();
+  await expect(page.locator("#log .msg")).toHaveCount(60);
+  await page.reload();
+  await expect(page.locator("#log .msg")).toHaveCount(60);
+  await expect(page.locator("#saveWarn")).toBeHidden();
+
+  // a device whose storage is nearly full: the newest messages are kept and the page says how many, never silently
+  await page.evaluate(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k: string, v: string) { if (k === "of.turns" && v.length > 50_000) throw new DOMException("full", "QuotaExceededError"); return real.call(this, k, v); }; });
+  await page.locator("#clear").click(); await page.locator("#undoClear").click();
+  await expect(page.locator("#saveWarn")).toBeVisible();
+  await expect(page.locator("#saveWarn")).toContainText("only the last 40 of 60 messages");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("of.turns")!).at(-1).content.startsWith("message 60 "))).toBe(true);
+
+  // Save chat downloads every message, not just the ones the device could hold
+  const dl = page.waitForEvent("download");
+  await page.locator("#saveChat").click();
+  const file = await (await dl).path();
+  const md = fs.readFileSync(file!, "utf8");
+  expect(md).toContain("message 1 "); expect(md).toContain("message 60 ");
+  expect(errors).toEqual([]);
+});

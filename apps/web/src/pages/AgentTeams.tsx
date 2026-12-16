@@ -11,6 +11,7 @@ import { vault } from "@/lib/vault";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Field, Input, SectionTitle, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
 import { RunnerFrame } from "@/components/preview/DeviceFrame";
+import { useDraft } from "@/lib/draft";
 
 const STATUS_TONE: Record<AgentRun["status"], "neutral" | "info" | "ok" | "bad" | "warn"> = { queued: "neutral", running: "info", done: "ok", failed: "bad", blocked: "warn", stopped: "warn", skipped: "neutral" };
 const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
@@ -116,7 +117,7 @@ function JuiceDesign() {
 
 export default function AgentTeams() {
   const { teams, selected, run, ctl } = useTeams(); const t = teams.find((x) => x.id === selected) ?? teams[0];
-  const [draft, setDraft] = useState<TeamSpec | undefined>(t); const [goal, setGoal] = useState(""); const [budget, setBudget] = useState("");
+  const [draft, setDraft] = useState<TeamSpec | undefined>(t); const [goal, setGoal] = useDraft("team-goal"); const [budget, setBudget] = useState("");
   const qaRef = useRef<HTMLDivElement>(null);
   useEffect(() => setDraft(t), [t?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { attachQaPreview(qaRef.current); return () => attachQaPreview(null); }, []);

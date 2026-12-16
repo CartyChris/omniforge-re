@@ -106,6 +106,7 @@ export function MachineApp() {
             <div><dt className="text-[11px] uppercase tracking-wider text-faint">Memory</dt><dd className="font-medium">{booted.memoryMiB} MiB</dd></div>
           </dl>
           <p className="text-[12px] text-muted">Disk: {booted.persistent ? "kept in this browser (/data)" : "in memory only"}{booted.diskNote ? `: ${booted.diskNote}` : ""} · Network: {booted.network ? "via your Wisp relay" : "offline"}</p>
+          {booted.persistent && st.savedOnLeave ? <p className="text-[12px] text-muted" data-testid="disk-saved">Disk saved when you left this tab, at {new Date(st.savedOnLeave).toLocaleTimeString()}.</p> : null}
           <div className="flex flex-wrap gap-2">
             <Button icon={<Pause className="size-4" />} disabled={busy} onClick={() => void suspend().then((m) => toast.success(`Suspended (${fmtBytes(m.bytes)}). Resume brings it back.`)).catch(fail)}>Suspend (save state)</Button>
             <Button variant="danger" icon={<Power className="size-4" />} disabled={busy} onClick={() => void shutdown().catch(fail)}>Power off</Button>

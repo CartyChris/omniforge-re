@@ -237,5 +237,29 @@ Decisions, what was tried, what failed. Newest last. See FEATURES.md for the sta
   own answer, and `underProductionCsp` passes that one URL through to it. A mutant that makes the stub answer 403
   fails the pairing test, so the stub really is reached.
 
+## 1.9.1: no lost work (final pass)
+A pass over where work could still be lost. Each fix below has a test that reproduces the loss, and a mutant that brings the
+loss back and fails that test.
+- **Computer use disk:** Linux keeps recent writes in memory for up to ~30 s before they reach the disk, and nothing asked the
+  guest to write them back when the tab went away. A file written just before switching apps on a phone was lost if the tab was
+  then killed. The test shows this: a mutant that skips the sync loses the file. Now the guest is asked to write everything back
+  (unkernel's `sync()`) whenever the tab is hidden or closed, the Machine window says when that last happened, and closing the
+  tab while the machine is on asks first. The artifact's machine has no saved disk (it runs in memory), so it gets the close
+  prompt only.
+- **Drafts:** text being typed in AI Chat and the Agent Teams goal were lost on a reload or crash. They are now kept in
+  localStorage (`omniforge.draft.*`) until sent. A pasted draft over 200,000 characters is not kept, so a single paste cannot
+  fill the storage the rest of the app needs.
+- **Artifact and portable file:**
+  - Every save swallowed its error, so a full device lost work silently. Saves now report failure, and the page shows a warning.
+  - The chat was cut to its last 40 messages on every save. The whole conversation is now kept. Only if the device is full are
+    the oldest messages left out, and the page says how many were kept.
+  - The message being typed is kept until it is sent.
+  - New conversation can be undone for 30 seconds.
+  - Save chat downloads the whole conversation as Markdown.
+- **Mutation checks (each failed its test):**
+  - sync() skipped on hide: the file is gone after the kill.
+  - Chat back on `useState("")`: the draft is gone after a reload.
+  - The artifact keeping only the last 40 messages: 60 saved messages do not come back.
+
 ## Known gaps / not done
 See FEATURES.md rows marked N or P. Blocked by environment: Vercel deploy to the user's account (connector bound to another team); Apple signing (no certificate); live cloud-model and OSV.dev calls (no keys / egress).

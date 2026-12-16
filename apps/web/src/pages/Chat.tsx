@@ -28,6 +28,7 @@ import { BestOfView, CitationReportView, CompactionNotice, VerifyReportView, typ
 import { checkAnswer, judgeFor, missionOf, patchScope, prepareTurn, scopeOf, setMission, useMissionStore, useScope, type AnswerChecks } from "@/lib/mission";
 import { asRun, finishRun, runByScope, runNote, runSteps, runText, startRun, steerRun, stopRun, useRunByScope, useRuns, type RunStep } from "@/lib/runs";
 import { STATUS_NOTE, stripStatusNote } from "@/lib/recovery";
+import { useDraft } from "@/lib/draft";
 
 const picked = (items: ComposerItem[]): PickedFile[] => items.filter((i) => i.file).map((i) => ({ path: i.path, file: i.file! }));
 type Mode = "single" | "orchestrator" | "quick";
@@ -100,7 +101,7 @@ export default function ChatPage() {
   const shown = active?.messages ?? [];
   const [mode, setMode] = useState<Mode>("orchestrator");
   const [modelId, setModelId] = useState("");
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft("chat"); // what is being typed survives a reload or a closed tab, until it is sent
   const att = useComposerAttachments(); const steerAtt = useComposerAttachments();
   // the answer being written lives in the run registry, not in this page: it keeps going when you switch sections and shows again when you return
   const viewId = active?.id ?? activeId ?? draftId;

@@ -94,7 +94,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
 .toolout.err{color:var(--bad)}
 .toolrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .toolrow input{flex:1;min-width:10em;font:13px ui-monospace,monospace;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
-.note{font-size:13px;color:var(--muted);margin:0}
+.note{font-size:13px;color:var(--muted);margin:0}.note.warn{color:var(--warn);font-weight:600}
 .applied{font-size:13px;padding:8px 10px;border-radius:9px;background:var(--soft)}
 .bench{background:var(--surface);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
 .log{flex:1;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
@@ -317,7 +317,12 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
     </details>
     <p class="note" id="rigNote">Claude in artifacts takes no temperature or system-prompt setting. Instructions and style go in as a standing first message, which works well in practice. Every call uses your own Claude plan.</p>
     <div class="applied" id="applied">No answer yet.</div>
-    <button class="btn ghost" id="clear">New conversation</button>
+    <p class="note warn" id="saveWarn" role="alert" hidden></p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn ghost" id="clear">New conversation</button>
+      <button class="btn ghost" id="undoClear" hidden>Undo: bring the conversation back</button>
+      <button class="btn ghost" id="saveChat">Save chat</button>
+    </div>
   </aside>
 
   <main class="bench">
@@ -521,7 +526,18 @@ OFComputer.UNKERNEL={"version":"0.3.0-261211-8c60aa6","source":"https://github.c
 {
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+// set() answers whether the value is now stored. A failure (storage full or blocked) is shown, never silent: work that only
+// looks saved is how people lose it.
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { saveWarn("Couldn't save on this device (its storage is full or blocked), so this won't come back after a reload. Use Save chat to keep the conversation."); return false; } } };
+function saveWarn(t) { const el = document.getElementById("saveWarn"); if (!el) return; el.textContent = t; el.hidden = !t; }
+/* The whole conversation is kept. Only if the device's storage is full are the oldest messages left out, and the page says so. */
+function saveTurns() {
+  for (const n of [Infinity, 200, 80, 40, 20]) {
+    const keep = n === Infinity ? turns : turns.slice(-n);
+    try { localStorage.setItem("of.turns", JSON.stringify(keep)); saveWarn(keep.length < turns.length ? `This device's storage is full: only the last ${keep.length} of ${turns.length} messages will come back after a reload. Use Save chat to keep all of it.` : ""); return keep.length; } catch { /* try fewer */ }
+  }
+  saveWarn("Couldn't save this conversation on this device (its storage is full or blocked). Use Save chat to keep it."); return 0;
+}
 const PRESETS = {
   "Reverse engineer": "You are OmniForge RE, an expert in reverse engineering software. Work only from what the user provides. Separate what is OBSERVED in the material (quote it) from what you INFER. Name frameworks, APIs, data flows and features precisely. Never help bypass logins, paywalls, licences or security controls.",
   "Rebuild architect": "You are a senior architect who rebuilds applications cleanly. Turn observations into a concrete plan: stack, file layout, data model, API contracts, components and acceptance tests. Prefer simple, conventional choices.",
@@ -741,6 +757,13 @@ function zip(files) {
 }
 const enc = new TextEncoder();
 let downloads = null;
+$("#undoClear").onclick = () => { if (!cleared) return; turns = cleared.concat(turns); cleared = null; clearTimeout(clearedT); $("#undoClear").hidden = true; saveTurns(); render(); };
+$("#saveChat").onclick = async () => {
+  if (!turns.length) { setStatus("Nothing to save yet."); return; }
+  const md = `# OmniForge RE conversation\n\nSaved ${new Date().toISOString()}\n\n` + turns.map((t) => `## ${t.role === "user" ? "You" : "AI"}\n\n${t.content}\n`).join("\n");
+  try { if (!downloads) throw new Error("Downloads aren't available here"); await downloads.save({ filename: `omniforge-chat-${new Date().toISOString().slice(0, 10)}.md`, data: new Blob([md], { type: "text/markdown" }) }); setStatus("Conversation saved."); }
+  catch (e) { setStatus(`Couldn't save: ${e?.message || e}`); }
+};
 $("#dl").onclick = async () => {
   if (!pv.order.length) return;
   const single = pv.order.length === 1; const name = single ? pv.order[0] : "omniforge-build.zip";
@@ -782,7 +805,7 @@ async function ask() {
     if (e?.text) turns.push({ role: "assistant", content: e.text + (e.code === "cancelled" ? "\n\n_(stopped)_" : ""), by: "partial" });
     if (e?.code !== "cancelled") setStatus(errText(e));
   } finally {
-    busy = false; $("#send").textContent = "Send"; $("#send").classList.remove("stop"); $("#steer").hidden = true; store.set("of.turns", turns.slice(-40)); render();
+    busy = false; $("#send").textContent = "Send"; $("#send").classList.remove("stop"); $("#steer").hidden = true; saveTurns(); render();
     if (pv.order.length) { pv.streaming = false; drawPreview(false); }
     if (!pendingSteer && answerOk) void missionAfter();
     if (pendingSteer) { const note = pendingSteer; pendingSteer = null; turns.push({ role: "user", content: `Steering note: ${note}\nContinue the work from where you stopped, applying this. When you change a file, output the complete updated file with the same name.` }); ask(); }
@@ -796,9 +819,13 @@ $("#steerGo").onclick = () => steer($("#steerText").value);
 $("#steerText").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); steer($("#steerText").value); } };
 $("#steer").onclick = (e) => { const n = e.target.dataset?.steer; if (n) steer(n); };
 function setStatus(t) { $("#applied").textContent = t; }
-$("#form").onsubmit = (e) => { e.preventDefault(); if (busy) { ctl?.abort(); return; } mission.round = 0; const q = $("#q").value.trim(); if (!q && !files.length) return; turns.push({ role: "user", content: (q || "Please look at the attached files.") + (files.length ? `\n📎 ${files.map((f) => f.name).join(", ")}` : "") }); $("#q").value = ""; ask(); };
+$("#form").onsubmit = (e) => { e.preventDefault(); if (busy) { ctl?.abort(); return; } mission.round = 0; const q = $("#q").value.trim(); if (!q && !files.length) return; turns.push({ role: "user", content: (q || "Please look at the attached files.") + (files.length ? `\n📎 ${files.map((f) => f.name).join(", ")}` : "") }); $("#q").value = ""; saveDraft(); saveTurns(); ask(); };
+// what is being typed survives a reload, a crash or a closed tab, until it is sent
+const saveDraft = () => { const v = $("#q").value; try { if (v.trim()) localStorage.setItem("of.draft", v); else localStorage.removeItem("of.draft"); } catch { /* storage blocked: typing still works */ } };
+try { $("#q").value = localStorage.getItem("of.draft") ?? ""; } catch { /* storage blocked */ } $("#q").addEventListener("input", saveDraft);
 $("#q").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#form").requestSubmit(); } };
-$("#clear").onclick = () => { if (busy) ctl?.abort(); turns = []; store.set("of.turns", []); render(); pv.files = {}; pv.order = []; pv.sel = null; $("#pv").hidden = true; $("#chatgrid").classList.remove("pvon"); };
+let cleared = null, clearedT = 0;
+$("#clear").onclick = () => { if (busy) ctl?.abort(); if (turns.length) { cleared = turns; clearTimeout(clearedT); $("#undoClear").hidden = false; clearedT = setTimeout(() => { cleared = null; $("#undoClear").hidden = true; }, 30000); } turns = []; saveTurns(); render(); pv.files = {}; pv.order = []; pv.sel = null; $("#pv").hidden = true; $("#chatgrid").classList.remove("pvon"); };
 
 /* ---- RE Lab: structured teardown ---- */
 const drop = $("#drop");
@@ -835,7 +862,7 @@ document.querySelector(".modes").onclick = async (e) => {
     if (m === "analyze") { const j = await sample.json(prompt, opts({ images: imgs() })); lastLab = { kind: "json", data: j }; $("#labOut").innerHTML = report(j || {}); }
     else { const r = await sample(prompt, opts({ images: imgs(), onText: ({ text }) => { $("#labOut").innerHTML = `<div class="card bub">${md(text)}</div>`; } })); lastLab = { kind: "md", data: r.text }; showApplied(r); }
     $("#labStatus").innerHTML = `Done. <button class="chip" id="toChat" type="button">Discuss in chat</button>`;
-    $("#toChat").onclick = () => { turns.push({ role: "user", content: "Here is a teardown you produced; let's discuss it." }, { role: "assistant", content: lastLab.kind === "json" ? "```json\n" + JSON.stringify(lastLab.data, null, 2) + "\n```" : lastLab.data, by: "RE Lab" }); store.set("of.turns", turns); tab("chat"); render(); };
+    $("#toChat").onclick = () => { turns.push({ role: "user", content: "Here is a teardown you produced; let's discuss it." }, { role: "assistant", content: lastLab.kind === "json" ? "```json\n" + JSON.stringify(lastLab.data, null, 2) + "\n```" : lastLab.data, by: "RE Lab" }); saveTurns(); tab("chat"); render(); };
   } catch (err) { if (err?.code !== "cancelled") $("#labStatus").textContent = errText(err); else $("#labStatus").textContent = "Stopped."; if (err?.text && m !== "analyze") $("#labOut").innerHTML = `<div class="card bub">${md(err.text)}</div>`; }
   finally { $("#labStop").hidden = true; }
 };
@@ -1119,7 +1146,7 @@ async function runTeam() {
     const summary = team.agents.map((a) => `**${a.name}** (${a.by ?? modelLabel(a.model)}): ${a.status}${a.runs.length ? `, ${a.runs.filter((x) => x === 0).length}/${a.runs.length} test runs passed` : ""}\n${(a.text.split(/\n\s*\n/).pop() || "").slice(0, 600)}`).join("\n\n");
     const filesMd = Object.entries(team.files).map(([n, c]) => `\`\`\`${n.split(".").pop()} ${n}\n${c}\n\`\`\``).join("\n\n");
     turns.push({ role: "user", content: `Team goal: ${goal}` }, { role: "assistant", content: `Agent team report\n\n${summary}\n\n${filesMd}`, by: "Agent team" });
-    store.set("of.turns", turns.slice(-40)); render(); pv.streaming = false; drawPreview(true);
+    saveTurns(); render(); pv.streaming = false; drawPreview(true);
   } catch (e) { $("#teamStatus").textContent = e?.code === "cancelled" ? "Stopped." : errText(e); }
   finally { $("#teamGo").hidden = false; $("#teamStop").hidden = true; drawBoard(); }
 }
@@ -1270,6 +1297,8 @@ const CU_MARK = "\u001eOFCWD:";
 const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
 const clipMid = (t, n = 20000) => (t.length > n ? `${t.slice(0, n / 2)}\n… [${t.length - n} characters left out] …\n${t.slice(-n / 2)}` : t);
 let cuVm = null, cuBooting = null, cuCwd = "", cuReports = [], cuOpCtl = null, cuInited = false;
+// the machine lives in this page's memory: closing the tab while it is on ends its programs and files, so ask first
+window.addEventListener("beforeunload", (e) => { if (cuVm || cuBooting) { e.preventDefault(); e.returnValue = ""; } });
 function cuState(text, bad) { const e = $("#cuState"); e.textContent = text; e.style.color = bad ? "var(--bad)" : ""; }
 function cuSync() {
   const on = !!cuVm;
@@ -1549,7 +1578,7 @@ for (const id of ["#exifPickDir", "#exifPickFiles"]) $(id).onchange = (e) => { r
 $("#devChat").onclick = () => {
   const list = allDevs().map(({ id, serial, ...d }) => d);
   turns.push({ role: "user", content: `These devices are connected to my computer (found by OmniForge's Devices tab; serial numbers left out):\n\`\`\`json\n${JSON.stringify(list, null, 1).slice(0, 24000)}\n\`\`\`\nWhat is each one, what can I do with it from this computer (transfer files, mirror or cast, debug, flash, repurpose an old phone, camera or TV), and what is worth checking first?` });
-  store.set("of.turns", turns); tab("chat"); render(); ask();
+  saveTurns(); tab("chat"); render(); ask();
 };
 $("#devJson").onclick = async () => {
   try { if (!downloads) throw new Error("Downloads aren't available here"); await downloads.save({ filename: "omniforge-devices.json", data: JSON.stringify({ at: new Date().toISOString(), platform: hostPlat || undefined, devices: allDevs(), sources: lastScan?.sources }, null, 2) }); devLog("Saved omniforge-devices.json"); }

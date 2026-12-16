@@ -52,6 +52,8 @@ interface ComputerState {
   snapshot: SnapshotMeta | null;
   /** host diagnostics ("[host] …") */
   log: string[];
+  /** when the disk was last flushed because the tab was hidden or closed (null: not yet) */
+  savedOnLeave: number | null;
   debian: { checked: boolean; ok: boolean; url: string; reason?: string };
 }
 
@@ -62,7 +64,7 @@ const loadOptions = (): BootOptions => {
 
 export const useComputer = create<ComputerState>(() => ({
   status: "off", phase: "", error: null, support: null, options: typeof localStorage === "undefined" ? { distro: "base", memoryMiB: 512, persist: true, wisp: "" } : loadOptions(),
-  booted: null, sessions: [], active: null, display: null, input: { keyboard: false, mouse: false, tablet: false }, snapshot: null, log: [],
+  booted: null, sessions: [], active: null, display: null, input: { keyboard: false, mouse: false, tablet: false }, snapshot: null, log: [], savedOnLeave: null,
   debian: { checked: false, ok: false, url: "" },
 }));
 const set = (p: Partial<ComputerState> | ((s: ComputerState) => Partial<ComputerState>)) => useComputer.setState(p);
@@ -75,6 +77,24 @@ export function setOptions(p: Partial<BootOptions>) {
 let vm: KernelInstance | null = null;
 let lockRelease: (() => void) | null = null;
 export const machine = () => vm;
+
+/* ------------------------------------------------------------------ leaving the page */
+
+/**
+ * Linux keeps recent writes in its page cache for up to ~30 s before they reach the disk, so closing or switching away from the
+ * tab could drop the last changes. Whenever the tab is hidden or goes away, ask the guest to write everything back (unkernel's
+ * sync(), meant for exactly this). Hidden comes first on phones, where a backgrounded tab may be killed without any other event.
+ */
+export async function saveOnLeave(): Promise<boolean> {
+  const k = vm; if (!k || useComputer.getState().status !== "running") return false;
+  try { const ok = await k.sync({ timeout: 3000 }); if (ok && vm === k) set({ savedOnLeave: Date.now() }); return ok; } catch { return false; }
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => void saveOnLeave());
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void saveOnLeave(); });
+  // the programs running in the machine, its open terminals and anything not on the saved disk end with the tab: ask first
+  window.addEventListener("beforeunload", (e) => { const st = useComputer.getState().status; if (st === "running" || st === "booting" || st === "stopping") { void saveOnLeave(); e.preventDefault(); e.returnValue = ""; } });
+}
 
 /* ------------------------------------------------------------------ support */
 
