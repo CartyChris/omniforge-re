@@ -32,6 +32,14 @@ Two apps, one engine and one project format:
 
 **More than a crawler:** page copy is kept as Markdown for faithful rebuilds · jQuery/Angular/lodash/… versions and their known vulnerabilities are identified (retire.js rules) · Python/Java/Go/Rust/C#/TS source is parsed with tree-sitter · minified or obfuscated JS can be made readable in a sandbox (desktop) · a pixel + structure compare checks a rebuild against its reference · your installed **Claude Code, Codex CLI, Gemini CLI, OpenCode or Aider** can rebuild or edit a private copy of a folder (with its own sign-in, using your existing subscription), with a per-file diff you approve before anything is written, optionally with pinned **MCP** tools · OmniForge's own agents load **Agent Skills** (`SKILL.md`, from `~/.claude/skills` and friends on the Mac) and call **MCP servers** directly, with tool pinning · **Sign in with OpenRouter** (no key to paste) next to Anthropic, OpenAI, Gemini, xAI, Moonshot and local Ollama/LM Studio/llama.cpp/MLX/vLLM · **Ask AI** retrieves the evidence, page copy and source passages that match your question · on the Mac, **OWASP Noir** (if installed) adds endpoints from 50+ frameworks to folder analysis · secrets are redacted with our rules plus all 221 **gitleaks** rules · and OmniForge itself is an **MCP server** (`omniforge-bridge mcp`, setup on the Integrations page) so Claude Code, Cursor or Claude Desktop can analyse a site or a public GitHub repository, search and export what was found, look up the stacks it can target and ask for a rebuild brief (ten read/plan tools; none writes, runs or deploys).
 
+**New in 1.10** (details in [WORKLOG](WORKLOG.md)):
+- **Your work is harder to lose:** two open tabs no longer overwrite each other, an import keeps the version it replaces, and
+  History can check a backup before restoring it.
+- **Problems stay small:** a page that crashes, or is missing after an update, offers Reload while the rest keeps working.
+  AI answers cut off by a dropped connection are kept and can be continued. Agent Teams can retry only what did not finish.
+- **Workspace:** search inside every file and jump to the line. Undo survives switching files.
+- **Two new 3D backgrounds**, Lanterns and Tunnel (17 in all), with matching themes, and less battery use for all of them.
+
 **New in 1.9** ([details](docs/1.9/README.md)):
 - **Computer use:** a real Linux machine ([unkernel](https://github.com/pithings/unkernel), Linux compiled to WebAssembly)
   inside the app, with BusyBox, Alpine or Debian. Use it in full terminals, run test recipes that report PASS / FAIL /

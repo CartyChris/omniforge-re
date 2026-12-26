@@ -48,13 +48,13 @@ export default function LocalModels() {
 
       {bridgeState !== "connected" && <div className="flex gap-3 rounded-xl border border-info/30 bg-info/10 p-3 text-[13px] text-info"><Info className="mt-0.5 size-4 shrink-0" /><p>Browsers often can't reach local servers (HTTPS pages, Safari, CORS). With the OmniForge desktop app, local model traffic is relayed securely and everything below works. Chrome/Firefox on <code>localhost</code> can still work if the server allows this origin.</p></div>}
 
-      <section aria-label="System" className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="System" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="p-4"><div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-faint"><Cpu className="size-3" />Processor</div><div className="mt-1 text-lg font-semibold">{bridgeInfo ? (bridgeInfo.system.appleSilicon ? "Apple Silicon" : bridgeInfo.system.arch) : "Unknown"}</div><p className="text-xs text-muted">{bridgeInfo ? `${bridgeInfo.system.cpus} cores${bridgeInfo.system.rosetta ? " · running under Rosetta (slower)" : ""}` : "Needs the desktop app"}</p></Card>
         <Card className="p-4"><div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-faint"><MemoryStick className="size-3" />Memory</div><div className="mt-1 text-lg font-semibold">{mem ? `${mem} GB` : "Unknown"}</div><p className="text-xs text-muted">{bridgeInfo ? `${bridgeInfo.system.memFreeGB.toFixed(1)} GB free now` : "Fit estimates need this"}</p></Card>
         <Card className="p-4"><div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-faint"><Zap className="size-3" />Runtimes online</div><div className="mt-1 text-lg font-semibold">{reachable.length}</div><p className="text-xs text-muted">{local.length} local model{local.length === 1 ? "" : "s"} available</p></Card>
       </section>
 
-      <section aria-label="Runtimes" className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+      <section aria-label="Runtimes" className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
         {Object.entries(INFO).map(([id, info]) => {
           const hits = services.filter((s) => s.presetId === id); const hit = hits.find((s) => s.status === "reachable") ?? hits.find((s) => s.status === "needs-auth");
           const added = !!hit && providers.some((p) => p.baseUrl === hit.baseUrl);

@@ -253,8 +253,9 @@ test("glass: the web app's presets, each over a moving 3D scene, keep the panel'
     expect(Number(/rgba?\([^)]*?[,/]\s*([\d.]+)\)$/.exec(drawn)?.[1]), `${g}: panel opacity (${drawn})`).toBeCloseTo(alpha, 3);
     expect(await rig.evaluate((e) => getComputedStyle(e).backdropFilter)).toMatch(/blur\(/);
     await page.waitForTimeout(300);
-    // the rig's 16px padding at its top-left holds no text: only the panel itself (screenshot scale is the device's, 2)
-    const px = await pixels(page, await rig.screenshot(), { x: 6, y: 6, w: 20, h: 20 });
+    // the rig's 16px left padding holds no text: only the panel itself. Start below its rounded corner, whose light rim is not
+    // behind any text (screenshot scale is the device's, 2)
+    const px = await pixels(page, await rig.screenshot(), { x: 6, y: 60, w: 20, h: 900 });
     const worst = Math.min(...px.map((p) => ratio(text.muted, p)));
     expect(worst, `${g}: muted text on the panel`).toBeGreaterThanOrEqual(4.5);
     expect(Math.min(...px.map((p) => ratio(text.ink, p))), `${g}: body text on the panel`).toBeGreaterThanOrEqual(4.5);

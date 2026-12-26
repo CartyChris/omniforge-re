@@ -262,8 +262,9 @@ loss back and fails that test.
   - The artifact keeping only the last 40 messages: 60 saved messages do not come back.
 
 ## 1.10: a pass over every area
-Fifteen areas were reviewed in parallel, one owner per set of files, then merged, typechecked and tested together. Each area's
-tests were checked with mutants: undoing a fix had to turn its test red.
+Fifteen areas were reviewed in parallel, one owner per set of files, then merged, typechecked and tested together. Every
+area ran mutants (undo a fix, its test must go red). Not every fix has one: 12 of the 16 server mutants went red, and the
+regex, Mach-O speed and worker-cancel fixes were not mutated.
 - **Saved work:** two tabs open on one project used to overwrite each other. The other tab's version is now kept as its own
   project and the user is told. If there is no room for both, the stored one is not overwritten. Import keeps the version it
   replaces. Projects missing from the list but still stored come back. A dropped database connection (Safari after sleep)

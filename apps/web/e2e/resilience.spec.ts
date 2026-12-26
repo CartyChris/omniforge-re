@@ -28,13 +28,13 @@ test("a page file missing after a deploy shows Reload, the rest of the app works
   await prepare(page); // the browser itself logs the failed file
   await page.goto("/#/"); await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   await page.route(/\/assets\/DevTools-[^/]*\.js/, (r) => r.fulfill({ status: 404, body: "" }));
-  await page.evaluate(() => { location.hash = "#/devtools"; });
+  await page.evaluate(() => { location.hash = "#/tools"; });
   const error = page.getByTestId("page-error");
   await expect(error).toContainText("This page could not be loaded");
   await error.getByRole("button", { name: "Go to the dashboard" }).click();
   await expect(error).toBeHidden(); await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
   await page.unroute(/\/assets\/DevTools-[^/]*\.js/);
-  await page.goto("/#/devtools"); await page.reload();
+  await page.goto("/#/tools"); await page.reload();
   await expect(page.getByTestId("page-error")).toBeHidden(); await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
 });
 
@@ -81,5 +81,19 @@ test("New project asks in the app, not in a browser prompt (which the macOS app 
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("button", { name: "Switch project" })).toContainText("Second project");
   expect(prompts).toBe(0);
+  noErrors(errors);
+});
+
+test("no page scrolls sideways on a phone", async ({ page }) => {
+  const errors = await prepare(page); await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/"); await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+  const wide: string[] = [];
+  for (const r of ["", "analyze", "chat", "agents", "repo-rip", "investigations", "applications", "features", "frankenstein", "remake", "studio", "workspace", "linux", "computer", "tools", "hardware", "binary", "history", "models", "integrations", "deployments", "settings"]) {
+    await page.evaluate((h) => { location.hash = `#/${h}`; }, r);
+    await page.waitForTimeout(500);
+    const over = await page.evaluate(() => { const m = document.getElementById("main")!; return Math.max(m.scrollWidth - m.clientWidth, document.documentElement.scrollWidth - innerWidth); });
+    if (over > 1) wide.push(`${r}: ${over}px`); // 1px is rounding
+  }
+  expect(wide).toEqual([]);
   noErrors(errors);
 });

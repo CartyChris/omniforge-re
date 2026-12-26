@@ -62,7 +62,7 @@ export function BrowserModels({ deviceMemoryGB }: { deviceMemoryGB?: number }) {
     <Card data-testid="webllm-card">
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><Gpu className="size-4" />In-browser GPU models (WebLLM)</CardTitle>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {gpu === null ? <Badge>checking WebGPU…</Badge> : gpu.webgpu ? <Badge tone="ok" title={gpu.adapter}>WebGPU · {gpu.adapter}{gpu.f16 ? " · f16" : ""}</Badge> : <Badge tone="bad">WebGPU unavailable</Badge>}
           {!hasProvider && <Button size="xs" variant="soft" icon={<Plus className="size-3.5" />} onClick={addProvider} disabled={!gpu?.webgpu} title={gpu?.webgpu ? undefined : "Needs WebGPU"}>Add as provider</Button>}
         </div>
