@@ -29,7 +29,7 @@ export function GpuPanel() {
     } catch (e) { setErr((e as Error).message); setPhase("error"); }
   };
   const busy = phase === "cpu" || phase === "gpu";
-  const speedup = res && cpu ? res.gflops / cpu.gflops : null;
+  const speedup = res?.check.ok && cpu ? res.gflops / cpu.gflops : null; // a wrong result has no speed worth quoting
 
   return (
     <div className="space-y-4">
@@ -54,7 +54,7 @@ export function GpuPanel() {
           {err && <p role="alert" className="text-[13px] text-bad">Benchmark failed: {err}</p>}
           {(cpu || res) && <div className="grid gap-3 sm:grid-cols-3" data-testid="bench-results">
             <div className="rounded-lg border border-line p-3"><div className="text-xs text-muted">CPU (JS, 1 thread)</div><div className="text-xl font-semibold tabular-nums" data-testid="bench-cpu">{cpu ? `${cpu.gflops.toFixed(2)} GFLOP/s` : "—"}</div><div className="text-xs text-faint">{cpu ? `${cpu.ms.toFixed(0)} ms` : ""}</div></div>
-            <div className="rounded-lg border border-line p-3"><div className="text-xs text-muted">GPU (WebGPU)</div><div className="text-xl font-semibold tabular-nums" data-testid="bench-gpu">{res ? `${res.gflops.toFixed(2)} GFLOP/s` : gpu?.webgpu ? "—" : "not available"}</div><div className="text-xs text-faint">{res ? `${res.reps} runs in ${res.ms.toFixed(0)} ms · ${res.adapter}` : ""}</div></div>
+            <div className="rounded-lg border border-line p-3"><div className="text-xs text-muted">GPU (WebGPU)</div><div className="text-xl font-semibold tabular-nums" data-testid="bench-gpu">{res ? (res.check.ok ? `${res.gflops.toFixed(2)} GFLOP/s` : "wrong result") : phase === "error" && gpu?.webgpu ? "failed" : gpu?.webgpu ? "—" : "not available"}</div><div className="text-xs text-faint">{res ? `${res.reps} runs in ${res.ms.toFixed(0)} ms · ${res.adapter}${gpu?.fallback ? " · software fallback, runs on the CPU" : ""}` : ""}</div></div>
             <div className="rounded-lg border border-line p-3"><div className="text-xs text-muted">Correctness</div>{res ? <div data-testid="bench-check" className={`flex items-center gap-1.5 text-[13px] font-medium ${res.check.ok ? "text-ok" : "text-bad"}`}>{res.check.ok ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}{res.check.ok ? "GPU result matches CPU" : `${res.check.mismatches} wrong elements`}</div> : <div className="text-[13px] text-muted">{gpu?.webgpu ? "—" : "nothing to verify"}</div>}
               <div className="text-xs text-faint">{res ? `max error ${res.check.maxAbsErr.toExponential(2)}${speedup ? ` · ${speedup.toFixed(1)}× CPU` : ""}` : ""}</div></div>
           </div>}

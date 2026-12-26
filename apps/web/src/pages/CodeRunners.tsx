@@ -20,6 +20,9 @@ const fresh = (lang: string, i = 0): LangState => { const ex = examplesFor(lang)
 const splitArgs = (s: string) => (s.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((a) => a.replace(/^(["'])(.*)\1$/, "$2"));
 const FG: Record<string, string> = { red: "#e5534b", "bright-red": "#ff6b6b", green: "#57ab5a", "bright-green": "#6bd968", yellow: "#c69026", "bright-yellow": "#e3b341", blue: "#539bf5", "bright-blue": "#6cb6ff", magenta: "#b083f0", "bright-magenta": "#dcbdfb", cyan: "#39c5cf", "bright-cyan": "#56d4dd", white: "#d7dce5", "bright-white": "#ffffff", black: "#768390", "bright-black": "#909dab" };
 
+/** A runaway print loop would otherwise add a line of state per chunk and freeze the page before Stop can be pressed. */
+const MAX_OUTPUT = 500_000;
+
 export default function CodeRunners() {
   const init = useMemo(load, []);
   const [lang, setLang] = useState(init.lang);
@@ -54,20 +57,29 @@ export default function CodeRunners() {
     if (remote && !hasRemoteConsent() && !opts.skipConsent) { setConsentOpen(true); return; }
     abort.current = new AbortController();
     setRunning(true); setChunks([]); setResult(null); setStatus(""); if (!opts.asmOnly) setAsm(null);
+    const pending: Chunk[] = []; let shown = 0; let cut = false;
+    const flushOut = () => { if (pending.length) { const next = pending.splice(0); setChunks((p) => [...p, ...next]); } };
+    const onOutput = (c: Chunk) => {
+      if (cut) return;
+      pending.push(c); shown += c.text.length;
+      if (shown > MAX_OUTPUT) { cut = true; pending.push({ stream: "info", text: "\nThe program printed more than 500,000 characters. The rest is not shown here.\n" }); }
+    };
+    const painter = setInterval(flushOut, 80);
     try {
       if (opts.asmOnly) { const a = await compileToAsm(lang, st.files, { entry: st.active, compilerId: st.compilerId, signal: abort.current.signal }); setAsm(a.ok ? a.asm : `Compilation failed:\n${a.asm}`); return; }
       const r = await runCode(lang, st.files, {
         entry: L.engine === "sqljs" ? st.active : undefined, stdin: st.stdin, args: splitArgs(st.args), signal: abort.current.signal, compilerId: st.compilerId,
         mount: lang === "jsx" ? preview.current : undefined,
-        onOutput: (c) => setChunks((p) => [...p, c]), onStatus: setStatus,
+        onOutput, onStatus: setStatus,
       });
       if (r.build?.stderr && r.build.code === 0) setChunks((p) => [{ stream: "info", text: `Compiler warnings:\n${r.build!.stderr}` }, ...p]);
       setResult(r);
     } catch (e) {
+      flushOut();
       if (e instanceof ConsentRequiredError) setConsentOpen(true);
       else setChunks((p) => [...p, { stream: "stderr", text: `${(e as Error).message}\n` }]);
       setResult(null);
-    } finally { setRunning(false); setStatus(""); abort.current = null; }
+    } finally { clearInterval(painter); flushOut(); setRunning(false); setStatus(""); abort.current = null; }
   }, [running, remote, lang, st, L.engine]);
 
   useEffect(() => {
@@ -78,8 +90,9 @@ export default function CodeRunners() {
   const allow = () => { setRemoteConsent(true); if (!remember) setTimeout(() => setRemoteConsent(false), 0); setConsentOpen(false); void run({ skipConsent: true }); };
 
   const addFile = () => {
-    const name = window.prompt("New file name", `util${L.exts[0]}`)?.trim(); if (!name) return;
-    if (name in st.files) return toast.error("That file already exists");
+    const typed = window.prompt("New file name", `util${L.exts[0]}`)?.trim(); if (!typed) return;
+    let name: string; try { name = workspacePath(typed); } catch (e) { return toast.error((e as Error).message); }
+    const clash = pathClash(Object.keys(st.files), name); if (clash) return toast.error(clash);
     update({ files: { ...st.files, [name]: "" }, active: name });
   };
   const removeFile = (p: string) => { if (Object.keys(st.files).length < 2) return; const files = { ...st.files }; delete files[p]; update({ files, active: p === st.active ? Object.keys(files)[0]! : st.active }); };
@@ -97,7 +110,11 @@ export default function CodeRunners() {
     setChunks([]); setResult(null); setAsm(null);
     if (fileIn.current) fileIn.current.value = "";
   };
-  const saveToWorkspace = () => { for (const [p, c] of Object.entries(st.files)) ws.set(p, c); toast.success(`${Object.keys(st.files).length} file(s) saved to the workspace`); };
+  const saveToWorkspace = () => {
+    const over = Object.entries(st.files).filter(([p, c]) => { const old = ws.get(p); return old !== undefined && old !== c; }).map(([p]) => p);
+    if (over.length && !window.confirm(`Replace ${over.join(", ")} in the workspace? ${over.length > 1 ? "They have" : "It has"} different contents there.`)) return;
+    for (const [p, c] of Object.entries(st.files)) ws.set(p, c); toast.success(`${Object.keys(st.files).length} file(s) saved to the workspace`);
+  };
   const download = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([st.files[st.active] ?? ""], { type: "text/plain" })); a.download = st.active.split("/").pop()!; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 
   const where = remote ? <><Globe className="size-3.5" aria-hidden /> sends code to <strong>godbolt.org</strong> (Compiler Explorer)</> : <><MonitorSmartphone className="size-3.5" aria-hidden /> runs on this device{!info.offline && (lang === "jsx" ? " (React itself loads from esm.sh)" : " (the Ruby runtime downloads once from cdn.jsdelivr.net)")}</>;

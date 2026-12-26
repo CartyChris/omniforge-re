@@ -21,6 +21,8 @@ export function download(name: string, data: Blob | Uint8Array | string, type = 
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+/** A page's code file failed to load (deleted by a newer deploy, or offline). Each browser words it differently; the CSS one is the bundler's. */
+export const isChunkLoadError = (e: unknown) => /dynamically imported module|Importing a module script failed|Unable to preload CSS|not a valid JavaScript MIME type/i.test(e instanceof Error ? e.message : String(e));
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Debounce with a working flush(): runs the pending call immediately (used before switching projects / closing the tab). */
 export function debounce<T extends (...a: any[]) => void>(fn: T, ms: number) {

@@ -4,8 +4,8 @@
  *
  * Renderer: WebGPU (three/webgpu's WebGPURenderer) when navigator.gpu exists and an adapter is obtained, else WebGL 2 (WebGLRenderer),
  * else `null` and the caller shows the CSS gradient instead. The canvas records which one ran in data-renderer and counts rendered
- * frames in data-frames. Device pixel ratio is capped at 1.5; the loop pauses while the tab is hidden; with `animate` false exactly one
- * still frame is drawn (and redrawn only when the size or colours change). dispose() frees geometry, materials, textures, the
+ * frames in data-frames. Pixel ratio, frame rate and resting are bounded by ./pace; the loop pauses while the tab is hidden; with
+ * `animate` false exactly one still frame is drawn (and redrawn only when the size or colours change). dispose() frees geometry, materials, textures, the
  * renderer and (WebGL) the context, and removes the canvas.
  *
  * Colours: everything is drawn with the background colour and three palette colours (and mixtures of them), never brighter or darker,
@@ -18,12 +18,12 @@ import {
 } from "three";
 import type { ThreeKind } from "@/lib/backgrounds";
 import { cycle, duneHeight, hash01, smooth01, wrap } from "./math";
+import { BLUR_REST_MS, FPS_BLURRED, FPS_MAX, frameDue, pixelRatio, qualityGovernor } from "./pace";
 
 export interface BgPalette { bg: string; colors: [string, string, string] }
-export interface StartOptions { kind: ThreeKind; palette: BgPalette; animate: boolean; /** false skips WebGPU (tests, or a caller that already saw it fail) */ allowWebGPU?: boolean }
+export interface StartOptions { kind: ThreeKind; palette: BgPalette; animate: boolean; /** false skips WebGPU (tests, or a caller that already saw it fail) */ allowWebGPU?: boolean; /** the GPU took the context away: the caller should dispose and may start again */ onLost?: () => void }
 export interface BgEngine { renderer: "webgpu" | "webgl"; canvas: HTMLCanvasElement; setPalette(p: BgPalette): void; setAnimate(a: boolean): void; dispose(): void }
 
-export const DPR_MAX = 1.5;
 /** Scene time used for still frames (reduced motion / motion off): a pose that reads well. */
 const STILL_T = 14;
 
@@ -82,28 +82,48 @@ export async function startBackground(host: HTMLElement, opts: StartOptions): Pr
   }
   canvas.dataset.renderer = kind;
 
-  const def = SCENES[opts.kind](ctx);
+  let def: SceneDef;
+  try { def = SCENES[opts.kind](ctx); }
+  catch (e) { // do not leave a canvas and a GPU context behind; a scene that fails on WebGPU may still work on WebGL
+    r.dispose(); if (kind === "webgl") (r as unknown as WebGLRenderer).forceContextLoss(); canvas.remove(); release();
+    if (kind === "webgpu") return startBackground(host, { ...opts, allowWebGPU: false });
+    throw e;
+  }
   let palette = opts.palette; let animate = opts.animate; let disposed = false;
   const bg = new Color();
   const applyPalette = () => { bg.set(palette.bg); r.setClearColor(bg, 1); def.setPalette(palette); };
   applyPalette();
 
-  let t = STILL_T, last = 0, raf = 0, frames = 0;
+  let t = STILL_T, last = 0, raf = 0, frames = 0, blurred = false, resting = false, restTimer = 0;
+  const quality = qualityGovernor();
   const draw = () => { def.update(t); r.render(def.scene, def.camera); frames++; canvas.dataset.frames = String(frames); };
   const loop = (now: number) => {
-    if (disposed || !animate || document.hidden) { raf = 0; return; }
-    t += Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; draw();
+    if (disposed || !animate || document.hidden || resting) { raf = 0; return; }
+    const dt = now - last;
+    if (frameDue(dt, blurred ? FPS_BLURRED : FPS_MAX)) {
+      t += Math.min(0.1, Math.max(0, dt / 1000)); last = now; draw();
+      if (!blurred && quality.frame(dt)) resize();
+    }
     raf = requestAnimationFrame(loop);
   };
   const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
-  const start = () => { if (disposed || raf) return; if (!animate) { t = STILL_T; draw(); return; } if (document.hidden) return; last = performance.now(); raf = requestAnimationFrame(loop); };
+  const start = () => { if (disposed || raf) return; if (!animate) { t = STILL_T; draw(); return; } if (document.hidden || resting) return; last = performance.now(); raf = requestAnimationFrame(loop); };
   const resize = () => {
     const w = Math.max(1, host.clientWidth), h = Math.max(1, host.clientHeight);
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_MAX)); r.setSize(w, h, false);
+    r.setPixelRatio(pixelRatio(window.devicePixelRatio, w, h, quality.step)); r.setSize(w, h, false);
     def.camera.aspect = w / h; def.camera.updateProjectionMatrix();
-    if (!animate && !disposed) draw();
+    if (!disposed && !(animate && document.hidden)) draw(); // resizing clears the canvas, so draw now rather than flash empty until the next frame
   };
   const onVisibility = () => { if (document.hidden) stop(); else if (animate) start(); };
+  // out of focus: slower at once, at rest after a minute; focus, or the pointer moving over the window, brings it back
+  const onBlur = () => { blurred = true; clearTimeout(restTimer); restTimer = window.setTimeout(() => { resting = true; stop(); }, BLUR_REST_MS); };
+  const onFocus = () => { blurred = false; clearTimeout(restTimer); if (resting) { resting = false; if (animate) start(); } };
+  const onPointer = () => { if (blurred) { onFocus(); onBlur(); } };
+  const onRestored = () => { if (!disposed) { applyPalette(); resize(); } }; // a restored context starts with a black clear colour
+  const lost = () => { if (!disposed) opts.onLost?.(); };
+  if (kind === "webgl") { canvas.addEventListener("webglcontextlost", lost); canvas.addEventListener("webglcontextrestored", onRestored); }
+  else { const g = r as unknown as { onDeviceLost(info: unknown): void }; const log = g.onDeviceLost; g.onDeviceLost = (info) => { if (disposed) return; log.call(g, info); lost(); }; }
+  window.addEventListener("blur", onBlur); window.addEventListener("focus", onFocus); window.addEventListener("pointermove", onPointer, { passive: true });
   const ro = new ResizeObserver(resize);
   resize(); ro.observe(host); document.addEventListener("visibilitychange", onVisibility);
   start();
@@ -114,6 +134,7 @@ export async function startBackground(host: HTMLElement, opts: StartOptions): Pr
     setAnimate(a) { if (a === animate) return; animate = a; stop(); start(); },
     dispose() {
       if (disposed) return; disposed = true; stop(); ro.disconnect(); document.removeEventListener("visibilitychange", onVisibility);
+      clearTimeout(restTimer); window.removeEventListener("blur", onBlur); window.removeEventListener("focus", onFocus); window.removeEventListener("pointermove", onPointer);
       def.dispose(); r.dispose();
       if (kind === "webgl") (r as unknown as WebGLRenderer).getContext().getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove(); release();
@@ -123,7 +144,7 @@ export async function startBackground(host: HTMLElement, opts: StartOptions): Pr
 
 /* ------------------------------------------------------------------ scenes ------------------------------------------------------------------ */
 
-const SCENES: Record<ThreeKind, (ctx: Ctx) => SceneDef> = { aurora, particles, starfield, waves, galaxy, clouds, beach, mountains, cyber, nebula, rain, underwater, dunes, snow, helix };
+export const SCENES: Record<ThreeKind, (ctx: Ctx) => SceneDef> = { aurora, particles, starfield, waves, galaxy, clouds, beach, mountains, cyber, nebula, rain, underwater, dunes, snow, helix };
 
 /** Dispose every geometry, material and texture under a scene. */
 function disposeScene(scene: Scene) {

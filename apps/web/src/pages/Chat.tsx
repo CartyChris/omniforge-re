@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { Upload, BookmarkPlus, Bot, Check, CheckCircle2, CircleAlert, Copy, Download, ExternalLink, Eye, FolderOpen, Gauge, Loader2, MessageSquarePlus, Navigation, Network, PanelRightClose, Paperclip, Pencil, Pin, PinOff, Play, RefreshCw, Send, StopCircle, Trash2, User, Workflow, X, Zap } from "lucide-react";
+import { ArrowDown, Upload, BookmarkPlus, Bot, Check, CheckCircle2, CircleAlert, Copy, Download, ExternalLink, Eye, FolderOpen, Gauge, Loader2, MessageSquarePlus, Navigation, Network, PanelRightClose, Paperclip, Pencil, Pin, PinOff, Play, RefreshCw, Send, StopCircle, Trash2, User, Workflow, X, Zap } from "lucide-react";
 import { bestOfN, buildHtmlDocument, chatWithContinuation, collect, composeMessage, CONTINUE_PROMPT, createSnapshot, detectPreview, extractFiles, missionTools, modelKey, oneShotRequest, pickFastModel, revertCompaction, runMission, runOrchestrator, runToolTurn, singleChatRequest, slugify, stitchContinuation, uid, visionAlternative, visionCheck, type ChatMessage, type Conversation, type GeneratedFile, type ImageAttachment, type MissionToolImpl, type ModelInfo, type OrchestratorEvent } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { loadProviders } from "@/lib/ai";
@@ -59,6 +59,8 @@ const SUGGEST: Record<Mode, { emoji: string; text: string; desc: string }[]> = {
     { emoji: "🗂️", text: "Draft a data model for a booking app", desc: "Sketch entities, fields and relations" },
   ],
 };
+/** Enter that only confirms an IME word. Safari (and the Mac app) reports it after the composition ended, marked by key code 229. */
+const composing = (e: React.KeyboardEvent) => e.nativeEvent.isComposing || e.keyCode === 229;
 /** The user's text without the "📎 files" note added when it was sent. */
 const stripNote = (s: string) => s.replace(/\n\n📎 [^\n]*$/u, "");
 function download(name: string, text: string) {
@@ -131,7 +133,19 @@ export default function ChatPage() {
   const prefs = useMissionStore((s) => s.prefs); const setPrefs = useMissionStore((s) => s.setPrefs);
   useEffect(() => { if (!usable.some((m) => modelKey(m) === modelId)) { const fast = mode === "quick" ? pickFastModel(usable, prefs.fast) : undefined; setModelId(fast ? modelKey(fast) : usable[0] ? modelKey(usable[0]) : ""); } }, [usable, modelId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (mode === "quick") { const fast = pickFastModel(usable, prefs.fast); if (fast) setModelId(modelKey(fast)); } }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [active?.messages.length, live?.text, live?.steps.length]);
+  // follow the answer only while the reader is at the end: scrolling up to read must not be undone by the next word
+  const atEnd = useRef(true); const lastTop = useRef(0); const [away, setAway] = useState(false);
+  const onLogScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) atEnd.current = true; else if (el.scrollTop < lastTop.current) atEnd.current = false;
+    lastTop.current = el.scrollTop; setAway(!atEnd.current);
+  };
+  const toLatest = () => { atEnd.current = true; setAway(false); end.current?.scrollIntoView({ block: "end" }); };
+  useEffect(() => { toLatest(); }, [viewId]);
+  useEffect(() => { if (atEnd.current) end.current?.scrollIntoView({ block: "end" }); }, [active?.messages.length, live?.text, live?.steps.length]);
+  // Send becomes Stop in place: hand focus back to the message box, so a second Enter or Space cannot stop the answer
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => { if (form.current?.contains(document.activeElement)) input.current?.focus(); }, [!!live]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (active?.mode) setMode(active.mode); }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = (id: string, f: (c: Chat) => Chat, title?: string) => mutate((p) => {
@@ -187,6 +201,7 @@ export default function ChatPage() {
     const chatTitle = ((useApp.getState().project?.conversations ?? []) as Chat[]).find((c) => c.id === id)?.title ?? q.slice(0, 60);
     if (!cont) save(id, (c) => ({ ...c, mode, messages: [...(base ?? c.messages), userMsg] }), q.slice(0, 60));
     setPvMsg(null); let next: (() => void) | null = null;
+    if (!o.auto) { atEnd.current = true; setAway(false); }
     if (!base && !o.auto && !cont) setText("");
     const run = startRun({ scope: id, kind: "chat", title: chatTitle, route: `/chat?c=${encodeURIComponent(id)}`, projectId: useApp.getState().project?.id, model: `${model.provider}/${model.id}`, detail: cont ? "" : q.slice(0, 4_000), data: { mode }, persist: { mode, ...(cont ? { continues: cont.id } : {}) } });
     const ctrl = run.abort; let steps: Step[] = []; let acc = "";
@@ -266,7 +281,7 @@ export default function ChatPage() {
       if (cont) save(id, (c) => ({ ...c, messages: c.messages.map((m) => { if (m.id !== cont.id) return m; full = stitchContinuation(stripStatusNote(m.content), answer); return { ...m, ...meta, content: full, trace: [...(m.trace ?? []), ...steps], interrupted: false, contRuns: [...(m.contRuns ?? []), run.id] }; }) }));
       else save(id, (c) => ({ ...c, messages: [...c.messages, { id: uid("m"), role: "assistant", content: answer || "(no answer)", runId: run.id, ...meta }] }));
       asRun(run.id, () => persistFiles(id, full, q.slice(0, 60)));
-      if (!base && !extra && !o.auto && !cont) att.clear();
+      if (!base && !extra && !o.auto && !cont) for (const f of fl) att.remove(f.id); // only what was sent: files added for the next message stay
       return { text: answer, ...usage };
     } catch (e) {
       const stopped = (e as Error).name === "AbortError"; const note = stopped ? (useRuns.getState().runs[run.id]?.steer as { text: string; items: ComposerItem[] } | null) : null;
@@ -337,12 +352,17 @@ export default function ChatPage() {
     const errs = consoleLog.current.filter((l) => l.level === "error").map((l) => `- ${l.text}`);
     return errs.length ? `Fix these errors from the preview console:\n${errs.slice(-20).join("\n")}` : "Check the code for errors and fix them (the preview console showed none).";
   };
-  const submit = (q: string, base?: Msg[]) => (mode === "orchestrator" ? guard(() => void send(q, base)) : void send(q, base));
+  /** `sent` runs once the message really goes out, so an edit is not thrown away when it can't be sent. */
+  const submit = (q: string, base?: Msg[], sent?: () => void) => {
+    if (liveRun) { if (q.trim()) toast.info("An answer is still being written. Your text is kept: send it when the answer is done, or use Steer."); return; }
+    const go = () => { if (modelId) sent?.(); void send(q, base); };
+    if (mode === "orchestrator") guard(go); else go();
+  };
   const scopeId = active?.id ?? activeId ?? draftId;
   const scope = useScope(scopeId);
   const compaction = scope.compactions.at(-1);
   const compactAfter = compaction ? shown.reduce((at, m, i) => (compaction.removed.includes(m.id) ? i : at), -1) : -1;
-  const resend = (i: number, q: string) => { if (!q.trim()) return; setEditing(null); submit(q, shown.slice(0, i)); };
+  const resend = (i: number, q: string) => { if (q.trim()) submit(q, shown.slice(0, i), () => setEditing(null)); };
   /** Carry on a cut-off answer from where it stopped; the rest is joined onto the same message. */
   const continueAnswer = (m: Msg) => { const go = () => void send(CONTINUE_PROMPT, undefined, undefined, { cont: m }); if (mode === "orchestrator") guard(go); else go(); };
   const regenerate = () => { const j = shown.findLastIndex((m) => m.role === "user"); if (j >= 0) submit(stripNote(shown[j]!.content), shown.slice(0, j)); };
@@ -411,12 +431,12 @@ export default function ChatPage() {
               {pvFiles.length > 0 && pvHidden && <Button size="sm" variant="ghost" icon={<Eye className="size-4" />} onClick={() => setPvHidden(false)}>Show preview</Button>}
             </div>
             {mode === "orchestrator" && !usable.length && <p role="status" className="border-b border-line bg-warn/10 px-3 py-2 text-[13px] text-warn">The orchestrator needs a model that supports tool calling (most current Anthropic, OpenAI, Gemini, OpenRouter and many local models). Use Single model, or connect one in AI Studio.</p>}
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite" data-testid="chat-log">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite" onScroll={onLogScroll} data-testid="chat-log">
               {!shown.length && !live && <div className="grid h-full place-items-center text-center"><div className="max-w-xl space-y-3">{mode === "orchestrator" ? <Network className="mx-auto size-6 text-accent" /> : mode === "quick" ? <Gauge className="mx-auto size-6 text-accent" /> : <Bot className="mx-auto size-6 text-accent" />}<p className="text-sm text-muted">{mode === "quick" ? "Quick answers: one tight request to the fastest model you marked, without tools or a plan. Pick Best of 3 or 5 when one excellent answer matters — a judge picks the best draft and says why." : mode === "orchestrator" ? "Paste a website or GitHub link, or attach files — the orchestrator analyses them, delegates to subagents and answers from the evidence." : "Chat with any connected model. Attached text files are included as context; screenshots and images go to vision-capable models."}</p><div className="grid gap-2 sm:grid-cols-2" data-testid="chat-starters">{SUGGEST[mode].map((s, i) => <button key={s.text} onClick={() => { setText(s.text); input.current?.focus(); }} style={{ animationDelay: `${i * 70}ms` }} className="starter-card group flex items-start gap-2.5 rounded-xl border border-line bg-bg px-3 py-2.5 text-left transition hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md focus-visible:-translate-y-0.5"><span aria-hidden="true" className="starter-emoji text-xl leading-none">{s.emoji}</span><span className="min-w-0"><span className="block text-[13px] font-medium text-fg">{s.text}</span><span className="block text-xs text-faint">{s.desc}</span></span></button>)}</div><p className="text-xs text-faint">Tip: type <kbd className="rounded border border-line px-1 font-mono">/</kbd> for commands and saved prompts.</p></div></div>}
               {shown.map((m, i) => <div key={m.id} className={cn("group flex gap-3", m.role === "user" && "flex-row-reverse")} data-testid="chat-message" data-role={m.role}>
                 <div className={cn("grid size-7 shrink-0 place-items-center rounded-full", m.role === "user" ? "bg-overlay" : "bg-accent-soft text-accent")}>{m.role === "user" ? <User className="size-4" /> : m.mode === "orchestrator" ? <Network className="size-4" /> : <Bot className="size-4" />}</div>
                 {editing?.id === m.id ? <div className="min-w-0 flex-1 space-y-2">
-                  <Textarea autoFocus aria-label="Edited prompt" value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })} onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); resend(i, editing.text); } else if (e.key === "Escape") setEditing(null); }} className="min-h-20 text-base sm:text-sm" />
+                  <Textarea autoFocus aria-label="Edited prompt" value={editing.text} onChange={(e) => setEditing({ id: m.id, text: e.target.value })} onKeyDown={(e) => { if (composing(e)) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); resend(i, editing.text); } else if (e.key === "Escape") setEditing(null); }} className="min-h-20 text-base sm:text-sm" />
                   <div className="flex justify-end gap-2"><Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button size="sm" variant="primary" icon={<Send className="size-3.5" />} disabled={!editing.text.trim() || !!live} onClick={() => resend(i, editing.text)}>Save & resend</Button></div>
                 </div> : <>
                 <div className={cn("min-w-0 max-w-[85%] space-y-2 rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed", m.role === "user" ? "bg-accent text-accent-fg" : "border border-line bg-bg")}>
@@ -445,9 +465,10 @@ export default function ChatPage() {
                 </div></>}
               </div>).flatMap((el, i) => (i === compactAfter && compaction && scopeId ? [el, <CompactionNotice key={`cmp-${compaction.id}`} c={compaction} count={compaction.removed.length} onUndo={() => patchScope(scopeId, (x) => ({ ...x, compactions: revertCompaction(x.compactions, compaction.id) }))} />] : [el]))}
               {missionRunning && <p role="status" className="text-xs text-muted" data-testid="mission-running"><Loader2 className="mr-1 inline size-3.5 animate-spin" />Mission running — turn {(scope.mission?.usage.turns ?? 0) + 1} of up to {scope.mission?.budget.maxTurns}. Open Mission to watch or edit the plan, or Stop.</p>}
-              {live && <div className="flex gap-3" data-testid="chat-live"><div className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">{liveMode === "orchestrator" ? <Network className="size-4" /> : <Bot className="size-4" />}</div><div className="min-w-0 max-w-[85%] space-y-2 rounded-2xl border border-line bg-bg px-3.5 py-2.5 text-sm leading-relaxed"><Trace steps={live.steps} open />{live.text ? <Markdown text={live.text} /> : <span className="text-faint">{live.steps.length ? "Working…" : "Thinking…"}</span>}<p className="border-t border-line pt-1 text-[11px] text-faint">Keeps going if you switch sections; every step is saved to History.</p></div></div>}
+              {live && <div className="flex gap-3" aria-live="off" data-testid="chat-live"><div className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">{liveMode === "orchestrator" ? <Network className="size-4" /> : <Bot className="size-4" />}</div><div className="min-w-0 max-w-[85%] space-y-2 rounded-2xl border border-line bg-bg px-3.5 py-2.5 text-sm leading-relaxed"><Trace steps={live.steps} open />{live.text ? <Markdown text={live.text} /> : <span className="text-faint">{live.steps.length ? "Working…" : "Thinking…"}</span>}<p className="border-t border-line pt-1 text-[11px] text-faint">Keeps going if you switch sections; every step is saved to History.</p></div></div>}
               <div ref={end} />
             </div>
+            {away && <div className="relative"><Button type="button" size="sm" variant="secondary" icon={<ArrowDown className="size-3.5" />} className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 shadow-lg" onClick={toLatest}>Jump to latest</Button></div>}
             <AttachmentTray att={att} model={selected} switchTo={visionAlt && visionAlt !== selected ? visionAlt : undefined} onSwitch={(m) => setModelId(modelKey(m))} prefix="chat" className="border-t border-line px-3 pt-2" />
             {live && <form className="space-y-1.5 border-t border-line bg-elevated px-3 py-2" aria-label="Steer the answer" data-testid="chat-steer" onSubmit={(e) => { e.preventDefault(); steerNow(steer); }}>
               <div className="flex items-center gap-2"><Navigation className="size-4 shrink-0 text-accent" aria-hidden="true" /><Input aria-label="Steer" placeholder="Steer while it writes, e.g. use a blue theme (paste screenshots too)" value={steer} onChange={(e) => setSteer(e.target.value)} onPaste={steerAtt.onPaste} className="h-8 flex-1 text-[13px]" /><Button type="submit" size="sm" variant="primary" disabled={!steer.trim() || steerAtt.busy}>Steer</Button></div>
@@ -455,7 +476,7 @@ export default function ChatPage() {
               {chips}
             </form>}
             {!live && pvFiles.length > 0 && <div className="border-t border-line px-3 pt-2">{chips}</div>}
-            <form className="relative flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
+            <form ref={form} className="relative flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
               <input ref={fileRef} type="file" multiple hidden aria-label="Attach files" onChange={async (e) => { if (e.target.files) await att.pick(e.target.files); e.target.value = ""; }} />
               <Button type="button" size="icon" variant="ghost" aria-label="Attach files" title="Attach files (or drop them here)" onClick={() => fileRef.current?.click()}><Paperclip className="size-4" /></Button>
               {menuOpen && <ul id="chat-slash-menu" role="listbox" aria-label="Commands and saved prompts" className="absolute inset-x-3 bottom-full z-20 mb-1 max-h-64 overflow-y-auto rounded-xl border border-line bg-bg p-1 shadow-lg">
@@ -465,7 +486,7 @@ export default function ChatPage() {
                 </li>)}
               </ul>}
               <Textarea ref={input} value={text} onChange={(e) => { setText(e.target.value); setMenuIdx(0); }} onPaste={att.onPaste} rows={1} className="min-h-11 flex-1 resize-none text-base sm:text-sm" placeholder={mode === "orchestrator" ? "Ask, paste a URL / GitHub repo, or type / for commands…" : mode === "quick" ? "Quick question…" : "Message, or type / for commands…"} aria-label="Message" aria-controls={menuOpen ? "chat-slash-menu" : undefined} aria-activedescendant={menuOpen ? `chat-slash-${idx}` : undefined} aria-autocomplete="list" onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
+                if (composing(e)) return;
                 if (menuOpen) {
                   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setMenuIdx((idx + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length); return; }
                   if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") { e.preventDefault(); pick(items[idx]!); return; }

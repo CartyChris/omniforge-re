@@ -6,6 +6,7 @@ import { completeOpenRouterSignIn } from "@/lib/openrouter";
 import { useApp } from "@/lib/store";
 import { refreshModels } from "@/lib/ai";
 import { Shell } from "@/components/layout/Shell";
+import { PageBoundary } from "@/components/layout/PageBoundary";
 import { Spinner } from "@/components/ui/primitives";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
@@ -49,7 +50,7 @@ export default function App() {
   return (
     <HashRouter>
       <DesktopBridge />
-      <Suspense fallback={<div className="grid h-dvh place-items-center"><Spinner className="size-6" /></div>}>
+      <PageBoundary resetKey="app"><Suspense fallback={<div className="grid h-dvh place-items-center"><Spinner className="size-6" /></div>}>
         <Routes>
           <Route element={<Shell />}>
             <Route index element={<Dashboard />} />
@@ -81,7 +82,7 @@ export default function App() {
             <Route path="*" element={<Dashboard />} />
           </Route>
         </Routes>
-      </Suspense>
+      </Suspense></PageBoundary>
       {/* lifted above the chat composers: a toast over Send swallowed the click, and hovering it pauses its timer, so it never left */}
       <Toaster theme={theme} position="bottom-right" offset={{ bottom: "6.5rem", right: "1.5rem" }} mobileOffset={{ bottom: "11rem" }} richColors closeButton toastOptions={{ classNames: { toast: "!rounded-xl !border-line !bg-elevated !text-fg" } }} />
     </HashRouter>

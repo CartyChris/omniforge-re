@@ -110,7 +110,7 @@ export default function LinuxSandbox() {
   useEffect(() => { setTimeout(() => { try { fitRef.current?.fit(); } catch { /* hidden */ } }, 50); }, [full]);
 
   useEffect(() => { if (hasQueuedFiles() && useLinux.getState().status === "off") void start(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const start = async () => { try { await boot(screenEl.current); toast.success(useLinux.getState().resumed ? "Resumed your saved machine" : "Linux is up — you're root in /root/work"); } catch (e) { toast.error((e as Error).message); } };
+  const start = async () => { try { await boot(screenEl.current); if (useLinux.getState().status !== "ready") return; toast.success(useLinux.getState().resumed ? "Resumed your saved machine" : "Linux is up — you're root in /root/work"); } catch (e) { toast.error((e as Error).message); } };
   const quick = (cmd: string) => { if (status !== "ready") return; send(`${cmd}\n`); termRef.current?.focus(); };
   const paste = async () => { try { const t = await navigator.clipboard.readText(); if (t) send(t.replace(/\r?\n/g, "\r")); } catch { toast.error("The browser didn't allow reading the clipboard — use your browser's paste (right-click) instead"); } };
   const uploadFiles = async (list: File[]) => {

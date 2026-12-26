@@ -53,6 +53,11 @@ export interface Bridge { url: string; port: number; auth: BridgeAuth; roots: Ro
 
 const ndjson = (lines: Iterable<string>) => { const enc = new TextEncoder(); const it = lines[Symbol.iterator](); return new Response(new ReadableStream<Uint8Array>({ pull(c) { const n = it.next(); if (n.done) c.close(); else c.enqueue(enc.encode(n.value)); } }), { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } }); };
 
+/** The request's URL, or null when its target or Host header cannot form one. */
+function requestUrl(nreq: http.IncomingMessage): URL | null {
+  try { return new URL(nreq.url ?? "/", `http://${nreq.headers.host ?? "127.0.0.1"}`); } catch { return null; }
+}
+
 export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
   const roots = new Roots();
   const jobs = new JobManager({ dir: o.jobsDir });
@@ -420,7 +425,9 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
     let size = 0;
     nreq.on("data", (c: Buffer) => { size += c.length; if (size <= 60_000_000) chunks.push(c); });
     nreq.on("end", async () => {
-      const url = new URL(nreq.url ?? "/", `http://${nreq.headers.host ?? "127.0.0.1"}`);
+      // "GET //" or a Host with a space makes URL() throw; here that would be an unhandled rejection that ends the engine, and any web page can send the first one
+      const url = requestUrl(nreq);
+      if (!url) { nres.writeHead(400, { "content-type": "application/json" }); return void nres.end('{"error":"Invalid request URL or Host header"}'); }
       const headers = new Headers();
       for (const [k, v] of Object.entries(nreq.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(", ") : v);
       const origin = headers.get("origin");
@@ -452,18 +459,21 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
         else if (e instanceof AuthError && rejectLogged++ < 60) console.error(`[bridge] rejected ${status} ${nreq.method} ${url.pathname} origin=${origin ?? "-"} host=${headers.get("host") ?? "-"}: ${(e as Error).message}`);
       }
       const h: Record<string, string> = { ...cors };
-      response.headers.forEach((v, k) => (h[k] = v));
+      response.headers.forEach((v, k) => (h[k] = k === "vary" && h.vary ? `${h.vary}, ${v}` : v));
       nres.writeHead(response.status, h);
       if (!response.body) return void nres.end();
       const reader = response.body.getReader();
-      try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (!nres.write(value)) await new Promise((r) => nres.once("drain", r)); } } catch { /* client went away */ } finally { nres.end(); reader.cancel().catch(() => {}); }
+      nres.once("close", () => void reader.cancel().catch(() => {})); // a client that left never drains: stop the source now
+      try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (nres.destroyed) break; if (!nres.write(value)) await new Promise<void>((r) => { const go = () => { nres.off("drain", go); nres.off("close", go); r(); }; nres.once("drain", go); nres.once("close", go); if (nres.destroyed) go(); }); } } catch { /* client went away */ } finally { nres.end(); reader.cancel().catch(() => {}); }
     });
   });
 
   // WebSocket terminals: Host must be loopback, Origin must be one the bridge trusts, and a single-use ticket minted by an authenticated
   // desktop-app request (bound to that request's origin) must be presented. Rejections are logged without the ticket.
   server.on("upgrade", (nreq, socket, head) => {
-    const url = new URL(nreq.url ?? "/", `http://${nreq.headers.host ?? "127.0.0.1"}`);
+    socket.on("error", () => socket.destroy()); // a reset during a refused handshake must not be an uncaught error
+    const url = requestUrl(nreq);
+    if (!url) return rejectUpgrade(socket, 400, "Invalid request URL or Host header");
     const origin = typeof nreq.headers.origin === "string" ? nreq.headers.origin : null;
     const deny = (status: number, msg: string) => { if (rejectLogged++ < 60) console.error(`[bridge] rejected ws ${status} ${url.pathname} origin=${origin ?? "-"}: ${msg}`); rejectUpgrade(socket, status, msg); };
     if (url.pathname !== "/bridge/term/ws") return deny(404, "Not found");

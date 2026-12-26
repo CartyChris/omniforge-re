@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { rememberDevices } from "@/lib/handoff";
 import { toast } from "sonner";
-import { Network, Plug, Radio, RefreshCw, ScanSearch, ShieldCheck, ShieldOff, Usb } from "lucide-react";
+import { Download, Network, Plug, Radio, RefreshCw, ScanSearch, ShieldCheck, ShieldOff, Usb } from "lucide-react";
 import { diffInventory, KIND_LABEL, KIND_ORDER, mergeDevices, type SensedDevice } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { camerasFromFiles, filesFromDirectory, forgetAdbKey, identifyKind, identifyUsbDevice, METHODS, methodById, type MethodDef, type MethodId, type SenseCtx } from "@/lib/sensing";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle } from "@/components/ui/primitives";
-import { cn } from "@/lib/utils";
+import { deviceReport } from "@/lib/deviceReport";
+import { cn, download } from "@/lib/utils";
 
 interface Reading { devices: SensedDevice[]; error?: string; at: number; note?: string }
 interface Change { at: number; kind: "added" | "removed" | "changed"; name: string; detail?: string }
@@ -23,10 +24,14 @@ export function ConnectedDevices() {
   const [changes, setChanges] = useState<Change[]>([]);
   const prev = useRef<SensedDevice[] | null>(null);
 
-  const setGrant = (id: MethodId, on: boolean) => patchSettings({ sensing: { ...grants, [id]: on } });
+  const setGrant = (id: MethodId, on: boolean) => patchSettings({ sensing: { ...useApp.getState().settings.sensing, [id]: on } }); // the current grants: a permission prompt may have been open for a while
+  const seq = useRef<Partial<Record<MethodId, number>>>({}); // an answer that arrives after a newer read, or after Revoke, is dropped
+  const nfc = useRef<AbortController | null>(null);
+  useEffect(() => () => nfc.current?.abort(), []);
   const read = useCallback(async (m: MethodDef) => {
-    try { const got = await m.collect(ctx); const devices = Array.isArray(got) ? got : got.devices; const note = Array.isArray(got) ? undefined : got.note; setReadings((r) => ({ ...r, [m.id]: { devices, at: Date.now(), note: note ?? (Array.isArray(got) ? r[m.id]?.note : undefined) } })); }
-    catch (e) { setReadings((r) => ({ ...r, [m.id]: { devices: r[m.id]?.devices ?? [], error: (e as Error).message, at: Date.now() } })); }
+    const n = seq.current[m.id] = (seq.current[m.id] ?? 0) + 1;
+    try { const got = await m.collect(ctx); if (seq.current[m.id] !== n) return; const devices = Array.isArray(got) ? got : got.devices; const note = Array.isArray(got) ? undefined : got.note; setReadings((r) => ({ ...r, [m.id]: { devices, at: Date.now(), note: note ?? (Array.isArray(got) ? r[m.id]?.note : undefined) } })); }
+    catch (e) { if (seq.current[m.id] === n) setReadings((r) => ({ ...r, [m.id]: { devices: r[m.id]?.devices ?? [], error: (e as Error).message, at: Date.now() } })); }
   }, [ctx]);
 
   // read every allowed, supported method on load / when grants change; watch the ones that can be watched
@@ -64,6 +69,7 @@ export function ConnectedDevices() {
   const revoke = async (m: MethodDef) => {
     setBusy(m.id);
     try { await m.revoke?.(ctx); if (m.id === "webusb") forgetAdbKey(); } catch { /* best effort */ }
+    seq.current[m.id] = (seq.current[m.id] ?? 0) + 1;
     setGrant(m.id, false); setReadings((r) => { const n = { ...r }; delete n[m.id]; return n; }); setBusy(null);
     toast.success(`Revoked: ${m.label}`, m.revokeHint ? { description: m.revokeHint } : undefined);
   };
@@ -81,10 +87,11 @@ export function ConnectedDevices() {
         const res = await camerasFromFiles(files);
         setReadings((x) => ({ ...x, folder: { devices: res.devices, at: Date.now(), note: `${res.scanned} photo${res.scanned === 1 ? "" : "s"} read, ${res.withExif} with camera metadata` } }));
       } else if (m.id === "nfc") {
-        const reader = new (window as any).NDEFReader(); const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 20_000);
+        const reader = new (window as any).NDEFReader(); const ctrl = new AbortController(); nfc.current = ctrl; const timer = setTimeout(() => { ctrl.abort(); toast.info("No tag was read in 20 seconds. Press “Read a tag…” to try again."); }, 20_000);
+        ctrl.signal.addEventListener("abort", () => clearTimeout(timer));
         await reader.scan({ signal: ctrl.signal });
         toast.info("Hold a tag to the back of the phone…");
-        await new Promise<void>((resolve) => reader.addEventListener("reading", (ev: any) => { setReadings((x) => ({ ...x, nfc: { devices: [...(x.nfc?.devices ?? []), { id: `nfc:${ev.serialNumber}`, name: `NFC tag ${ev.serialNumber || ""}`.trim(), kind: "other", transport: "nfc", via: ["nfc"], details: { Records: String(ev.message?.records?.length ?? 0), ...(ev.message?.records?.[0]?.recordType ? { "First record": ev.message.records[0].recordType } : {}) } }], at: Date.now() } })); ctrl.abort(); resolve(); }, { once: true }));
+        await new Promise<void>((resolve) => { ctrl.signal.addEventListener("abort", () => resolve()); reader.addEventListener("reading", (ev: any) => { setReadings((x) => ({ ...x, nfc: { devices: [...(x.nfc?.devices ?? []), { id: `nfc:${ev.serialNumber}`, name: `NFC tag ${ev.serialNumber || ""}`.trim(), kind: "other", transport: "nfc", via: ["nfc"], details: { Records: String(ev.message?.records?.length ?? 0), ...(ev.message?.records?.[0]?.recordType ? { "First record": ev.message.records[0].recordType } : {}) } }], at: Date.now() } })); ctrl.abort(); }, { once: true }); });
       } else await read(m);
     } catch (e) { if ((e as Error).name !== "AbortError") toast.error(`${m.label}: ${(e as Error).message}`); } finally { setBusy(null); }
   };
@@ -97,6 +104,11 @@ export function ConnectedDevices() {
       setReadings((r) => ({ ...r, webusb: { ...(r.webusb ?? { at: Date.now() }), devices: (r.webusb?.devices ?? []).map((d) => (d.id === dev.id ? { ...got, id: d.id } : d)) } as Reading }));
       toast.success(`Identified: ${got.name}`);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
+  };
+
+  const saveReport = () => {
+    const sources = METHODS.flatMap((m) => { const r = readings[m.id]; return r ? [{ label: m.label, devices: r.devices.length, at: r.at, error: r.error, note: r.note }] : []; });
+    download(`devices-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.md`, deviceReport(merged, sources), "text/markdown");
   };
 
   const groups = KIND_ORDER.map((k) => ({ k, list: merged.filter((d) => d.kind === k) })).filter((g) => g.list.length);
@@ -132,7 +144,8 @@ export function ConnectedDevices() {
 
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Plug className="size-4" />Connected devices{merged.length ? <span className="text-xs font-normal text-faint">{merged.length}</span> : null}</CardTitle>
-          <Button size="xs" variant="ghost" icon={<RefreshCw className="size-3.5" />} onClick={() => { for (const m of allowed) if (!["network", "folder", "nfc"].includes(m.id)) void read(m); }}>Re-read</Button></CardHeader>
+          <div className="flex items-center gap-1"><Button size="xs" variant="ghost" icon={<Download className="size-3.5" />} disabled={!merged.length} title="Save this list as a Markdown file on this device" onClick={saveReport}>Save report</Button>
+          <Button size="xs" variant="ghost" icon={<RefreshCw className="size-3.5" />} onClick={() => { for (const m of allowed) if (!["network", "folder", "nfc"].includes(m.id)) void read(m); }}>Re-read</Button></div></CardHeader>
         <CardBody className="space-y-4">
           {!merged.length ? <p className="text-[13px] text-muted" data-testid="devices-empty">{allowed.length ? "Nothing found yet with the methods you allowed. Plug something in, pick it in a chooser, or allow another method above." : "Allow at least one method above to see your devices here."}</p>
             : groups.map((g) => (

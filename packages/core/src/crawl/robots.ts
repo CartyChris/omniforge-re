@@ -11,16 +11,28 @@ export interface RobotsRules {
 interface Rule {
   allow: boolean;
   pattern: string;
-  re: RegExp;
+  matches: (path: string) => boolean;
 }
 
-function toRegex(pattern: string): RegExp {
+/**
+ * robots.txt is written by the site, so a rule such as `/*a*a*a*…b` must not be able to stall the crawler: each literal
+ * between wildcards is searched once, left to right, instead of compiling the rule to a backtracking regular expression.
+ */
+function matcher(pattern: string): (path: string) => boolean {
   const anchored = pattern.endsWith("$");
-  const body = (anchored ? pattern.slice(0, -1) : pattern)
-    .split("*")
-    .map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
-    .join(".*");
-  return new RegExp("^" + body + (anchored ? "$" : ""));
+  const parts = (anchored ? pattern.slice(0, -1) : pattern).split("*");
+  const first = parts[0]!, last = parts[parts.length - 1]!;
+  return (path) => {
+    if (!path.startsWith(first)) return false;
+    if (parts.length === 1) return !anchored || path.length === first.length;
+    let at = first.length;
+    for (const part of parts.slice(1, anchored ? -1 : undefined)) {
+      const hit = path.indexOf(part, at);
+      if (hit < 0) return false;
+      at = hit + part.length;
+    }
+    return !anchored || (path.length - last.length >= at && path.endsWith(last));
+  };
 }
 
 export function parseRobots(txt: string, userAgent: string): RobotsRules {
@@ -53,7 +65,7 @@ export function parseRobots(txt: string, userAgent: string): RobotsRules {
     if (!current) continue;
     if (key === "allow" || key === "disallow") {
       if (key === "disallow" && value === "") continue; // empty disallow = allow all
-      current.rules.push({ allow: key === "allow", pattern: value, re: toRegex(value) });
+      current.rules.push({ allow: key === "allow", pattern: value, matches: matcher(value) });
     } else if (key === "crawl-delay") {
       const n = Number(value);
       if (!Number.isNaN(n)) current.delay = n;
@@ -72,7 +84,7 @@ export function parseRobots(txt: string, userAgent: string): RobotsRules {
       if (path === "/robots.txt") return true;
       let best: Rule | null = null;
       for (const r of rules) {
-        if (!r.re.test(path)) continue;
+        if (!r.matches(path)) continue;
         if (!best || r.pattern.length > best.pattern.length || (r.pattern.length === best.pattern.length && r.allow)) best = r;
       }
       return best ? best.allow : true;

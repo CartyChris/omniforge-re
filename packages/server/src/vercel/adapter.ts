@@ -11,8 +11,9 @@ export function nodeAdapter(h: WebHandler) {
     nreq.on("end", async () => {
       const send = (status: number, body: string, headers: Record<string, string> = { "content-type": "application/json" }) => { nres.writeHead(status, headers); nres.end(body); };
       if (tooBig) return send(413, '{"error":"Request too large"}');
+      let url: URL;
       const proto = (nreq.headers["x-forwarded-proto"] as string | undefined)?.split(",")[0] ?? "http";
-      const url = new URL(nreq.url ?? "/", `${proto}://${nreq.headers.host ?? "localhost"}`);
+      try { url = new URL(nreq.url ?? "/", `${proto}://${nreq.headers.host ?? "localhost"}`); } catch { return send(400, '{"error":"Invalid request URL or Host header"}'); } // a throw here would be an unhandled rejection
       const headers = new Headers(); for (const [k, v] of Object.entries(nreq.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(", ") : v);
       const ctrl = new AbortController(); nres.on("close", () => { if (!nres.writableFinished) ctrl.abort(); });
       let res: Response;
@@ -22,7 +23,9 @@ export function nodeAdapter(h: WebHandler) {
       nres.writeHead(res.status, out);
       if (!res.body) return void nres.end();
       const reader = res.body.getReader();
-      try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (!nres.write(value)) await new Promise((r) => nres.once("drain", r)); } } catch { /* client left */ } finally { nres.end(); reader.cancel().catch(() => {}); }
+      nres.once("close", () => void reader.cancel().catch(() => {})); // a client that left never drains: stop the source now
+      if (nres.destroyed) return void reader.cancel().catch(() => {});
+      try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (!nres.write(value)) await new Promise<void>((r) => { const go = () => { nres.off("drain", go); nres.off("close", go); r(); }; nres.once("drain", go); nres.once("close", go); if (nres.destroyed) go(); }); if (nres.destroyed) break; } } catch { /* client left */ } finally { nres.end(); reader.cancel().catch(() => {}); }
     });
   };
 }

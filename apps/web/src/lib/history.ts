@@ -45,10 +45,14 @@ function applyFiles(o: { kind: "rewind" | "restore"; title: string; projectId: s
   return run;
 }
 
+/** The user can switch project while a plan is being read: one project's versions must never land in another. */
+function assertStillOpen(id: string) { if (useApp.getState().project?.id !== id) throw new Error("Another project was opened meanwhile, so nothing was changed. Try again."); }
+
 /** Put the active project's workspace back as it was at point `g`. Returns the rewind's run id (undo = rewind to just before it). */
 export async function rewindWorkspace(g: number, label: string): Promise<{ runId: string; changed: number; missing: string[] }> {
   const project = useApp.getState().project; if (!project) throw new Error("No project is open.");
   const { changes, missing } = await previewRewind(project.id, g);
+  assertStillOpen(project.id);
   const todo = new Map(changes.filter((c) => !c.same).map((c) => [c.path, c.to] as const));
   const runId = applyFiles({ kind: "rewind", title: `Rewound the workspace to ${label}`, projectId: project.id, detail: `point ${g}`, files: todo });
   await journal.flush();
@@ -66,6 +70,7 @@ export async function restoreFile(path: string, hash: string | null): Promise<st
   const project = useApp.getState().project; if (!project) throw new Error("No project is open.");
   let content: string | null = null;
   if (hash !== null) { const c = await journal.blob(hash); if (c === undefined) throw new Error("That version is no longer stored (history was pruned)."); content = c; }
+  assertStillOpen(project.id);
   const runId = applyFiles({ kind: "restore", title: `${content === null ? "Removed" : "Restored"} ${path}`, projectId: project.id, detail: path, files: new Map([[path, content]]) });
   await journal.flush();
   return runId;

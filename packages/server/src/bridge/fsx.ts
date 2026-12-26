@@ -44,13 +44,19 @@ export class Roots {
     try { real = await fs.realpath(target); }
     catch {
       if (o.mustExist) throw new FsError(404, "Not found");
-      const parent = await fs.realpath(path.dirname(target)).catch(() => root.path);
-      real = path.join(parent, path.basename(target));
+      // nearest existing ancestor + the missing tail; a dangling symlink counts as existing, because a write would follow it out of the folder
+      let at = target; const tail: string[] = [];
+      while (at !== root.path && !(await fs.lstat(at).catch(() => null))) { tail.unshift(path.basename(at)); at = path.dirname(at); }
+      const base = await fs.realpath(at).catch(() => { throw new FsError(403, "Path goes through a broken symlink"); });
+      real = path.join(base, ...tail);
     }
     if (!within(real)) throw new FsError(403, "Path resolves outside the approved folder (symlink)");
     return real;
   }
 }
+
+/** Credential-style by the requested name OR by the file it really is (a link "notes.txt" → ".env" must not reveal the values). */
+const isSecret = (rel: string, real: string) => SECRET_FILE.test(rel) || SECRET_FILE.test(real.split(path.sep).join("/"));
 
 export interface TreeEntry { path: string; type: "file" | "dir"; size?: number }
 
@@ -82,7 +88,7 @@ export async function readText(roots: Roots, rootId: string, rel: string, max = 
   if (!st.isFile()) throw new FsError(400, "Not a file");
   if (st.size > max) throw new FsError(413, `File is larger than ${max} bytes`);
   const buf = await fs.readFile(p);
-  if (SECRET_FILE.test(rel)) return { content: maskEnv(buf.toString("utf8")), masked: true, size: st.size };
+  if (isSecret(rel, p)) return { content: maskEnv(buf.toString("utf8")), masked: true, size: st.size };
   return { content: buf.toString("utf8"), masked: false, size: st.size };
 }
 
@@ -95,7 +101,7 @@ export async function writeText(roots: Roots, rootId: string, rel: string, conte
   const root = roots.get(rootId);
   if (!root.writable) throw new FsError(403, "This folder was approved read-only");
   const p = await roots.resolve(rootId, rel);
-  if (SECRET_FILE.test(rel)) throw new FsError(403, "Refusing to write credential-style files");
+  if (isSecret(rel, p)) throw new FsError(403, "Refusing to write credential-style files");
   await fs.mkdir(path.dirname(p), { recursive: true });
   await fs.writeFile(p, content, "utf8");
   return { path: rel, bytes: Buffer.byteLength(content) };
@@ -105,8 +111,8 @@ export async function writeText(roots: Roots, rootId: string, rel: string, conte
 export async function deleteFile(roots: Roots, rootId: string, rel: string) {
   const root = roots.get(rootId);
   if (!root.writable) throw new FsError(403, "This folder was approved read-only");
-  if (SECRET_FILE.test(rel)) throw new FsError(403, "Refusing to touch credential-style files");
   const p = await roots.resolve(rootId, rel, { mustExist: true });
+  if (isSecret(rel, p)) throw new FsError(403, "Refusing to touch credential-style files");
   const st = await fs.lstat(p);
   if (!st.isFile()) throw new FsError(400, "Only regular files can be deleted (not folders or links)");
   await fs.unlink(p);

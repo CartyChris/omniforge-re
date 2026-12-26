@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type ReactNode } from "react";
+import { Fragment, memo, useMemo, type ReactNode } from "react";
 import { parseMarkdown, type Inline } from "@omniforge/core";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +15,8 @@ function inl(nodes: Inline[], k = ""): ReactNode[] {
   });
 }
 
-export function Markdown({ text, className }: { text: string; className?: string }) {
+/** Memoised: a long conversation re-renders on every streamed word, and finished answers must not be rebuilt each time. */
+export const Markdown = memo(function Markdown({ text, className }: { text: string; className?: string }) {
   const blocks = useMemo(() => parseMarkdown(text), [text]);
   return (
     <div className={cn("space-y-2 break-words", className)}>
@@ -29,4 +30,4 @@ export function Markdown({ text, className }: { text: string; className?: string
       })}
     </div>
   );
-}
+});

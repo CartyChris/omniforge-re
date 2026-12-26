@@ -18,7 +18,8 @@ const invoke = <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => (
 let keychainOk: boolean | undefined;
 async function useKeychain() { if (!isTauri()) return false; if (keychainOk === undefined) keychainOk = await invoke<string[]>("keychain_names").then(() => true, () => false); return keychainOk; }
 
-type Blob = { iv: string; ct: string };
+/** `mode` and `salt` travel with the ciphertext, so changing the passphrase is one write that lands fully or not at all. */
+type Blob = { iv: string; ct: string; mode?: Meta["mode"]; salt?: string };
 type Meta = { mode: "device" | "passphrase"; salt?: string };
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -26,8 +27,18 @@ const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 let sessionKey: CryptoKey | null = null; // passphrase mode
 let cache: Record<string, string> | null = null;
 
-async function meta(): Promise<Meta> { return (await db.get<Meta>("vault:meta")) ?? { mode: "device" }; }
-async function deviceKey(): Promise<CryptoKey> {
+async function meta(): Promise<Meta> {
+  const d = await db.get<Blob>("vault:data");
+  if (d?.mode) return { mode: d.mode, salt: d.salt };
+  return (await db.get<Meta>("vault:meta")) ?? { mode: "device" };
+}
+/** One change at a time: two overlapping saves would each start from the same old copy and the second would drop the first's key. */
+let queue: Promise<unknown> = Promise.resolve();
+function exclusive<T>(job: () => Promise<T>): Promise<T> { const run = queue.then(job, job); queue = run.catch(() => undefined); return run; }
+let making: Promise<CryptoKey> | null = null;
+/** Single flight: two callers must never create two keys, or data encrypted with the first could not be read again. */
+const deviceKey = () => (making ??= loadDeviceKey().finally(() => { making = null; }));
+async function loadDeviceKey(): Promise<CryptoKey> {
   let k = await db.get<CryptoKey>("vault:devicekey");
   if (!k) { k = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]); await db.set("vault:devicekey", k); }
   return k;
@@ -53,29 +64,32 @@ async function load(): Promise<Record<string, string>> {
     return (cache = JSON.parse(new TextDecoder().decode(pt)));
   } catch { throw new Error("Could not decrypt the credential vault (wrong passphrase or corrupted data)."); }
 }
-async function save(data: Record<string, string>) {
-  const key = await activeKey();
+async function save(data: Record<string, string>, as?: { key: CryptoKey; meta: Meta }) {
+  const m = as?.meta ?? (await meta()); const key = as?.key ?? (await activeKey());
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(data))));
-  await db.set("vault:data", { iv: b64(iv), ct: b64(ct) } satisfies Blob);
+  await db.set("vault:data", { iv: b64(iv), ct: b64(ct), mode: m.mode, ...(m.salt ? { salt: m.salt } : {}) } satisfies Blob);
   cache = data;
 }
 
 export const vault = {
   async get(name: string): Promise<string | undefined> { if (await useKeychain()) return (await invoke<string | null>("keychain_get", { name })) ?? undefined; return (await load())[name]; },
-  async set(name: string, value: string) { void import("./audit").then((a) => a.audit("credential saved", name)); if (await useKeychain()) return void (await invoke("keychain_set", { name, value })); await save({ ...(await load()), [name]: value }); },
-  async del(name: string) { void import("./audit").then((a) => a.audit("credential removed", name)); if (await useKeychain()) return void (await invoke("keychain_delete", { name })); const d = { ...(await load()) }; delete d[name]; await save(d); },
+  async set(name: string, value: string) { void import("./audit").then((a) => a.audit("credential saved", name)); if (await useKeychain()) return void (await invoke("keychain_set", { name, value })); await exclusive(async () => save({ ...(await load()), [name]: value })); },
+  async del(name: string) { void import("./audit").then((a) => a.audit("credential removed", name)); if (await useKeychain()) return void (await invoke("keychain_delete", { name })); await exclusive(async () => { const d = { ...(await load()) }; delete d[name]; await save(d); }); },
   async names(): Promise<string[]> { if (await useKeychain()) return invoke<string[]>("keychain_names").catch(() => []); try { return Object.keys(await load()); } catch { return []; } },
   async mode(): Promise<"device" | "passphrase" | "keychain"> { if (await useKeychain()) return "keychain"; return (await meta()).mode; },
   async locked() { if (await useKeychain()) return false; const m = await meta(); return m.mode === "passphrase" && !sessionKey; },
   /** Switch to passphrase mode, re-encrypting existing secrets. */
   async enablePassphrase(pass: string) {
     if (pass.length < 8) throw new Error("Use at least 8 characters.");
-    const data = await load();
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    sessionKey = await derive(pass, salt);
-    await db.set("vault:meta", { mode: "passphrase", salt: b64(salt) } satisfies Meta);
-    await save(data);
+    await exclusive(async () => {
+      const data = await load();
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const key = await derive(pass, salt); const m: Meta = { mode: "passphrase", salt: b64(salt) };
+      await save(data, { key, meta: m });
+      sessionKey = key;
+      await db.set("vault:meta", m);
+    });
   },
   async unlock(pass: string) {
     const m = await meta();
@@ -85,6 +99,6 @@ export const vault = {
     try { await load(); } catch (e) { sessionKey = null; throw e; }
   },
   lock() { sessionKey = null; cache = null; },
-  async disablePassphrase() { const data = await load(); await db.set("vault:meta", { mode: "device" } satisfies Meta); sessionKey = null; cache = null; await save(data); },
+  async disablePassphrase() { await exclusive(async () => { const data = await load(); const m: Meta = { mode: "device" }; await save(data, { key: await deviceKey(), meta: m }); sessionKey = null; await db.set("vault:meta", m); }); },
   async wipe() { void import("./audit").then((a) => a.audit("all credentials erased")); if (await useKeychain()) { for (const n of await invoke<string[]>("keychain_names")) await invoke("keychain_delete", { name: n }); return; } cache = null; sessionKey = null; await db.del("vault:data"); await db.del("vault:meta"); },
 };

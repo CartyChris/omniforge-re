@@ -53,7 +53,7 @@ export async function jevJudge(): Promise<TeamJudge | undefined> {
 /** One Juice-1 design. Asks the user before every send (prompt leaves the app, credits are spent). */
 export async function juiceGenerate(prompt: string, o: { signal?: AbortSignal; onProgress?: (line: string) => void; who?: string } = {}): Promise<juiceApi.DesignResult> {
   const why = await unavailable("juice"); if (why) throw new Error(`Juice-1 is unavailable: ${why}`);
-  const ok = await requestApproval({ kind: "other", title: "Send this brief to Juice-1 (MagicPath)?", detail: `${o.who ? `${o.who} wants a design. ` : ""}${JUICE_DISCLOSURE}\n\nBrief: ${prompt.slice(0, 600)}` });
+  const ok = await requestApproval({ kind: "other", title: "Send this brief to Juice-1 (MagicPath)?", detail: `${o.who ? `${o.who} wants a design. ` : ""}${JUICE_DISCLOSURE}\n\nBrief: ${prompt.slice(0, 600)}` }, o.signal);
   if (!ok) throw new Error("The user declined sending the brief to Juice-1. Nothing was sent.");
   const apiKey = (await vault.get(JUICE_KEY))!;
   try {

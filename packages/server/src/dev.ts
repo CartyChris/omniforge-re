@@ -14,7 +14,7 @@ const routes: Record<string, (r: Request) => Promise<Response>> = {
   "/api/probe": (r) => probeHandler(r, { mode }),
   "/api/health": (r) => healthHandler(r, { mode }),
   "/api/binary/fetch": (r) => binaryFetchHandler(r, { mode }),
-  "/api/unkernel/debian": (r) => unkernelDebianHandler(r),
+  "/api/unkernel/debian": (r) => unkernelDebianHandler(r, { sameOrigin: true }),
 };
 
 http.createServer((nreq, nres) => {

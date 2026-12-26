@@ -65,8 +65,24 @@ export function classifySpdx(id: string): LicenseClass {
   for (const [k, c] of CLASS_BY_SPDX) if (k.toLowerCase() === id.toLowerCase() || k.toLowerCase() === norm.toLowerCase()) return c;
   if (/^(?:UNLICENSED|SEE LICENSE|PROPRIETARY)/i.test(id)) return "proprietary";
   if (/^NONE$/i.test(id)) return "none";
-  if (/\bOR\b/i.test(id)) return "unknown"; // compound expressions are resolved by the caller
-  return "unknown";
+  return /\s(?:AND|OR|WITH)\s|[()/]/i.test(id) ? classifyExpression(id) : "unknown";
+}
+
+/** SPDX expressions: OR lets you choose (least restrictive side), AND applies both (most restrictive side), WITH keeps the base licence. "MIT/Apache-2.0" is Cargo's old OR. */
+function classifyExpression(id: string): LicenseClass {
+  const tok = id.replace(/\//g, " OR ").match(/[()]|[^\s()]+/g) ?? [];
+  let i = 0;
+  const op = (name: string) => tok[i]?.toUpperCase() === name && ++i > 0;
+  const atom = (): LicenseClass => {
+    let c: LicenseClass;
+    if (op("(")) { c = or(); if (!op(")")) return "unknown"; } else c = classifySpdx(tok[i++] ?? "");
+    if (op("WITH")) i++;
+    return c;
+  };
+  const and = (): LicenseClass => { let c = atom(); while (op("AND")) { const d = atom(); if (RESTRICT.indexOf(d) > RESTRICT.indexOf(c)) c = d; } return c; };
+  const or = (): LicenseClass => { let c = and(); while (op("OR")) { const d = and(); if (RESTRICT.indexOf(d) < RESTRICT.indexOf(c)) c = d; } return c; };
+  const c = or();
+  return i === tok.length ? c : "unknown";
 }
 
 export function detectLicenseText(text: string): { spdx: string; class: LicenseClass } | null {
@@ -157,12 +173,14 @@ export function assessRip(repos: { repo: string; licenses: LicenseInfo[] }[], pu
     messages.push(`Copyleft code involved: ${names}. ${purpose === "clone" ? "A verbatim copy must keep the same licence if you distribute it." : "Anything derived from it must be released under the same licence when distributed" + (has("network-copyleft") ? " or hosted for others (AGPL/SSPL network clause)." : ".")}`);
   }
   if (purpose !== "clone" && perRepo.length > 1) {
-    const gpl2 = spdx.some((s) => /^GPL-2\.0/.test(s));
+    // "or later" (stated in a manifest; the licence text alone cannot say) lets GPL-2.0 code move to version 3
+    const gpl2 = perRepo.some((p, i) => p.license.class === "strong-copyleft" && /(?<![AL])GPL-2\.0/i.test(p.license.spdx) && !repos[i]!.licenses.some((l) => /(?<![AL])GPL-2\.0(?:-or-later|\+)/i.test(l.spdx)));
     const gpl3 = spdx.some((s) => /^(?:GPL-3|AGPL-3|LGPL-3)/.test(s));
     if (gpl2 && gpl3) conflicts.push("GPL-2.0-only code cannot be combined with GPL-3.0/AGPL-3.0 code in one work.");
     if (spdx.includes("Apache-2.0") && gpl2) conflicts.push("Apache-2.0 code is incompatible with GPL-2.0-only; combining them in one work is not permitted.");
-    if (spdx.some((s) => /^AGPL/.test(s)) && spdx.some((s) => /^GPL-2\.0/.test(s))) conflicts.push("AGPL-3.0 and GPL-2.0-only are incompatible.");
+    if (spdx.some((s) => /^AGPL/.test(s)) && gpl2) conflicts.push("AGPL-3.0 and GPL-2.0-only are incompatible.");
     if (classes.includes("proprietary") && (has("strong-copyleft") || has("network-copyleft"))) conflicts.push("A proprietary component cannot be combined with copyleft code.");
+    if (classes.includes("source-available") && (has("strong-copyleft") || has("network-copyleft"))) conflicts.push("A source-available component restricts how the code may be used, which copyleft licences do not allow; the two cannot be combined in one work.");
     if (has("strong-copyleft") || has("network-copyleft")) messages.push("The combined work will be a derivative of the copyleft component(s); plan to license the whole under a compatible copyleft licence.");
   }
   const level: Assessment["level"] = requiresAttestation ? "attestation-required" : has("strong-copyleft") || has("network-copyleft") || has("weak-copyleft") ? "copyleft" : classes.every((c) => c === "public-domain") ? "ok" : "attribution";

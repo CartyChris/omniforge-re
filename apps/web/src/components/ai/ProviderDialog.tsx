@@ -36,24 +36,26 @@ export function ProviderDialog({ open, onOpenChange, editing, initialPreset }: {
   const matches = PRESETS.filter((x) => `${x.label} ${BLURB[x.id] ?? ""} ${x.note ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()));
   const run = async () => {
     setBusy(true); setTest(null);
-    const k = key || (await vault.get(keyName(cfg.id)).catch(() => undefined));
-    const r = await testProvider(cfg, k);
-    setTest({ ok: r.ok, text: r.ok ? `Connected${r.version ? ` (v${r.version})` : ""} · ${r.models ?? 0} models · ${r.latencyMs} ms` : r.error ?? "Failed" });
-    setBusy(false);
+    try {
+      const k = key.trim() || (await vault.get(keyName(cfg.id))); // a locked vault says so, instead of testing without the key
+      const r = await testProvider(cfg, k);
+      setTest({ ok: r.ok, text: r.ok ? `Connected${r.version ? ` (v${r.version})` : ""} · ${r.models ?? 0} models · ${r.latencyMs} ms` : r.error ?? "Failed" });
+    } catch (e) { setTest({ ok: false, text: (e as Error).message }); } finally { setBusy(false); }
   };
   const save = async () => {
     setBusy(true);
     try {
       const manualModels = manual.split(/[,\n]/).map((s) => s.trim()).filter(Boolean).map((id) => ({ id }));
       const next: ProviderConfig = { ...cfg, manualModels };
-      if (key) await vault.set(keyName(next.id), key);
+      if (key.trim()) await vault.set(keyName(next.id), key.trim());
       setProviders([...providers.filter((x) => x.id !== next.id), next]);
       onOpenChange(false);
       toast.success(`${next.label} saved`);
       await refreshModels();
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
-  const remove = async () => { await vault.del(keyName(cfg.id)).catch(() => {}); setProviders(providers.filter((x) => x.id !== cfg.id)); onOpenChange(false); toast("Provider removed"); refreshModels(); };
+  const forgetKey = async () => { try { await vault.del(keyName(cfg.id)); setKeyStored(false); setTest(null); toast.success("Stored key deleted"); await refreshModels(); } catch (e) { toast.error(`The key was not deleted: ${(e as Error).message}`); } };
+  const remove = async () => { try { await vault.del(keyName(cfg.id)); } catch (e) { toast.error(`Not removed, because its key could not be deleted: ${(e as Error).message}`); return; } setProviders(providers.filter((x) => x.id !== cfg.id)); onOpenChange(false); toast("Provider removed"); refreshModels(); };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -95,7 +97,7 @@ export function ProviderDialog({ open, onOpenChange, editing, initialPreset }: {
           </div>
           {test && <div className={cn("flex items-start gap-2 rounded-lg border p-3 text-[13px]", test.ok ? "border-ok/30 bg-ok/10 text-ok" : "border-bad/30 bg-bad/10 text-bad")}>{test.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}<span className="whitespace-pre-line break-words">{test.text}</span></div>}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-2">{editing && <Button variant="danger" onClick={remove}>Remove</Button>}{preset === "unsloth" && <Button variant="ghost" size="sm" onClick={() => setCfg({ ...cfg, baseUrl: cfg.baseUrl.includes("8888") ? "http://localhost:8000/v1" : "http://localhost:8888/v1" })}>Try other port ({cfg.baseUrl.includes("8888") ? "8000" : "8888"})</Button>}</div>
+            <div className="flex flex-wrap gap-2">{editing && <Button variant="danger" onClick={remove}>Remove</Button>}{editing && keyStored && <Button variant="ghost" onClick={() => void forgetKey()}>Delete stored key</Button>}{preset === "unsloth" && <Button variant="ghost" size="sm" onClick={() => setCfg({ ...cfg, baseUrl: cfg.baseUrl.includes("8888") ? "http://localhost:8000/v1" : "http://localhost:8888/v1" })}>Try other port ({cfg.baseUrl.includes("8888") ? "8000" : "8888"})</Button>}</div>
             <div className="flex gap-2"><Button onClick={run} loading={busy}>Test connection</Button><Button variant="primary" onClick={save} loading={busy} disabled={!cfg.baseUrl || cfg.baseUrl === "https://"}>Save</Button></div>
           </div>
         </div>

@@ -46,6 +46,34 @@ export function writeFile(p: Project, path: string, content: string): Project {
   return touch({ ...p, workspace: { ...p.workspace, files: { ...p.workspace.files, [safe]: content } } });
 }
 
+/** A path typed by a person, made safe for a workspace: forward slashes, no "..", no drive letter, no empty parts. */
+export function workspacePath(input: string): string {
+  const raw = input.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  const safe = safeEntryPath(raw);
+  if (!safe || safe.length > 500) throw new Error("Use a relative path like src/app.ts");
+  return safe;
+}
+
+/** Why a file can't be created at `path`, or null. Names that differ only by case are one file on a Mac or Windows disk. */
+export function pathClash(paths: Iterable<string>, path: string, moving?: string): string | null {
+  const key = path.toLowerCase();
+  for (const p of paths) {
+    if (p === moving) continue;
+    if (p === path) return "That file already exists";
+    const k = p.toLowerCase();
+    if (k === key) return `${p} already exists. Names that differ only in capital letters are the same file on a Mac`;
+    if (k.startsWith(`${key}/`)) return `${path} is already a folder`;
+    if (key.startsWith(`${k}/`)) return `${p} is a file, so it can't contain other files`;
+  }
+  return null;
+}
+
+/** Deletes that must reach the disk before the writes: after renaming app.ts to App.ts, deleting "app.ts" last would remove the new file on a Mac. */
+export function deletesBeforeWrites(edits: ReadonlyMap<string, string | null>): string[] {
+  const written = new Set([...edits].filter(([, c]) => c !== null).map(([p]) => p.toLowerCase()));
+  return [...edits].filter(([p, c]) => c === null && written.has(p.toLowerCase())).map(([p]) => p);
+}
+
 export function deleteFile(p: Project, path: string): Project {
   const files = { ...p.workspace.files };
   delete files[path];

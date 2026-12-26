@@ -3,6 +3,7 @@
  * files, poll until READY/ERROR, and return the REAL URL — never a guess.
  */
 import { ProviderError } from "../ai/types.js";
+import { MAX_POLL_MISSES, isTransient } from "./static-site.js";
 
 export interface VcOptions { token: string; teamId?: string; fetch?: typeof fetch; api?: string; sleep?: (ms: number) => Promise<void>; pollMs?: number; timeoutMs?: number }
 export interface VcFile { path: string; data: Uint8Array | string }
@@ -46,9 +47,11 @@ export async function createDeployment(o: VcOptions, files: VcFile[], d: DeployO
 export async function waitForDeployment(o: VcOptions, id: string, onState?: (s: string) => void): Promise<Deployment> {
   const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const deadline = Date.now() + (o.timeoutMs ?? 10 * 60_000);
-  let last = "";
+  let last = ""; let misses = 0;
   while (Date.now() < deadline) {
-    const r = await vc<any>(o, "GET", `/v13/deployments/${id}`);
+    let r: any;
+    try { r = await vc<any>(o, "GET", `/v13/deployments/${id}`); misses = 0; }
+    catch (e) { if (!isTransient(e) || ++misses >= MAX_POLL_MISSES) throw e; await sleep(o.pollMs ?? 3000); continue; }
     if (r.readyState !== last) { last = r.readyState; onState?.(last); }
     if (r.readyState === "READY") return { id, url: `https://${r.url}`, state: "READY", readyState: "READY", inspectorUrl: r.inspectorUrl };
     if (r.readyState === "ERROR" || r.readyState === "CANCELED") return { id, url: `https://${r.url}`, state: r.readyState, readyState: r.readyState, inspectorUrl: r.inspectorUrl, errorMessage: r.errorMessage ?? "Build failed — see the build log" };

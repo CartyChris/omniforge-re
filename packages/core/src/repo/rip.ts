@@ -97,7 +97,11 @@ export async function fetchRepoSnapshot(ref: RepoRef, o: FetchRepoOptions = {}):
     ? o.token ? `${api}/repos/${ref.owner}/${ref.repo}/tarball/${encodeURIComponent(refName)}` : `${codeload}/${ref.owner}/${ref.repo}/tar.gz/${refName === "HEAD" ? "HEAD" : refName}`
     : `${gitlab}/${ref.owner}/${ref.repo}/-/archive/${refName === "HEAD" ? "HEAD" : refName}/${ref.repo}-${refName}.tar.gz`;
   const res = await safeFetch(url, { fetch: o.fetch, headers: { ...headers, accept: "*/*" }, maxBytes: o.maxBytes ?? 120_000_000, timeoutMs: 120_000, signal: o.signal, beforeHop: guard, allowPrivate: o.allowAnyHost, resolver: o.resolver } as never);
+  const name = `${ref.owner}/${ref.repo}`;
+  if (res.status === 404 && meta.defaultBranch) throw new Error(ref.ref ? `${name} has no branch, tag or commit called "${ref.ref}".` : `${name} is empty: it has no commits to copy yet.`);
   if (res.status === 404) throw new Error("Repository or ref not found (or it is private and no token was supplied).");
+  if (res.status === 401) throw new Error("GitHub rejected the token: it may have expired or been revoked. Replace it in Integrations, or turn the token off for public repositories.");
+  if (res.status === 429 || (res.status === 403 && /rate limit/i.test(res.text()))) throw new Error(`${ref.host === "gitlab" ? "GitLab" : "GitHub"} is limiting how many requests it accepts from here.${o.token ? "" : " A GitHub token raises the limit (Integrations)."} Otherwise wait a while (up to an hour) and try again.`);
   if (res.status !== 200) throw new Error(`Repository download failed: HTTP ${res.status}`);
   if (res.truncated) throw new Error("Repository archive is larger than the download limit; use a subdirectory URL or the desktop app (git clone).");
   const arch = readArchive(res.body, "repo.tar.gz", { maxTotalBytes: 400_000_000, maxEntryBytes: 30_000_000, maxEntries: 60_000 });
@@ -106,6 +110,7 @@ export async function fetchRepoSnapshot(ref: RepoRef, o: FetchRepoOptions = {}):
   const shaMatch = rootName.match(/-([0-9a-f]{7,40})$/);
   const snap = await snapshotFromFiles(ref, entries.map((e) => ({ path: e.path, data: e.data })), { ...meta, sha: shaMatch?.[1], method: "tarball" }, o.filter);
   snap.skipped.push(...arch.skipped.map((s) => ({ path: s.split(" (")[0]!, reason: s })));
+  if (!snap.files.length) throw new Error(ref.subdir && !snap.skipped.length ? `${name} has no folder called "${ref.subdir}".` : `${name} has no files that can be copied.`);
   return snap;
 }
 
@@ -146,6 +151,16 @@ export function buildClonePackage(snap: RepoSnapshot, assessment: Assessment, o:
   files.set(prefix + "ATTRIBUTION.md", strToU8(attr));
   textFiles[prefix + "ATTRIBUTION.md"] = attr;
   return { files, textFiles, binaries, assessment, notes: [...(binaries.length ? [`${binaries.length} binary file(s) are in the ZIP/GitHub copy but not shown in the editor.`] : []), ...(snap.skipped.length ? [`${snap.skipped.length} file(s) skipped (${[...new Set(snap.skipped.map((s) => s.reason.split(" (")[0]))].slice(0, 3).join("; ")}).`] : [])] };
+}
+
+/** One folder per repository: a/app and b/app (or App and app, which are one folder on a Mac) must not overwrite each other. */
+export function cloneFolders(refs: Pick<RepoRef, "owner" | "repo">[]): string[] {
+  const key = (r: Pick<RepoRef, "repo">) => r.repo.toLowerCase(); const taken = new Set<string>();
+  return refs.map((r) => {
+    const base = refs.filter((x) => key(x) === key(r)).length > 1 ? `${r.owner}-${r.repo}`.replace(/\//g, "-") : r.repo;
+    let out = base; for (let n = 2; taken.has(out.toLowerCase()); n++) out = `${base}-${n}`;
+    taken.add(out.toLowerCase()); return out;
+  });
 }
 
 export function zipPackage(files: Map<string, Uint8Array>): Uint8Array {

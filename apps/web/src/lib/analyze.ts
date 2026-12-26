@@ -70,7 +70,8 @@ export async function analyzeWebsites(targets: string[], config: Partial<CrawlCo
           toast.success(`Analysis complete: ${d.pages.length} pages, ${d.technologies.length} technologies`);
         } else if (ev === "error") throw new Error(d.message);
       }, abort.signal);
-      if (useApp.getState().jobs[jobId]?.status === "running") useApp.getState().patchJob(jobId, { status: "error", error: "The connection ended before the analysis finished." });
+      // thrown so the saved investigation is marked failed too, instead of showing "running" for ever
+      if (useApp.getState().jobs[jobId]?.status === "running") throw new Error("The connection ended before the analysis finished.");
     } catch (e) {
       const st = useApp.getState();
       if ((e as Error).name === "AbortError") {

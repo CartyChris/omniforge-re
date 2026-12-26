@@ -4,7 +4,7 @@
  * Imported material is untrusted → every value is escaped for its output format.
  */
 import { strToU8, zipSync } from "fflate";
-import type { Evidence, EvidenceKind, Investigation } from "../schema.js";
+import type { Evidence, EvidenceKind, Finding, Investigation } from "../schema.js";
 import { formatBytes } from "../util/index.js";
 import { safeEntryPath } from "../analyze/archive.js";
 
@@ -46,7 +46,7 @@ export function mermaidSitemap(inv: Investigation, limit = 60): string {
 export function mermaidStack(inv: Investigation): string {
   const byCat = new Map<string, string[]>();
   for (const t of inv.technologies.filter((t) => t.confidence >= 0.5)) byCat.set(t.category, [...(byCat.get(t.category) ?? []), t.name]);
-  const lines = ["graph LR", `  S(("${inv.name.replace(/"/g, "'").slice(0, 30)}"))`];
+  const lines = ["graph LR", `  S(("${inv.name.replace(/"/g, "'").replace(/[\s`]+/g, " ").slice(0, 30)}"))`];
   let i = 0;
   for (const [cat, names] of byCat) lines.push(`  S --> C${i}["${cat}: ${names.slice(0, 4).join(", ").replace(/"/g, "'")}"]`), i++;
   return lines.join("\n");
@@ -81,7 +81,7 @@ export function buildSections(inv: Investigation): ReportSection[] {
     `**${mdEsc(inv.name)}** — ${ok.length} page(s), ${inv.assets.length} asset(s), ${inv.technologies.length} technolog${inv.technologies.length === 1 ? "y" : "ies"}, ${inv.features.length} feature(s), ${inv.evidence.length} evidence record(s).\n\n` +
     `Status: \`${inv.status}\` · Coverage: **${Math.round(inv.coverage.score * 100)}%** of applicable checks (see section 19) · Fetched ≈ ${formatBytes(totalBytes)}.\n\n` +
     (inv.summary ? `> **AI-written summary** (model output, not evidence):\n> ${inv.summary.split("\n").map(mdEsc).join("\n> ")}\n\n` : "") +
-    `Headline stack: ${inv.technologies.filter((t) => t.confidence >= 0.8).slice(0, 8).map((t) => `${t.name}${t.version ? " " + t.version : ""}`).join(", ") || "_none detected with high confidence_"}.\n`));
+    `Headline stack: ${inv.technologies.filter((t) => t.confidence >= 0.8).slice(0, 8).map((t) => mdEsc(`${t.name}${t.version ? " " + t.version : ""}`)).join(", ") || "_none detected with high confidence_"}.\n`));
 
   out.push(sec(2, "scope", "Input sources and analysis scope",
     table(["Target", "Kind"], inv.targets.map((t) => [t.value, t.kind])) +
@@ -155,6 +155,13 @@ export function renderMarkdown(inv: Investigation): string {
 
 function evidenceTable(ev: Evidence[]) {
   return table(["ID", "Kind", "Method", "Source", "Confidence", "Hash", "Summary"], ev.map((e) => [e.id, BADGE[e.kind], e.method, path(e.source).slice(0, 60), `${Math.round(e.confidence * 100)}%`, e.hash ? e.hash.slice(0, 10) + "…" : "", e.summary.slice(0, 90)]));
+}
+
+/** One finding as Markdown with each linked evidence record (kind, confidence, source, hash), so it can be pasted into an issue without losing its proof. */
+export function findingMarkdown(f: Finding, evidence: (id: string) => Evidence | undefined): string {
+  const ev = f.evidence.map(evidence).filter((e): e is Evidence => !!e);
+  return `**${f.severity.toUpperCase()} · ${f.area} — ${mdEsc(f.title)}**\n\n${mdEsc(f.detail)}\n\n` +
+    (ev.length ? `Evidence:\n${ev.map((e) => `- ${BADGE[e.kind]} (${Math.round(e.confidence * 100)}% confidence, ${mdEsc(e.method)}): ${mdEsc(e.summary)}${e.source ? ` — ${mdEsc(e.source)}` : ""}${e.hash ? ` · SHA-256 \`${e.hash}\`` : ""}`).join("\n")}\n` : "Evidence: none linked.\n");
 }
 
 /** Minimal, safe Markdown → HTML for our own generated markdown (all input already escaped). */

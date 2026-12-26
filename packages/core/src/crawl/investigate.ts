@@ -26,7 +26,7 @@ import { deobfuscateScripts, type Deobfuscator } from "../analyze/deobfuscate.js
 import { buildGraph } from "../analyze/graph.js";
 import type { Facts } from "../analyze/facts.js";
 import { parseRobots, type RobotsRules } from "./robots.js";
-import { parseSitemap } from "./sitemap.js";
+import { pageKey, parseSitemap } from "./sitemap.js";
 
 /** Optional headless-browser hook (implemented by the desktop app / local worker). */
 export interface Renderer {
@@ -168,8 +168,8 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
   const failed: Facts["failedFetches"] = [];
   const endpoints = new Map<string, Endpoint>();
   const bundleRoutes = new Map<string, { origin: string; depth: number; from: string }>();
-  const seen = new Set<string>();
-  const claimed = new Set<string>(); // final URLs already fetched/in flight (redirect de-dup)
+  const seen = new Set<string>(); // pageKey() of every URL queued
+  const claimed = new Set<string>(); // pageKey() of final URLs already fetched/in flight (redirect de-dup)
   const queue: { url: string; depth: number; from?: string; via: Page["discoveredVia"] }[] = [];
   let scheduled = 0;
   // Page-budget fairness: many URLs of one template (/products/:slug, /blog/2024/…) must not use up maxPages before
@@ -286,7 +286,8 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
 
   const enqueue = (url: string, depth: number, via: Page["discoveredVia"], from?: string): boolean => {
     const clean = stripHash(url);
-    if (seen.has(clean) || !inScope(clean) || NON_PAGE_EXT.test(clean)) return false;
+    const key = pageKey(clean);
+    if (seen.has(key) || !inScope(clean) || NON_PAGE_EXT.test(clean)) return false;
     if (scheduled >= cfg.maxPages) {
       maxPagesHit = true;
       return false;
@@ -299,9 +300,9 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
     const tk = urlTemplate(clean); const n = perTemplate.get(tk) ?? 0;
     if (via !== "seed" && n >= templateQuota) {
       if (deferred.length >= cfg.maxPages * 4) { maxPagesHit = true; return false; }
-      seen.add(clean); deferred.push({ url: clean, depth, from, via }); return true;
+      seen.add(key); deferred.push({ url: clean, depth, from, via }); return true;
     }
-    seen.add(clean);
+    seen.add(key);
     perTemplate.set(tk, n + 1);
     scheduled++;
     queue.push({ url: clean, depth, from, via });
@@ -317,8 +318,9 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
 
   /* ---------- page processing ---------- */
   const processPage = async (job: (typeof queue)[number]) => {
-    if (claimed.has(job.url)) return;
-    claimed.add(job.url);
+    const jobKey = pageKey(job.url);
+    if (claimed.has(jobKey)) return;
+    claimed.add(jobKey);
     const u = new URL(job.url);
     if (!(await allowedByRobots(job.url))) {
       blockedByRobots.push(job.url);
@@ -338,9 +340,11 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
     totalBytes += res.body.byteLength;
     const finalUrl = stripHash(res.url);
     if (finalUrl !== job.url) {
-      if (claimed.has(finalUrl)) return; // redirect target already fetched (or being fetched)
-      claimed.add(finalUrl);
-      seen.add(finalUrl);
+      const finalKey = pageKey(finalUrl);
+      // redirect target already fetched (or being fetched); /about → /about/ is still this same page
+      if (finalKey !== jobKey && claimed.has(finalKey)) return;
+      claimed.add(finalKey);
+      seen.add(finalKey);
       if (!inScope(finalUrl)) return;
     }
     if (job.via === "bundle-route" && res.status >= 400) {
@@ -422,7 +426,7 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
     // enqueue discovered pages
     if (cfg.mode === "domain" || cfg.mode === "multi") {
       if (job.depth >= cfg.maxDepth) {
-        if (ex.links.some((l) => inScope(l) && !seen.has(stripHash(l)) && !NON_PAGE_EXT.test(l))) maxDepthHit = true;
+        if (ex.links.some((l) => inScope(l) && !seen.has(pageKey(l)) && !NON_PAGE_EXT.test(l))) maxDepthHit = true;
       } else for (const l of ex.links) enqueue(l, job.depth + 1, "link", finalUrl);
     }
     // sitemap-style discovery is done once, up-front
@@ -806,7 +810,11 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
   } catch (e) {
     if (opts.signal?.aborted) {
       inv.status = "cancelled";
-      say("warn", "Analysis cancelled");
+      // keep what was already paid for: the later analysis steps did not run, and the record says so
+      inv.endpoints = [...endpoints.values()];
+      if (!inv.files.length) inv.files = files;
+      inv.limitations = [`Cancelled before it finished: ${pages.length} page(s) were fetched. Technologies, features and findings may be missing or incomplete.`, ...inv.limitations];
+      say("warn", `Analysis cancelled; kept ${pages.length} page(s) and ${assets.size} asset(s)`);
     } else {
       inv.status = "error";
       say("error", (e as Error).message);

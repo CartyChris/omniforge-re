@@ -17,7 +17,7 @@ import { Badge, Button, Input, Progress, StatusDot, Textarea } from "@/component
 import { cn } from "@/lib/utils";
 import { DISTROS, MEMORY_OPTIONS, UNKERNEL_SOURCE, UNKERNEL_VERSION, type DistroId } from "@/lib/computer/distros";
 import {
-  boot, checkDebian, checkSupport, closeTerminal, discardSnapshot, downloadGuestFile, getSession, homeDir, listDir, loadSdk, loadSnapshotMeta, machine, openTerminal,
+  boot, cancelBoot, checkDebian, checkSupport, closeTerminal, discardSnapshot, downloadGuestFile, getSession, homeDir, listDir, loadSdk, loadSnapshotMeta, machine, openTerminal,
   PATTERN_SCRIPT, resetDisk, resume, setActive, setOptions, shutdown, STOP_PATTERN, suspend, uploadFile, useComputer, execCommand, screenshotPng, type GuestEntry,
 } from "@/lib/computer/machine";
 import { DEFAULT_MAX_STEPS, LAST_OPERATOR_KEY, MAX_STEPS_LIMIT, OPERATOR_SCOPE, operatorModels, REPORTS_KEY, RECIPE_SCOPE, runRecipeTracked, startOperator, type OperatorResult } from "@/lib/computer/operator";
@@ -55,6 +55,7 @@ export function MachineApp() {
         <span className="font-medium" data-testid="machine-status">{on ? "Running" : st.status === "booting" ? "Booting" : st.status === "stopping" ? "Stopping" : st.status === "error" ? "Failed" : "Off"}</span>
         {st.phase && <span className="text-muted">{st.phase}</span>}
       </div>
+      {st.status === "booting" && st.canCancel && <Button size="xs" icon={<X className="size-3.5" />} onClick={cancelBoot}>Cancel boot</Button>}
       {st.error && <p role="alert" className="rounded-lg border border-bad/30 bg-bad/10 px-3 py-2 text-bad">{st.error}</p>}
 
       <SupportPanel />
@@ -163,6 +164,7 @@ export function TerminalApp() {
           ))}
         </div>
         <Button size="icon-sm" variant="ghost" aria-label="New terminal" title="New terminal (its own shell session)" onClick={() => void openTerminal().catch(fail)}><Plus className="size-3.5" /></Button>
+        {sess && <Button size="icon-sm" variant="ghost" aria-label="Save terminal text to a file" title="Save this terminal's text (screen and scrollback) to a file" onClick={() => downloadBlob(`${sess.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`, sess.fullText(), "text/plain")}><Download className="size-3.5" /></Button>}
         {active && active !== "console" && <Button size="icon-sm" variant="ghost" aria-label="Close this terminal" onClick={() => void closeTerminal(active)}><X className="size-3.5" /></Button>}
       </div>
       <div ref={host} data-testid="terminal" className="min-h-0 flex-1 bg-[#0b0d12] p-1" />

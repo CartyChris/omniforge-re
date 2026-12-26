@@ -15,6 +15,14 @@ const b64 = (d: Uint8Array | string) => {
   return btoa(s);
 };
 
+/** GitHub answers 403 both for a missing permission and for a used-up rate limit; only the second goes away by waiting. */
+function rateLimitHint(res: Response, text: string): string | null {
+  if (res.status !== 429 && !(res.status === 403 && (res.headers.get("x-ratelimit-remaining") === "0" || /rate limit/i.test(text)))) return null;
+  const after = Number(res.headers.get("retry-after")); const reset = Number(res.headers.get("x-ratelimit-reset"));
+  const sec = after > 0 ? after : reset > 0 ? reset - Date.now() / 1000 : 0;
+  return ` (GitHub's rate limit is used up; the token is fine. Try again ${sec > 0 ? `in about ${Math.max(1, Math.ceil(sec / 60))} min` : "later"})`;
+}
+
 async function gh<T>(o: GhOptions, method: string, path: string, body?: unknown): Promise<T> {
   const res = await (o.fetch ?? fetch)(`${o.api ?? "https://api.github.com"}${path}`, {
     method,
@@ -25,7 +33,7 @@ async function gh<T>(o: GhOptions, method: string, path: string, body?: unknown)
   let json: any = {};
   try { json = text ? JSON.parse(text) : {}; } catch { /* non-JSON */ }
   if (!res.ok) {
-    const hint = res.status === 401 ? " (token invalid or expired)" : res.status === 403 ? " (token lacks permission: it needs repo/contents write access)" : res.status === 422 && /name already exists/i.test(text) ? " (a repository with that name already exists)" : "";
+    const hint = rateLimitHint(res, text) ?? (res.status === 401 ? " (token invalid or expired)" : res.status === 403 ? " (token lacks permission: it needs repo/contents write access)" : res.status === 422 && /name already exists/i.test(text) ? " (a repository with that name already exists)" : "");
     const detail = Array.isArray(json.errors) ? json.errors.map((x: any) => x?.message).filter(Boolean).join("; ") : "";
     throw new ProviderError(`GitHub ${method} ${path.split("?")[0]} → ${res.status}: ${json.message ?? text.slice(0, 200)}${detail ? ` — ${detail}` : ""}${hint}`, res.status, "github");
   }

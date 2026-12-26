@@ -85,7 +85,21 @@ interface State {
   refreshBridge(force?: boolean): Promise<void>;
 }
 
-const persistProject = debounce(async (p: Project) => { await db.set(`project:${p.id}`, p); const idx = await db.get<ProjectIndexItem[]>("projects:index") ?? []; const item: ProjectIndexItem = { id: p.id, name: p.name, updatedAt: p.updatedAt, stats: projectStats(p), localOnly: p.localOnly }; await db.set("projects:index", [item, ...idx.filter((i) => i.id !== p.id)]); useApp.setState((s) => ({ projects: [item, ...s.projects.filter((i) => i.id !== p.id)] })); }, 500);
+/** Put an item first in the stored project list, keeping projects another open tab added. */
+const putIndex = (item: ProjectIndexItem) => db.update<ProjectIndexItem[]>("projects:index", (cur) => [item, ...(cur ?? useApp.getState().projects).filter((i) => i.id !== item.id)]);
+/** projects deleted in this tab: a save still on its way must not bring them back */
+const deleted = new Set<string>();
+let saving: Promise<unknown> = Promise.resolve();
+const saveProject = async (p: Project) => {
+  if (deleted.has(p.id)) return;
+  await db.set(`project:${p.id}`, p);
+  if (deleted.has(p.id)) { await db.del(`project:${p.id}`); return; }
+  const projects = await putIndex({ id: p.id, name: p.name, updatedAt: p.updatedAt, stats: projectStats(p), localOnly: p.localOnly });
+  useApp.setState({ projects });
+};
+const persistProject = debounce((p: Project) => { saving = saveProject(p).catch((e) => appLog.push("error", "storage", (e as Error).message)); }, 500);
+/** Save the open project's latest edits now. The delayed save holds one project, so call this before switching to another. */
+const saveNow = async () => { persistProject.flush(); await saving; };
 
 export const useApp = create<State>((set, get) => ({
   ready: false, settings: DEFAULT_SETTINGS, projects: [], project: null, providers: [], models: [], modelErrors: [], modelsLoading: false, jobs: {}, bridge: null, bridgeState: "none", bridgeInfo: null, bridgeError: null,
@@ -154,18 +168,20 @@ export const useApp = create<State>((set, get) => ({
   },
 
   async newProject(name) {
+    await saveNow();
     const p = createProject(name, { localOnly: get().settings.localOnly });
     await db.set(`project:${p.id}`, p);
     const item: ProjectIndexItem = { id: p.id, name: p.name, updatedAt: p.updatedAt, stats: projectStats(p), localOnly: p.localOnly };
-    const projects = [item, ...get().projects]; await db.set("projects:index", projects);
+    const projects = await putIndex(item);
     ls.setRaw("omniforge.activeProject", p.id); set({ projects, project: p });
     return p;
   },
-  async openProject(id) { persistProject.flush(); const p = await db.get<Project>(`project:${id}`); if (p) { ls.setRaw("omniforge.activeProject", id); set({ project: p }); } },
+  async openProject(id) { await saveNow(); const p = await db.get<Project>(`project:${id}`); if (p) { ls.setRaw("omniforge.activeProject", id); set({ project: p }); } },
   async deleteProject(id) {
     void audit("project deleted", get().projects.find((p) => p.id === id)?.name ?? id);
+    await saveNow(); deleted.add(id);
     await db.del(`project:${id}`);
-    let projects = get().projects.filter((p) => p.id !== id); await db.set("projects:index", projects);
+    let projects = await db.update<ProjectIndexItem[]>("projects:index", (cur) => (cur ?? get().projects).filter((p) => p.id !== id));
     if (get().project?.id === id) { if (projects[0]) await get().openProject(projects[0].id); else { const n = await get().newProject("My workspace"); projects = get().projects; void n; } }
     set({ projects });
   },
@@ -178,20 +194,21 @@ export const useApp = create<State>((set, get) => ({
   },
   async updateProject(id, fn, runId) {
     if (get().project?.id === id) { withActor(runId, () => get().mutate(fn)); return; }
-    persistProject.flush();
+    await saveNow();
     const cur = await db.get<Project>(`project:${id}`); if (!cur) throw new Error("That project no longer exists.");
     const next = { ...fn(cur), updatedAt: new Date().toISOString() };
     await db.set(`project:${id}`, next);
     if (next.workspace.files !== cur.workspace.files) { try { withActor(runId, () => recordWorkspaceChange(id, cur.workspace.files, next.workspace.files)); } catch { /* tracing must never block an edit */ } }
     const item: ProjectIndexItem = { id, name: next.name, updatedAt: next.updatedAt, stats: projectStats(next), localOnly: next.localOnly };
-    const projects = [item, ...get().projects.filter((i) => i.id !== id)]; await db.set("projects:index", projects); set({ projects });
+    const projects = await putIndex(item); set({ projects });
   },
   async importProjectFile(bytes) {
     const p = coreImport(bytes);
     void audit("project imported", p.name);
+    await saveNow(); deleted.delete(p.id);
     await db.set(`project:${p.id}`, p);
     const item: ProjectIndexItem = { id: p.id, name: p.name, updatedAt: p.updatedAt, stats: projectStats(p), localOnly: p.localOnly };
-    const projects = [item, ...get().projects.filter((i) => i.id !== p.id)]; await db.set("projects:index", projects);
+    const projects = await putIndex(item);
     ls.setRaw("omniforge.activeProject", p.id); set({ projects, project: p });
   },
   exportActive() { const p = get().project; if (p) void audit("project exported", p.name); return p ? coreExport(p) : null; },

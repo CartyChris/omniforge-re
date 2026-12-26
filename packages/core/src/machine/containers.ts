@@ -57,6 +57,14 @@ const IMAGE_RE = /^[a-z0-9]+(?:[._\/-][a-z0-9]+)*(?::[\w][\w.-]{0,127})?(?:@sha2
 const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/;
 export function imageProblem(image: string): string | null { return IMAGE_RE.test(image) && image.length <= 200 ? null : "Not a valid image reference (e.g. python:3.13-slim)."; }
 
+/** The CPU and memory limits typed in the form (empty = no limit), or what is wrong with them. */
+export function parseContainerLimits(cpus: string, memoryMb: string): { cpus?: number; memoryMb?: number; problem?: string } {
+  const c = cpus.trim().replace(",", "."); const m = memoryMb.trim();
+  if (c && !(/^\d*\.?\d+$/.test(c) && Number(c) >= 0.25 && Number(c) <= 64)) return { problem: "CPUs must be a number from 0.25 to 64, or empty for no limit." };
+  if (m && !(/^\d+$/.test(m) && Number(m) >= 128 && Number(m) <= 262_144)) return { problem: "Memory must be a whole number of MB from 128 to 262144, or empty for no limit." };
+  return { ...(c ? { cpus: Number(c) } : {}), ...(m ? { memoryMb: Number(m) } : {}) };
+}
+
 /** argv (after the binary) for starting a detached, auto-removed container with OmniForge's label. */
 export function containerRunArgs(engine: ContainerEngineId, o: ContainerStartOptions): string[] {
   const p = imageProblem(o.image); if (p) throw new Error(p);

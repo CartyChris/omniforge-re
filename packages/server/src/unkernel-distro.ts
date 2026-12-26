@@ -28,23 +28,38 @@ export function parseRange(h: string | null, size = DEBIAN_SIZE): [number, numbe
   return start < size && end >= start ? [start, end] : null;
 }
 
-export interface DistroProxyOptions { fetch?: typeof fetch; upstream?: string; size?: number }
+export interface DistroProxyOptions { fetch?: typeof fetch; upstream?: string; size?: number; /** Hosted route: refuse browsers on other sites (the desktop page is on another origin than its engine, so not there). */ sameOrigin?: boolean; timeoutMs?: number }
+
+/** True when a browser says the request comes from another site's page. Requests without these headers (old browsers, tools) pass. */
+function crossSite(req: Request): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  if (site) return site !== "same-origin" && site !== "none";
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  try { return new URL(origin).host !== (req.headers.get("host") ?? new URL(req.url).host); } catch { return true; } // "null" and garbage
+}
 
 export async function unkernelDebianHandler(req: Request, o: DistroProxyOptions = {}): Promise<Response> {
   const f = o.fetch ?? fetch; const upstream = o.upstream ?? DEBIAN_UPSTREAM; const size = o.size ?? DEBIAN_SIZE;
   const exposed = { "access-control-expose-headers": "content-range, content-length, etag, last-modified, accept-ranges" };
   if (req.method !== "GET" && req.method !== "HEAD") return fail(405, "Use GET with a Range header", { allow: "GET, HEAD" });
-  if (req.method === "HEAD") return new Response(null, { status: 200, headers: { "accept-ranges": "bytes", "content-length": String(size), "content-type": "application/octet-stream", "cache-control": "no-store", ...exposed } });
+  if (o.sameOrigin && crossSite(req)) return fail(403, "This download only serves this app's own pages");
+  // ?v=<image sha256> names one exact image, so its ranges may be cached for good; without it the URL outlives a version change
+  const v = new URL(req.url).searchParams.get("v");
+  if (v !== null && v !== DISTROS.debian.sha256) return fail(404, "That version of the image is not served here");
+  const cache: Record<string, string> = v ? { "cache-control": "public, max-age=31536000, immutable", vary: "Range" } : { "cache-control": "no-store" };
+  if (req.method === "HEAD") return new Response(null, { status: 200, headers: { "accept-ranges": "bytes", "content-length": String(size), "content-type": "application/octet-stream", ...cache, ...exposed } });
   const range = parseRange(req.headers.get("range"), size);
   if (!range) return fail(416, "Send one byte range (Range: bytes=START-END); the whole 78 MB image is not served in one response", { "content-range": `bytes */${size}`, ...exposed });
   if (range[1] - range[0] + 1 > MAX_RANGE) return fail(416, `A range may be at most ${MAX_RANGE} bytes`, { "content-range": `bytes */${size}`, ...exposed });
   const rangeHeader = `bytes=${range[0]}-${range[1]}`;
   // github.com → a signed, short-lived URL on its asset storage; followed here, by hand, so the next hop is checked
   let res: Response;
+  const signal = AbortSignal.any([req.signal, AbortSignal.timeout(o.timeoutMs ?? 60_000)]); // a stalled upstream must not hold the function or socket
   try {
     let url = upstream;
     for (let hop = 0; ; hop++) {
-      res = await f(url, { headers: { range: rangeHeader, "user-agent": "omniforge-re-unkernel-proxy" }, redirect: "manual", signal: req.signal });
+      res = await f(url, { headers: { range: rangeHeader, "user-agent": "omniforge-re-unkernel-proxy" }, redirect: "manual", signal });
       if (res.status < 300 || res.status >= 400) break;
       const loc = res.headers.get("location"); await res.body?.cancel().catch(() => {});
       if (!loc || hop >= 3) return fail(502, "The release download redirected too often");
@@ -57,7 +72,7 @@ export async function unkernelDebianHandler(req: Request, o: DistroProxyOptions 
   const cr = res.headers.get("content-range") ?? "";
   const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(cr);
   if (!m || Number(m[1]) !== range[0] || Number(m[2]) !== range[1] || Number(m[3]) !== size) { await res.body?.cancel().catch(() => {}); return fail(502, `The release file is not the pinned image (Content-Range "${cr}", expected size ${size})`); }
-  const h = new Headers({ "content-type": "application/octet-stream", "content-range": cr, "content-length": String(range[1] - range[0] + 1), "accept-ranges": "bytes", "cache-control": "no-store", ...exposed }); // no shared caching: a CDN that ignores Range would hand one range to another request
+  const h = new Headers({ "content-type": "application/octet-stream", "content-range": cr, "content-length": String(range[1] - range[0] + 1), "accept-ranges": "bytes", ...cache, ...exposed }); // unversioned: no shared caching: a CDN that ignores Range would hand one range to another request
   for (const k of ["etag", "last-modified"]) { const v = res.headers.get(k); if (v) h.set(k, v); }
   return new Response(res.body, { status: 206, headers: h });
 }

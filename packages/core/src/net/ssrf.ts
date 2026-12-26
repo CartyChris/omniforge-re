@@ -97,6 +97,14 @@ export function privateIPv6Reason(host: string): string | null {
     const r = privateIPv4Reason(ip);
     if (r) return `NAT64 ${r}`;
   }
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return "local-use NAT64 (64:ff9b:1::/48)";
+  // 6to4 (2002:a.b.c.d::/48) and IPv4-translated (::ffff:0:a.b.c.d) carry a v4 address that a relay would connect to
+  const translated = g.slice(0, 4).every((x) => x === 0) && g[4] === 0xffff && g[5] === 0;
+  if (g[0] === 0x2002 || translated) {
+    const [hi, lo] = (translated ? [g[6], g[7]] : [g[1], g[2]]) as [number, number];
+    const r = privateIPv4Reason([hi >> 8, hi & 255, lo >> 8, lo & 255]);
+    if (r) return `${translated ? "IPv4-translated" : "6to4"} ${r}`;
+  }
   if ((g[0]! & 0xfe00) === 0xfc00) return "unique-local (fc00::/7)";
   if ((g[0]! & 0xffc0) === 0xfe80) return "link-local (fe80::/10)";
   if ((g[0]! & 0xffc0) === 0xfec0) return "site-local (fec0::/10)";

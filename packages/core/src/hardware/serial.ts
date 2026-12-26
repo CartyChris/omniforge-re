@@ -38,3 +38,18 @@ export const usbClassName = (c: number) => USB_CLASSES[c] ?? `Class 0x${hexByte(
 /** Well-known USB-serial bridge / board vendor IDs (for labelling ports; not used for filtering). */
 const USB_VENDORS: Record<number, string> = { 0x2341: "Arduino", 0x2a03: "Arduino (.org)", 0x303a: "Espressif", 0x10c4: "Silicon Labs (CP210x)", 0x1a86: "WCH (CH340/CH9102)", 0x0403: "FTDI", 0x2e8a: "Raspberry Pi (Pico)", 0x239a: "Adafruit", 0x1366: "SEGGER", 0x0483: "STMicroelectronics", 0x16c0: "Teensy / V-USB", 0x1915: "Nordic Semiconductor" };
 export const usbVendorName = (vid?: number) => (vid === undefined ? undefined : USB_VENDORS[vid]);
+
+/** One chunk of the serial log, in the order it crossed the wire. */
+export interface SerialLogEntry { t: number; dir: "rx" | "tx"; bytes: Uint8Array }
+/**
+ * The saved log: one line per chunk with its time, direction, hex and text. The text is decoded as one stream per direction, because the
+ * port cuts chunks anywhere: a character split over two chunks appears once, on the line of the chunk that completes it.
+ */
+export function serialLogText(entries: SerialLogEntry[]): string {
+  const dec = { rx: new TextDecoder(), tx: new TextDecoder() };
+  return entries.map((e) => `${new Date(e.t).toISOString()} ${e.dir.toUpperCase()} ${Array.from(e.bytes, (b) => hexByte(b)).join(" ")}  |${dec[e.dir].decode(e.bytes, { stream: true }).replace(/[\x00-\x1f\x7f]/g, ".")}|\n`).join("");
+}
+
+/** Read errors after which Web Serial opens a fresh stream on the same port (line noise, usually a wrong baud rate); any other error means it is gone. */
+const SERIAL_LINE_ERRORS: Record<string, string> = { BreakError: "break signal", BufferOverrunError: "data arrived faster than it was read", FramingError: "framing error — check the baud rate", ParityError: "parity error — check the baud rate" };
+export const serialLineError = (e: unknown): string | null => SERIAL_LINE_ERRORS[(e as Error | undefined)?.name ?? ""] ?? null;

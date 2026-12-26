@@ -60,6 +60,9 @@ export function parseMarked(raw: string, nonce: string): MarkedResult {
   return { state: "done", output: after.slice(0, end.index).replace(/\n$/, ""), exitCode: Number(end[1]) };
 }
 
+/** Has the end marker of `nonce` arrived? Cheap (no control sequences are stripped), for a command that prints megabytes. */
+export const hasEndMarker = (raw: string, nonce: string): boolean => raw.lastIndexOf(`${MARK}OFE:${nonce}:`) >= 0;
+
 /** Keys an agent (or a test) can press in a terminal, as the bytes a terminal sends for them. */
 export const KEY_SEQUENCES: Readonly<Record<string, string>> = Object.freeze({
   enter: "\r", return: "\r", tab: "\t", escape: "\x1b", esc: "\x1b", backspace: "\x7f", delete: "\x1b[3~", space: " ",

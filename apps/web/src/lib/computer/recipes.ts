@@ -234,7 +234,7 @@ export async function runRecipe(r: Recipe, host: RecipeHost, params: Record<stri
   const why = r.needs?.(host) ?? null;
   if (why) return { ...base, ms: 0, status: "skipped", skippedReason: why, steps: [], metrics: {} };
   if (r.preflight) {
-    const pre = await host.exec(r.preflight.exec, { user: r.preflight.user, timeoutMs: r.preflight.timeoutMs }).catch((e: Error) => ({ stdout: "", stderr: e.message, exitCode: null, ms: 0 }));
+    const pre = await host.exec(r.preflight.exec, { user: r.preflight.user, timeoutMs: r.preflight.timeoutMs }).catch((e: Error) => { if (e.name === "AbortError") throw e; return ({ stdout: "", stderr: e.message, exitCode: null, ms: 0 }); });
     const skip = r.preflight.skip(pre);
     if (skip) return { ...base, ms: Math.round(host.now() - t0), status: "skipped", skippedReason: skip, steps: [], metrics: {} };
   }

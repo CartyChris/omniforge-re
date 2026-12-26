@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { BookmarkPlus, BookmarkCheck, ChevronRight, Copy, FileCode2, Hammer, Search, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
-import type { Feature, Investigation, Page, SourceFile } from "@omniforge/core";
+import { FINDING_SEVERITIES, findingMarkdown, type Feature, type Investigation, type Page, type SourceFile } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { ago, cn, fmtBytes, fmtNum, pathOf } from "@/lib/utils";
 import { runVulnerabilityCheck } from "@/lib/vuln";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Input, Segmented } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, CopyButton, EmptyState, Input, Segmented } from "@/components/ui/primitives";
 import { Dialog, DialogContent } from "@/components/ui/overlay";
 import { ConfidenceBar, KindBadge } from "@/components/domain/bits";
 import { EvidenceChips, useEvidence } from "./EvidenceLink";
@@ -166,14 +166,18 @@ export function ApisTab({ inv }: { inv: Investigation }) {
 
 /* ------------------------------ Findings ------------------------------ */
 export function FindingsTab({ inv }: { inv: Investigation }) {
-  const areas = [...new Set(inv.findings.map((f) => f.area))]; const [area, setArea] = useState("all");
+  const { byId } = useEvidence();
+  const areas = [...new Set(inv.findings.map((f) => f.area))]; const [area, setArea] = useState("all"); const [sev, setSev] = useState("all");
   const rank = (s: string) => ["high", "medium", "low", "info"].indexOf(s);
-  const rows = inv.findings.filter((f) => area === "all" || f.area === area).sort((a, b) => rank(a.severity) - rank(b.severity));
+  const inArea = inv.findings.filter((f) => area === "all" || f.area === area);
+  const rows = inArea.filter((f) => sev === "all" || f.severity === sev).sort((a, b) => rank(a.severity) - rank(b.severity));
   if (!inv.findings.length) return <EmptyState title="No findings" body="The checks that ran flagged nothing. Check the Overview tab for which checks ran and which were skipped." />;
   return (
     <div className="space-y-3">
       <Segmented size="sm" value={area} onChange={setArea} options={[{ value: "all", label: `All ${inv.findings.length}` }, ...areas.map((a) => ({ value: a, label: `${a} ${inv.findings.filter((f) => f.area === a).length}` }))]} className="max-w-full overflow-x-auto" />
-      <div className="space-y-2">{rows.map((f) => <Card key={f.id} className="space-y-1.5 p-4"><div className="flex flex-wrap items-center gap-2"><Badge tone={SEV[f.severity]}>{f.severity}</Badge><Badge>{f.area}</Badge><h3 className="text-sm font-medium">{f.title}</h3></div><p className="text-[13px] leading-relaxed text-muted">{f.detail}</p><EvidenceChips ids={f.evidence} max={6} /></Card>)}</div>
+      <Segmented size="sm" value={sev} onChange={setSev} options={[{ value: "all", label: "Any severity" }, ...FINDING_SEVERITIES.map((s) => ({ value: s, label: `${s} ${inArea.filter((f) => f.severity === s).length}` }))]} className="max-w-full overflow-x-auto" />
+      {!rows.length && <p role="status" className="px-1 py-4 text-sm text-muted">No {sev} findings{area === "all" ? "" : ` in ${area}`}.</p>}
+      <div className="space-y-2">{rows.map((f) => <Card key={f.id} className="space-y-1.5 p-4"><div className="flex flex-wrap items-center gap-2"><Badge tone={SEV[f.severity]}>{f.severity}</Badge><Badge>{f.area}</Badge><h3 className="min-w-0 flex-1 text-sm font-medium">{f.title}</h3><CopyButton text={findingMarkdown(f, (id) => byId.get(id))} label="Copy with evidence" /></div><p className="text-[13px] leading-relaxed text-muted">{f.detail}</p><EvidenceChips ids={f.evidence} max={6} /></Card>)}</div>
     </div>
   );
 }

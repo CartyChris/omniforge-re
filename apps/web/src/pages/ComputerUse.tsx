@@ -10,6 +10,7 @@ import { useKept } from "@/lib/kept";
 import { cn } from "@/lib/utils";
 import { useComputer } from "@/lib/computer/machine";
 import { DISTROS } from "@/lib/computer/distros";
+import { fitWindow, resizeWindow } from "@/lib/computer/windows";
 import { AboutApp, FilesApp, MachineApp, OperatorApp, RecipesApp, ScreenApp, SystemApp, TerminalApp } from "@/components/computer/apps";
 
 type AppId = "machine" | "terminal" | "screen" | "files" | "system" | "operator" | "recipes" | "about";
@@ -27,7 +28,6 @@ const APPS: { id: AppId; title: string; icon: React.ComponentType<{ className?: 
 ];
 const OPEN_AT_START: AppId[] = ["machine", "terminal"];
 const initialWins = (): Record<AppId, Win> => Object.fromEntries(APPS.map((a, i) => [a.id, { x: a.x, y: a.y, w: a.w, h: a.h, z: i + 1, open: OPEN_AT_START.includes(a.id) }])) as Record<AppId, Win>;
-const MIN_W = 300; const MIN_H = 200;
 
 function useNarrow() {
   const q = "(max-width: 767px)";
@@ -46,6 +46,14 @@ export default function ComputerUse() {
   const open = (id: AppId) => setWins((w) => { const z = Math.max(...Object.values(w).map((x) => x.z)) + 1; return { ...w, [id]: { ...w[id], open: true, z } }; });
   const close = (id: AppId) => setWins((w) => ({ ...w, [id]: { ...w[id], open: false } }));
 
+  // a smaller browser window (or a size kept from a bigger one) must not leave a window out of reach
+  useEffect(() => {
+    const d = desk.current; if (!d || narrow) return;
+    const fit = () => { const size = { width: d.clientWidth, height: d.clientHeight }; setWins((w) => { let changed = false; const next = { ...w }; for (const id of Object.keys(w) as AppId[]) { const f = fitWindow(w[id], size); if (f !== w[id]) { next[id] = f; changed = true; } } return changed ? next : w; }); };
+    fit(); const ro = new ResizeObserver(fit); ro.observe(d);
+    return () => ro.disconnect();
+  }, [narrow, setWins]);
+
   // drag the title bar to move, the corner to resize; kept inside the desktop
   const drag = (id: AppId, mode: "move" | "resize") => (e: React.PointerEvent) => {
     if (narrow || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
@@ -57,17 +65,18 @@ export default function ComputerUse() {
       setWins((w) => {
         const cur = w[id];
         if (mode === "move") return { ...w, [id]: { ...cur, x: Math.max(0, Math.min(d.width - 80, start.x + dx)), y: Math.max(0, Math.min(d.height - 40, start.y + dy)) } };
-        return { ...w, [id]: { ...cur, w: Math.max(MIN_W, Math.min(d.width - start.x, start.w + dx)), h: Math.max(MIN_H, Math.min(d.height - start.y, start.h + dy)) } };
+        return { ...w, [id]: { ...cur, ...resizeWindow({ x: start.x, y: start.y, w: start.w, h: start.h }, dx, dy, d) } };
       });
     };
     const onUp = () => { el.removeEventListener("pointermove", onMove); el.removeEventListener("pointerup", onUp); el.removeEventListener("pointercancel", onUp); };
     el.addEventListener("pointermove", onMove); el.addEventListener("pointerup", onUp); el.addEventListener("pointercancel", onUp);
   };
-  const nudge = (id: AppId) => (e: React.KeyboardEvent) => {
+  const nudge = (id: AppId, mode: "move" | "resize") => (e: React.KeyboardEvent) => {
     const step = e.shiftKey ? 40 : 10; const k = e.key;
     const dx = k === "ArrowLeft" ? -step : k === "ArrowRight" ? step : 0; const dy = k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0;
     if (!dx && !dy) return; e.preventDefault();
-    setWins((w) => ({ ...w, [id]: { ...w[id], x: Math.max(0, w[id].x + dx), y: Math.max(0, w[id].y + dy) } }));
+    const d = desk.current!; const size = { width: d.clientWidth, height: d.clientHeight };
+    setWins((w) => ({ ...w, [id]: mode === "move" ? fitWindow({ ...w[id], x: w[id].x + dx, y: w[id].y + dy }, size) : resizeWindow(w[id], dx, dy, size) }));
   };
 
   const openApps = APPS.filter((a) => wins[a.id]?.open);
@@ -112,7 +121,8 @@ export default function ComputerUse() {
                 <header onPointerDown={drag(a.id, "move")} className="flex shrink-0 cursor-move touch-none select-none items-center gap-2 border-b border-line bg-elevated px-3 py-1.5">
                   <a.icon className="size-4 text-muted" />
                   <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold">{a.title}</h2>
-                  <button aria-label={`Move ${a.title} (arrow keys)`} title="Focus and use the arrow keys to move" onKeyDown={nudge(a.id)} className="sr-only focus:not-sr-only focus:rounded focus:px-1 focus:text-[11px]">move</button>
+                  <button aria-label={`Move ${a.title} (arrow keys)`} title="Focus and use the arrow keys to move" onKeyDown={nudge(a.id, "move")} className="sr-only focus:not-sr-only focus:rounded focus:px-1 focus:text-[11px]">move</button>
+                  <button aria-label={`Resize ${a.title} (arrow keys)`} title="Focus and use the arrow keys to resize" onKeyDown={nudge(a.id, "resize")} className="sr-only focus:not-sr-only focus:rounded focus:px-1 focus:text-[11px]">resize</button>
                   <button aria-label={`Minimise ${a.title}`} onClick={() => close(a.id)} className="rounded p-1 text-faint hover:text-fg"><Minus className="size-3.5" /></button>
                   <button aria-label={`Close ${a.title}`} onClick={() => close(a.id)} className="rounded p-1 text-faint hover:text-fg"><X className="size-3.5" /></button>
                 </header>

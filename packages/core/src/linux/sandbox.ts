@@ -55,6 +55,42 @@ export function vmPath(path: string, root = "/root/work"): string {
   return `${root.replace(/\/+$/, "")}/${clean}`;
 }
 
+/**
+ * Where each file of one upload goes. Cleaning can turn two names into one ("é.txt" and "è.txt" are both "_.txt"), so a clash
+ * gets -2, -3 … instead of overwriting the other file; names that need no cleaning always keep theirs.
+ */
+export function vmPaths(paths: string[], root = "/root/work"): Map<string, string> {
+  const out = new Map<string, string>(); const taken = new Set<string>();
+  const exact = (p: string) => Number(vmPath(p, root).endsWith(`/${p}`));
+  for (const p of [...paths].sort((a, b) => exact(b) - exact(a))) {
+    const want = vmPath(p, root); const [, base = want, ext = ""] = /^(.*[^/])(\.[^./]+)$/.exec(want) ?? [];
+    let dest = want; for (let n = 2; taken.has(dest); n++) dest = `${base}-${n}${ext}`;
+    taken.add(dest); out.set(p, dest);
+  }
+  return out;
+}
+
+/** Text as the serial line carries it: UTF-8, one character per byte. */
+export function toSerialBytes(text: string): string {
+  let out = ""; for (const b of new TextEncoder().encode(text)) out += String.fromCharCode(b);
+  return out;
+}
+
+/** Serial bytes back to text. A character split across two chunks is held until the rest of it arrives. */
+export class SerialDecoder {
+  private d = new TextDecoder("utf-8", { ignoreBOM: true });
+  decode(bytes: string): string { return this.d.decode(Uint8Array.from(bytes, (c) => c.charCodeAt(0) & 255), { stream: true }); }
+}
+
+/** The serial transcript, capped to its newest `max` characters. A `mark()` stays valid after older text has been dropped. */
+export class SerialTranscript {
+  text = ""; private dropped = 0; private max: number;
+  constructor(max = 400_000) { this.max = max; }
+  push(s: string) { const all = this.text + s; const cut = Math.max(0, all.length - this.max); this.text = cut ? all.slice(cut) : all; this.dropped += cut; }
+  mark(): number { return this.dropped + this.text.length; }
+  since(mark: number): string { return this.text.slice(Math.max(0, mark - this.dropped)); }
+}
+
 function base64(bytes: Uint8Array): string {
   const g = globalThis as unknown as { Buffer?: { from(b: Uint8Array): { toString(e: string): string } }; btoa?: (s: string) => string };
   if (g.Buffer) return g.Buffer.from(bytes).toString("base64");

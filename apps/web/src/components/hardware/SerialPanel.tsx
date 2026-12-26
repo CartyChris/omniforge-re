@@ -4,13 +4,12 @@ import { Cable, Download, Plug, PlugZap, RotateCcw, Send, Trash2, Zap } from "lu
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import { BAUD_RATES, LINE_ENDINGS, encodeLine, hexByte, hexDump, parseHexBytes, usbVendorName, type LineEnding } from "@omniforge/core";
+import { BAUD_RATES, LINE_ENDINGS, encodeLine, hexByte, hexDump, parseHexBytes, serialLineError, serialLogText, usbVendorName, type LineEnding, type SerialLogEntry } from "@omniforge/core";
 import { download } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input, Progress, Segmented } from "@/components/ui/primitives";
 import { Unsupported } from "./common";
 
 type Port = any; // Web Serial types are not in TypeScript's DOM lib yet
-interface LogEntry { t: number; dir: "rx" | "tx"; bytes: Uint8Array }
 const selectCls = "h-9 rounded-lg border border-line bg-bg px-2 text-sm text-fg";
 
 export function SerialPanel() {
@@ -25,10 +24,11 @@ export function SerialPanel() {
   const [view, setView] = useState<"text" | "hex">("text");
   const [line, setLine] = useState(""); const [asHex, setAsHex] = useState(false);
   const [rx, setRx] = useState(0); const [tx, setTx] = useState(0);
-  const log = useRef<LogEntry[]>([]);
+  const log = useRef<SerialLogEntry[]>([]);
   const reader = useRef<any>(null); const offset = useRef(0); const viewRef = useRef(view); viewRef.current = view;
   const dec = useRef(new TextDecoder());
-  const openRef = useRef(false); // declared before any early return: the unmount cleanup (close) reads it
+  // refs, declared before any early return: the unmount cleanup (close) reads them, and it only ever sees the first render's state
+  const openRef = useRef(false); const portRef = useRef<Port | null>(null); const gone = useRef(false);
 
   useEffect(() => {
     if (!termEl.current) return;
@@ -38,7 +38,7 @@ export function SerialPanel() {
     term.current = t;
     return () => { ro.disconnect(); t.dispose(); term.current = null; };
   }, [serial]);
-  useEffect(() => () => { void close(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { gone.current = false; return () => { gone.current = true; void close(); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!serial) return <Unsupported api="Web Serial" testId="serial-unsupported" detail="Web Serial works in Chrome, Edge and Opera on desktop (not Safari, Firefox or mobile). It talks to Arduino, ESP32, Raspberry Pi Pico and other USB-serial boards." />;
 
@@ -53,26 +53,32 @@ export function SerialPanel() {
       const r = p.readable.getReader(); reader.current = r;
       try {
         for (;;) { const { value, done } = await r.read(); if (done) break; if (value?.length) { log.current.push({ t: Date.now(), dir: "rx", bytes: value }); setRx((n) => n + value.length); show(value); } }
-      } catch (e) { term.current?.write(`\r\n\x1b[31m[read error: ${(e as Error).message}]\x1b[0m\r\n`); break; }
-      finally { r.releaseLock(); reader.current = null; }
+      } catch (e) {
+        const noise = serialLineError(e); // the port is still there: its next `readable` carries on
+        term.current?.write(noise ? `\r\n\x1b[33m[${noise}]\x1b[0m\r\n` : `\r\n\x1b[31m[read error: ${(e as Error).message}]\x1b[0m\r\n`);
+        if (!noise) break;
+      } finally { r.releaseLock(); reader.current = null; }
       if (!openRef.current) break;
     }
+    // ended without Disconnect: the board was unplugged or reset its USB, so stop claiming "Connected" and free the port for Reconnect
+    if (openRef.current && portRef.current === p) { term.current?.write("\r\n\x1b[33m[the port closed — plug the board back in and press Reconnect]\x1b[0m\r\n"); await close(); }
   };
   const choose = async () => {
-    try { const p = await serial.requestPort(); setPort(p); setInfo(p.getInfo?.() ?? null); await connect(p); }
+    try { const p = await serial.requestPort(); if (gone.current) return; setPort(p); setInfo(p.getInfo?.() ?? null); await connect(p); }
     catch (e) { if ((e as Error).name !== "NotFoundError") toast.error((e as Error).message); }
   };
   const connect = async (p: Port = port) => {
     if (!p) return;
     try { await p.open({ baudRate: baud }); } catch (e) { toast.error(`Could not open the port: ${(e as Error).message}`); return; }
-    openRef.current = true; setOpen(true); offset.current = 0; dec.current = new TextDecoder();
+    if (gone.current) { void p.close().catch(() => {}); return; } // the page was left while the port was opening
+    portRef.current = p; openRef.current = true; setOpen(true); offset.current = 0; dec.current = new TextDecoder();
     term.current?.write(`\x1b[90m[connected at ${baud} baud]\x1b[0m\r\n`);
     void pump(p);
   };
   async function close() {
     openRef.current = false;
     try { await reader.current?.cancel(); } catch { /* already closed */ }
-    try { await port?.close(); } catch { /* already closed */ }
+    try { await portRef.current?.close(); } catch { /* already closed */ }
     setOpen(false);
   }
   const send = async () => {
@@ -88,8 +94,7 @@ export function SerialPanel() {
     catch (e) { toast.error(`Reset failed: ${(e as Error).message}`); }
   };
   const saveLog = () => {
-    const lines = log.current.map((e) => `${new Date(e.t).toISOString()} ${e.dir.toUpperCase()} ${Array.from(e.bytes, (b) => hexByte(b)).join(" ")}  |${new TextDecoder().decode(e.bytes).replace(/[\x00-\x1f\x7f]/g, ".")}|`);
-    download(`serial-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.log`, lines.join("\n") + "\n", "text/plain");
+    download(`serial-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.log`, serialLogText(log.current), "text/plain");
   };
   const clear = () => { term.current?.clear(); term.current?.reset(); log.current = []; setRx(0); setTx(0); offset.current = 0; };
   const vendor = usbVendorName(info?.usbVendorId);

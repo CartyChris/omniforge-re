@@ -35,10 +35,10 @@ export default function Workspace() {
   const [proposal, setProposal] = useKept<Proposal | null>("workspace:proposal", null); const [publishing, setPublishing] = useState(false); const [aiFocus, setAiFocus] = useState(0);
   const runner = useRunner(ws.rootId, setDevUrl);
   const editorRef = useRef<HTMLDivElement>(null);
-  // switching source resets tabs
-  const srcKey = `${src.kind}:${src.kind === "local" ? src.rootId : ""}`; const lastSrc = useRef(srcKey);
-  useEffect(() => { if (lastSrc.current === srcKey) return; lastSrc.current = srcKey; setProposal(null); }, [srcKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (src.kind === "local") { setOpen([]); setActive(undefined); setDevUrl(undefined); } else { setOpen(project?.workspace.open ?? []); setActive(project?.workspace.active); } }, [src.kind, src.kind === "local" ? src.rootId : ""]); // eslint-disable-line react-hooks/exhaustive-deps
+  // switching source or project resets tabs, so one project's open files are never saved into another
+  const srcKey = `${src.kind}:${src.kind === "local" ? src.rootId : project?.id ?? ""}`; const lastSrc = useRef(srcKey);
+  useEffect(() => { if (lastSrc.current === srcKey) return; lastSrc.current = srcKey; setProposal(null); setCompare(null); setMarkers([]); }, [srcKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (src.kind === "local") { setOpen([]); setActive(undefined); setDevUrl(undefined); } else { setOpen(project?.workspace.open ?? []); setActive(project?.workspace.active); } }, [srcKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (src.kind === "browser") useApp.getState().mutate((p) => (p.workspace.active === active && JSON.stringify(p.workspace.open) === JSON.stringify(open) ? p : { ...p, workspace: { ...p.workspace, open, active } })); }, [open, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openFile = useCallback((p: string) => { setOpen((o) => (o.includes(p) ? o : [...o, p])); setActive(p); setCompare(null); setMobile("editor"); }, []);
@@ -51,11 +51,12 @@ export default function Workspace() {
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "w" && active && document.activeElement?.closest("[data-editor]")) { e.preventDefault(); closeFile(active); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [active, closeFile]);
 
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "i" && !e.shiftKey && !e.altKey) { e.preventDefault(); setPanel("ai"); setMobile("panel"); setAiFocus((n) => n + 1); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  const live = useRef(ws); live.current = ws;
   const accept = () => {
     if (!proposal) return;
     if (ws.get(proposal.path) !== proposal.original) { toast.error("The file changed while the proposal was open. Reject it and ask again."); return; }
     ws.set(proposal.path, proposal.content); void audit("ai edit applied", `${proposal.path} (+${proposal.added} −${proposal.removed}) via ${proposal.model}`);
-    toast.success(`Applied to ${proposal.path.split("/").pop()}`, { action: { label: "Undo", onClick: () => { ws.set(proposal.path, proposal.original); void audit("ai edit undone", proposal.path); } } }); setProposal(null);
+    toast.success(`Applied to ${proposal.path.split("/").pop()}`, { action: { label: "Undo", onClick: () => { if (live.current.get(proposal.path) !== proposal.content) { toast.error("You have edited this file since, so it was left alone. Use Undo in the editor instead."); return; } live.current.set(proposal.path, proposal.original); void audit("ai edit undone", proposal.path); } } }); setProposal(null);
   };
   const reject = () => { if (proposal) void audit("ai edit rejected", proposal.path); setProposal(null); };
   const isEmpty = ws.paths.length === 0 && !ws.loading;

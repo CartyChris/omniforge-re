@@ -3,6 +3,7 @@ import { useApp } from "@/lib/store";
 import { DEFAULT_BG_INTENSITY, backgroundKind, bgRenderer, drawPalette, isThreeKind, revealFor, safeReveal, type BackgroundKind, type RendererKind } from "@/lib/backgrounds";
 import { cn } from "@/lib/utils";
 import type { BgEngine, BgPalette } from "./bg3d/engine";
+import { afterLoss } from "./bg3d/pace";
 
 const READ = ["bg", "surface", "fg", "muted", "faint", "accent", "teal", "info"] as const;
 const readVars = () => { const cs = getComputedStyle(document.documentElement); return Object.fromEntries(READ.map((k) => [k, cs.getPropertyValue(`--${k}`).trim()])) as Record<string, string>; };
@@ -49,18 +50,26 @@ export function BackgroundLayer({ kind, intensity, motion, className, testId, re
   const engine = useRef<BgEngine | null>(null);
   const [renderer, setRenderer] = useState<RendererKind | null>(three ? null : "css");
   // latest values for the async start, without restarting the engine when they change
+  const [restart, setRestart] = useState(0); const losses = useRef<number[]>([]);
   const live = useRef({ palette, animate }); live.current = { palette, animate };
 
   useEffect(() => {
     if (!three) { setRenderer("css"); return; }
-    let cancelled = false; setRenderer(null);
+    let cancelled = false, timer = 0; setRenderer(null);
     const el = host.current; if (!el) return;
+    // the GPU took the context away (driver reset, sleep, too many tabs): show the CSS look, then start again on a new canvas
+    const onLost = () => {
+      if (cancelled) return;
+      const next = afterLoss(losses.current, Date.now()); losses.current = next.times;
+      engine.current?.dispose(); engine.current = null; setRenderer("css");
+      if (next.retry) timer = window.setTimeout(() => setRestart((n) => n + 1), 1000);
+    };
     import("./bg3d/engine")
-      .then(({ startBackground }) => startBackground(el, { kind, palette: live.current.palette, animate: live.current.animate }))
+      .then(({ startBackground }) => startBackground(el, { kind, palette: live.current.palette, animate: live.current.animate, onLost }))
       .then((e) => { if (cancelled) { e?.dispose(); return; } engine.current = e; setRenderer(e ? e.renderer : "css"); if (e) { e.setPalette(live.current.palette); e.setAnimate(live.current.animate); } })
       .catch(() => { if (!cancelled) setRenderer("css"); });
-    return () => { cancelled = true; engine.current?.dispose(); engine.current = null; };
-  }, [kind, three]);
+    return () => { cancelled = true; clearTimeout(timer); engine.current?.dispose(); engine.current = null; };
+  }, [kind, three, restart]);
   useEffect(() => { engine.current?.setPalette(palette); }, [palette]);
   useEffect(() => { engine.current?.setAnimate(animate); }, [animate]);
   useEffect(() => { if (!report) return; bgRenderer.set(renderer); return () => bgRenderer.set(null); }, [report, renderer]);

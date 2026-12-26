@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowRight, Boxes, Check, Copy, Download, FolderGit2, GitFork, Github, Layers, Search, ShieldAlert, ShieldCheck, Wand2, X } from "lucide-react";
-import { STACKS, assessRip, buildClonePackage, buildMeshPlan, buildPortPlan, meshRepos, parseRepoList, stackById, zipPackage, RightsError, type AgentTask, type MeshReport, type RepoSnapshot } from "@omniforge/core";
+import { AlertTriangle, ArrowRight, Boxes, Check, Copy, Download, FolderGit2, GitFork, Github, Layers, Search, ShieldAlert, ShieldCheck, Square, Wand2, X } from "lucide-react";
+import { STACKS, assessRip, buildClonePackage, buildMeshPlan, buildPortPlan, cloneFolders, meshRepos, parseRepoList, stackById, zipPackage, RightsError, type AgentTask, type MeshReport, type RepoSnapshot } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { fetchRepoSnapshot, inspectRepos, type RepoInspect, type RepoSummary } from "@/lib/analyze";
 import { useKept } from "@/lib/kept";
@@ -17,6 +17,9 @@ type Mode = "clone" | "port" | "mesh";
 const LIC_TONE = (c: string) => (c === "permissive" || c === "public-domain" ? "ok" : c.includes("copyleft") ? "warn" : "bad") as "ok" | "warn" | "bad";
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "app";
 
+/** Repositories already downloaded for the current inspection, so stopping or a failure part-way never downloads them twice. */
+const fetched = new Map<string, RepoSnapshot>(); let ripAbort: AbortController | null = null;
+
 interface Output { kind: "clone" | "mesh"; files: Map<string, Uint8Array>; textFiles: Record<string, string>; notes: string[]; report?: MeshReport; name: string }
 
 export default function RepoRip() {
@@ -24,39 +27,47 @@ export default function RepoRip() {
   const { models, settings, mutate, newProject } = useApp();
   const [text, setText] = useKept("reporip:text", params.get("repos") ?? "");
   const [useToken, setUseToken] = useState(false); const [hasToken, setHasToken] = useState(false);
-  const [inspect, setInspect] = useKept<RepoInspect | null>("reporip:inspect", null); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [inspect, setInspect] = useKept<RepoInspect | null>("reporip:inspect", null); const [busy, setBusy] = useKept("reporip:busy", false); const [err, setErr] = useKept<string | null>("reporip:err", null);
   const [attested, setAttested] = useState(false);
   const [mode, setMode] = useKept<Mode>("reporip:mode", "clone");
   const [stackId, setStackId] = useKept("reporip:stack", settings.defaultStack || "react-vite"); const [note, setNote] = useKept("reporip:note", "");
-  const [meshKind, setMeshKind] = useState<"side" | "integrated">("side"); const [layout, setLayout] = useState<"packages" | "apps">("apps"); const [meshName, setMeshName] = useState("mesh"); const [goal, setGoal] = useKept("reporip:goal", "");
-  const [portRepo, setPortRepo] = useState<string>("");
-  const [progress, setProgress] = useState<{ label: string; done: number; total: number } | null>(null);
+  const [meshKind, setMeshKind] = useKept<"side" | "integrated">("reporip:meshkind", "side"); const [layout, setLayout] = useKept<"packages" | "apps">("reporip:layout", "apps"); const [meshName, setMeshName] = useKept("reporip:meshname", "mesh"); const [goal, setGoal] = useKept("reporip:goal", "");
+  const [portRepo, setPortRepo] = useKept<string>("reporip:portrepo", ""); const [handled, setHandled] = useKept("reporip:param", "");
+  const [progress, setProgress] = useKept<{ label: string; done: number; total: number } | null>("reporip:progress", null);
   const [output, setOutput] = useKept<Output | null>("reporip:output", null);
   const [tasks, setTasks] = useKept<AgentTask[]>("reporip:tasks", []); const [skip, setSkip] = useKept<Set<string>>("reporip:skip", new Set()); const { running, stop } = usePlanRun("reporip");
   const [brief, setBrief] = useKept("reporip:brief", "");
-  const [ghName, setGhName] = useState(""); const [ghPrivate, setGhPrivate] = useState(true); const [pushing, setPushing] = useState(false);
+  const [ghName, setGhName] = useKept("reporip:ghname", ""); const [ghPrivate, setGhPrivate] = useState(true); const [pushing, setPushing] = useState(false);
 
   useEffect(() => { void ghToken().then((t) => setHasToken(!!t)); }, []);
   const parsed = useMemo(() => parseRepoList(text), [text]);
   const good = (inspect?.repos.filter((r) => r.ok) ?? []) as RepoSummary[];
   const assessment = useMemo(() => (good.length ? assessRip(good.map((r) => ({ repo: `${r.ref.owner}/${r.ref.repo}`, licenses: r.licenses })), mode) : null), [good, mode]);
   const blocked = !!assessment?.requiresAttestation && !attested;
-  useEffect(() => { if (good.length && !portRepo) setPortRepo(good[0]!.url); }, [good, portRepo]);
-  useEffect(() => { if (params.get("repos") && !inspect && !busy) void doInspect(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (good.length && !good.some((r) => r.url === portRepo)) setPortRepo(good[0]!.url); }, [good, portRepo, setPortRepo]);
+  useEffect(() => { const want = params.get("repos"); if (want && want !== handled && !busy) { setHandled(want); setText(want); void doInspect(want); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function doInspect() {
+  async function doInspect(src = text) {
+    const parsed = parseRepoList(src); fetched.clear();
     setErr(null); setOutput(null); setTasks([]); setInspect(null); setAttested(false);
     if (!parsed.refs.length) return setErr(parsed.errors[0]?.error ?? "Paste at least one GitHub repository (owner/name or URL).");
     setBusy(true);
-    try { const token = useToken ? await ghToken() : undefined; const tokens = [...new Set(text.split(/[\n,;\s]+/).map((t) => t.trim()).filter(Boolean))].filter((t) => !parsed.errors.some((e) => e.line === t)); const r = await inspectRepos(tokens, { token, purpose: mode }); setInspect(r); if (!r.repos.some((x) => x.ok)) setErr("None of those repositories could be read."); }
+    try { const token = useToken ? await ghToken() : undefined; const tokens = [...new Set(src.split(/[\n,;\s]+/).map((t) => t.trim()).filter(Boolean))].filter((t) => !parsed.errors.some((e) => e.line === t)); const r = await inspectRepos(tokens, { token, purpose: mode }); setInspect(r); if (!r.repos.some((x) => x.ok)) setErr("None of those repositories could be read."); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
 
   async function fetchAll(): Promise<RepoSnapshot[]> {
     const token = useToken ? await ghToken() : undefined; const out: RepoSnapshot[] = [];
+    const ctl = new AbortController(); ripAbort = ctl;
     for (const r of good) {
-      const label = `${r.ref.owner}/${r.ref.repo}`; setProgress({ label, done: 0, total: r.files });
-      out.push(await fetchRepoSnapshot(r.url, { token, onProgress: (n, total) => setProgress({ label, done: n, total: total || r.files }) }));
+      const label = `${r.ref.owner}/${r.ref.repo}`; let snap = fetched.get(r.url);
+      if (!snap) {
+        setProgress({ label, done: 0, total: r.files });
+        try { snap = await fetchRepoSnapshot(r.url, { token, signal: ctl.signal, onProgress: (n, total) => setProgress({ label, done: n, total: total || r.files }) }); ctl.signal.throwIfAborted(); }
+        catch (e) { const kept = out.length ? ` ${out.length} of ${good.length} repositories are already downloaded and will not be fetched again.` : ""; throw new Error(ctl.signal.aborted ? `Stopped before ${label} finished.${kept}` : `${label}: ${(e as Error).message}${kept}`); }
+        fetched.set(r.url, snap);
+      }
+      out.push(snap);
     }
     setProgress(null); return out;
   }
@@ -66,10 +77,12 @@ export default function RepoRip() {
     setBusy(true); setErr(null); setOutput(null); setTasks([]); setSkip(new Set());
     try {
       const snaps = await fetchAll();
-      const a = assessRip(snaps.map((s) => ({ repo: `${s.ref.owner}/${s.ref.repo}`, licenses: s.licenses })), mode); // re-assessed from the files actually downloaded
+      const found = snaps.map((s, i) => [...s.licenses, ...good[i]!.licenses.filter((l) => l.source === "repository host metadata")]);
+      const a = assessRip(snaps.map((s, i) => ({ repo: `${s.ref.owner}/${s.ref.repo}`, licenses: found[i]! })), mode); // re-assessed from the files actually downloaded
+      if (a.requiresAttestation && !attested && inspect) setInspect({ ...inspect, repos: inspect.repos.map((r) => { const i = good.findIndex((g) => g.url === r.url); return r.ok && i >= 0 ? { ...r, licenses: found[i]! } : r; }) }); // show what the files say, with the box to tick
       if (mode === "clone") {
-        const files = new Map<string, Uint8Array>(); const text: Record<string, string> = {}; const notes: string[] = [];
-        for (const s of snaps) { const p = buildClonePackage(s, a, { prefix: snaps.length > 1 ? s.ref.repo : undefined, attested }); p.files.forEach((v, k) => files.set(k, v)); Object.assign(text, p.textFiles); notes.push(...p.notes); }
+        const files = new Map<string, Uint8Array>(); const text: Record<string, string> = {}; const notes: string[] = []; const folders = cloneFolders(snaps.map((s) => s.ref));
+        for (const [i, s] of snaps.entries()) { const p = buildClonePackage(s, a, { prefix: snaps.length > 1 ? folders[i] : undefined, attested }); p.files.forEach((v, k) => files.set(k, v)); Object.assign(text, p.textFiles); notes.push(...p.notes); }
         const name = snaps.length === 1 ? snaps[0]!.ref.repo : `${snaps.length}-repos`; setGhName(slug(name + "-copy"));
         setOutput({ kind: "clone", files, textFiles: text, notes, name });
       } else if (mode === "mesh" && meshKind === "side") {
@@ -78,10 +91,10 @@ export default function RepoRip() {
         setGhName(slug(meshName)); setOutput({ kind: "mesh", files: m.files, textFiles: text, notes: m.report.notes, report: m.report, name: meshName });
       } else {
         if (!models.length) throw new Error("Connect an AI model first (AI Studio → Providers, or start a local model). Cloning and side-by-side meshing work without one.");
-        const target = stackById(stackId); let plan: AgentTask[];
-        if (mode === "port") { const s = snaps.find((x) => x.ref.repo && good.find((g) => g.url === portRepo)?.ref.repo === x.ref.repo) ?? snaps[0]!; const p = buildPortPlan(s, { targetStackId: stackId, note: note || undefined }); plan = p.tasks; if (p.omitted) toast.warning(`${p.omitted} source files were too large to include in the plan and will be listed as gaps.`); setBrief(`Re-creating ${s.ref.owner}/${s.ref.repo} as ${target.label}. ${note}`); }
+        const target = stackById(stackId); let plan: AgentTask[]; const chosen = snaps[good.findIndex((g) => g.url === portRepo)] ?? snaps[0]!;
+        if (mode === "port") { const s = chosen; const p = buildPortPlan(s, { targetStackId: stackId, note: note || undefined }); plan = p.tasks; if (p.omitted) toast.warning(`${p.omitted} source files were too large to include in the plan and will be listed as gaps.`); setBrief(`Re-creating ${s.ref.owner}/${s.ref.repo} as ${target.label}. ${note}`); }
         else { plan = buildMeshPlan(snaps, { goal: goal || "a single app that combines the best of each repository", targetStackId: stackId }); setBrief(`Integrating ${snaps.map((s) => s.ref.repo).join(", ")} into one ${target.label} app. ${goal}`); }
-        const label = mode === "port" ? `${snaps.find((x) => good.find((g) => g.url === portRepo)?.ref.repo === x.ref.repo)?.ref.repo ?? snaps[0]!.ref.repo} → ${target.label}` : `${snaps.map((s) => s.ref.repo).join(" + ")} → ${target.label}`;
+        const label = mode === "port" ? `${chosen.ref.repo} → ${target.label}` : `${snaps.map((s) => s.ref.repo).join(" + ")} → ${target.label}`;
         await newProject(label); setGhName(slug(label.split("→")[0] ?? label) + "-" + stackId);
         setTasks(plan);
       }
@@ -117,7 +130,7 @@ export default function RepoRip() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted">{parsed.refs.length > 0 && <Badge tone="teal">{parsed.refs.length} repo{parsed.refs.length > 1 ? "s" : ""}</Badge>}{parsed.errors.length > 0 && <Badge tone="warn" title={parsed.errors.map((e) => `${e.line}: ${e.error}`).join("\n")}>{parsed.errors.length} not recognised</Badge>}
               <label className={cn("flex items-center gap-2", !hasToken && "opacity-50")} title={hasToken ? "Send your saved GitHub token to GitHub only (never to any other host)" : "Add a token in Integrations → GitHub to read private repos"}><input type="checkbox" checked={useToken} disabled={!hasToken} onChange={(e) => setUseToken(e.target.checked)} />Use my GitHub token (private repos)</label></div>
-            <Button variant="primary" loading={busy && !progress} icon={<Search className="size-4" />} onClick={doInspect} disabled={!parsed.refs.length}>Inspect</Button>
+            <Button variant="primary" loading={busy && !progress} icon={<Search className="size-4" />} onClick={() => void doInspect()} disabled={!parsed.refs.length || busy}>Inspect</Button>
           </div>
           {err && <div role="alert" className="whitespace-pre-line rounded-lg border border-bad/30 bg-bad/10 p-3 text-[13px] text-bad">{err}</div>}
         </CardBody>
@@ -161,6 +174,7 @@ export default function RepoRip() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <div className="min-w-0 flex-1">{progress ? <div className="space-y-1.5"><div className="flex justify-between text-xs text-muted"><span className="truncate">Downloading {progress.label}</span><span className="tabular-nums">{progress.done}/{progress.total || "?"}</span></div><Progress value={progress.total ? progress.done / progress.total : 0.1} /></div> : blocked ? <span className="text-xs text-bad">Confirm permission above to continue.</span> : mode !== "clone" && !(mode === "mesh" && meshKind === "side") && !models.length ? <span className="text-xs text-warn">This mode needs an AI model — connect one in AI Studio.</span> : <span className="text-xs text-faint">Nothing is executed on your machine; files are only fetched and written to a new project.</span>}</div>
+              {progress && <Button variant="secondary" size="lg" icon={<Square className="size-4" />} onClick={() => ripAbort?.abort()}>Stop</Button>}
               <Button variant="primary" size="lg" onClick={run} loading={busy && !!progress} disabled={blocked || busy || good.length === 0 || (mode === "port" && stackId === "any" && !note.trim()) || (mode === "mesh" && good.length < 2)} icon={<GitFork className="size-4" />}>{mode === "clone" ? "Make the copy" : mode === "port" ? "Plan the port" : meshKind === "side" ? "Mesh them" : "Plan the mesh"}</Button>
             </div>
             {mode === "mesh" && good.length < 2 && <p className="text-xs text-warn">Meshing needs at least two repositories.</p>}

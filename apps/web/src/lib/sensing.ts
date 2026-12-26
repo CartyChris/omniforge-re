@@ -63,8 +63,9 @@ export function identifyKind(d: any): "ptp" | "adb" | null {
 /** Claim one interface by predicate and hand out a bulk send/receive pair; always released + closed afterwards. */
 async function withBulk<T>(d: any, pick: (a: any) => boolean, fn: (io: { send(b: Uint8Array): Promise<void>; receive(n: number): Promise<Uint8Array> }) => Promise<T>): Promise<T> {
   if (!d.opened) await d.open();
-  if (!d.configuration) await d.selectConfiguration(d.configurations?.[0]?.configurationValue ?? 1);
   let itf: any, alt: any;
+  try {
+  if (!d.configuration) await d.selectConfiguration(d.configurations?.[0]?.configurationValue ?? 1);
   for (const i of d.configuration.interfaces) for (const a of i.alternates) if (!itf && pick(a)) { itf = i; alt = a; }
   if (!itf) throw new Error("This device has no interface for that request.");
   try { await d.claimInterface(itf.interfaceNumber); }
@@ -79,8 +80,8 @@ async function withBulk<T>(d: any, pick: (a: any) => boolean, fn: (io: { send(b:
     });
   } finally {
     try { await d.releaseInterface(itf.interfaceNumber); } catch { /* already gone */ }
-    try { await d.close(); } catch { /* already closed */ }
   }
+  } finally { try { await d.close(); } catch { /* already closed */ } } // also when the interface could not be claimed
 }
 
 const ADB_STORAGE_SLOT = "omniforge.adbKey.v1";

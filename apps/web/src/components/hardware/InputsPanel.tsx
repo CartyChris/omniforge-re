@@ -87,6 +87,13 @@ export function MidiPanel() {
 }
 
 /* ---------------- Camera / microphone / screen ---------------- */
+const stopTracks = (s: MediaStream | null) => s?.getTracks().forEach((t) => t.stop());
+/** Effect body for a live stream: `ended` when a track ends on its own; the cleanup stops every track. */
+export function holdStream(s: MediaStream | null, ended: () => void): (() => void) | undefined {
+  if (!s) return;
+  const tracks = s.getTracks(); for (const t of tracks) t.addEventListener("ended", ended);
+  return () => { for (const t of tracks) { t.removeEventListener("ended", ended); t.stop(); } };
+}
 export function MediaPanel() {
   const md = navigator.mediaDevices;
   const video = useRef<HTMLVideoElement>(null); const screenV = useRef<HTMLVideoElement>(null);
@@ -105,19 +112,25 @@ export function MediaPanel() {
     tick();
     return () => { cancelAnimationFrame(raf); void ctx.close(); };
   }, [mic]);
-  useEffect(() => () => { for (const s of [cam, mic, scr]) s?.getTracks().forEach((t) => t.stop()); }, [cam, mic, scr]);
+  // one effect per stream: starting the microphone must not stop a running camera. A track that ends by itself (unplugged, access taken back) clears its card.
+  const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
+  useEffect(() => holdStream(cam, () => { setCam(null); toast("The camera stopped: it was unplugged or its permission was taken back."); }), [cam]);
+  useEffect(() => holdStream(mic, () => { setMic(null); toast("The microphone stopped: it was unplugged or its permission was taken back."); }), [mic]);
+  useEffect(() => holdStream(scr, () => setScr(null)), [scr]);
   if (!md?.getUserMedia) return <Unsupported api="Camera & microphone (getUserMedia)" testId="media-unsupported" detail="Needs a secure (https) page in a browser with media capture." />;
-  const stop = (s: MediaStream | null, set: (v: null) => void) => { s?.getTracks().forEach((t) => t.stop()); set(null); };
+  const stop = (s: MediaStream | null, set: (v: null) => void) => { stopTracks(s); set(null); };
   const get = async (kind: "camera" | "microphone") => {
     if (policyBlocked(kind)) return toast.error(`This site's Permissions-Policy blocks the ${kind}.`);
     try {
       const s = await md.getUserMedia(kind === "camera" ? { video: true } : { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      if (gone.current) return stopTracks(s); // allowed after the page was left: do not keep the device on
       if (kind === "camera") { const st = s.getVideoTracks()[0]?.getSettings(); setCamInfo(st ? `${st.width}×${st.height} @ ${Math.round(st.frameRate ?? 0)} fps` : ""); setCam(s); } else setMic(s);
     } catch (e) { toast.error(`${kind === "camera" ? "Camera" : "Microphone"}: ${(e as Error).name === "NotAllowedError" ? "permission denied" : (e as Error).message}`); }
   };
   const share = async () => {
     if (!md.getDisplayMedia) return;
-    try { const s = await md.getDisplayMedia({ video: true, audio: false }); const st = s.getVideoTracks()[0]?.getSettings(); setScrInfo(st ? `${st.width}×${st.height}${(st as any).displaySurface ? ` · ${(st as any).displaySurface}` : ""}` : ""); s.getVideoTracks()[0]?.addEventListener("ended", () => setScr(null)); setScr(s); }
+    try { const s = await md.getDisplayMedia({ video: true, audio: false }); if (gone.current) return stopTracks(s); const st = s.getVideoTracks()[0]?.getSettings(); setScrInfo(st ? `${st.width}×${st.height}${(st as any).displaySurface ? ` · ${(st as any).displaySurface}` : ""}` : ""); setScr(s); }
     catch (e) { if ((e as Error).name !== "NotAllowedError") toast.error((e as Error).message); }
   };
   const cams = devices.filter((d) => d.kind === "videoinput").length, mics = devices.filter((d) => d.kind === "audioinput").length, spk = devices.filter((d) => d.kind === "audiooutput").length;
@@ -145,21 +158,24 @@ export function SensorsPanel() {
   const w = window as any;
   const avail = SENSORS.filter((s) => typeof w[s] === "function");
   const [read, setRead] = useState<Record<string, string>>({});
-  const live = useRef<any[]>([]);
-  useEffect(() => () => { live.current.forEach((s) => { try { s.stop(); } catch { /* stopped */ } }); }, []);
+  const [on, setOn] = useState<Record<string, "live" | "ended">>({});
+  const live = useRef(new Map<string, any>()); // at most one running sensor per type
+  const stop = (name: string) => { const s = live.current.get(name); live.current.delete(name); try { s?.stop(); } catch { /* stopped */ } setOn((o) => (o[name] ? { ...o, [name]: "ended" } : o)); };
+  useEffect(() => { const m = live.current; return () => { for (const s of m.values()) { try { s.stop(); } catch { /* stopped */ } } m.clear(); }; }, []);
   if (!avail.length) return <Unsupported api="Generic Sensor API" testId="sensors-unsupported" detail="Motion and light sensors are exposed by Chrome on Android and some laptops with sensors." />;
   const start = (name: string) => {
+    stop(name);
     try {
       const s = new w[name]({ frequency: 10 });
       s.onreading = () => setRead((r) => ({ ...r, [name]: name === "AmbientLightSensor" ? `${s.illuminance?.toFixed(0)} lux` : `x ${s.x?.toFixed(2)}  y ${s.y?.toFixed(2)}  z ${s.z?.toFixed(2)}` }));
-      s.onerror = (e: any) => setRead((r) => ({ ...r, [name]: `error: ${e.error?.name === "NotReadableError" ? "no such sensor on this device" : e.error?.message ?? "failed"}` }));
-      s.start(); live.current.push(s);
+      s.onerror = (e: any) => { setRead((r) => ({ ...r, [name]: `error: ${e.error?.name === "NotReadableError" ? "no such sensor on this device" : e.error?.message ?? "failed"}` })); stop(name); };
+      live.current.set(name, s); s.start(); setOn((o) => ({ ...o, [name]: "live" }));
     } catch (e) { setRead((r) => ({ ...r, [name]: `error: ${(e as Error).message}` })); }
   };
   return (
     <Card data-testid="sensors-card">
       <CardHeader><CardTitle className="flex items-center gap-2"><Activity className="size-4" />Sensors</CardTitle></CardHeader>
-      <CardBody>{avail.map((n) => <div key={n} className="flex flex-wrap items-center gap-2 py-1"><Fact k={n} v={read[n] ?? "—"} className="min-w-0 flex-1" /><Button size="xs" variant="ghost" onClick={() => start(n)}>Read</Button></div>)}
+      <CardBody>{avail.map((n) => <div key={n} className="flex flex-wrap items-center gap-2 py-1"><Fact k={n} v={read[n] ?? "—"} className="min-w-0 flex-1" />{on[n] && <Badge tone={on[n] === "live" ? "ok" : "neutral"} dot={on[n] === "live"}>{on[n] === "live" ? "live" : "ended"}</Badge>}{on[n] === "live" ? <Button size="xs" variant="ghost" aria-label={`Stop ${n}`} onClick={() => stop(n)}>Stop</Button> : <Button size="xs" variant="ghost" aria-label={`Read ${n}`} onClick={() => start(n)}>Read</Button>}</div>)}
         <p className="mt-1 text-xs text-faint">{SENSORS.length - avail.length} other sensor type(s) are not supported in this browser.</p></CardBody>
     </Card>
   );

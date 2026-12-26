@@ -59,7 +59,7 @@ export function parsePe(bytes: Uint8Array): BinaryInfo {
       const v = r.ptr(to, bits); if (!v) break;
       const byOrd = plus ? v >= 2 ** 63 : v >= 2 ** 31;
       const slot = imageBase + iatRva + i * psz;
-      if (byOrd) imports.push({ name: `ord${v % 65536}`, library: lib, ordinal: v % 65536, addr: slot, kind: delay ? "delay" : undefined });
+      if (byOrd) { const ord = r.u16(to); imports.push({ name: `ord${ord}`, library: lib, ordinal: ord, addr: slot, kind: delay ? "delay" : undefined }); } // read the low 16 bits: a 64-bit thunk is too big for a double to hold exactly
       else { const ho = rvaToOff(v % 2 ** 31); imports.push({ name: ho === undefined ? `?${hex(v)}` : r.cstr(ho + 2, 512), library: lib, addr: slot, kind: delay ? "delay" : undefined }); }
     }
   };
@@ -109,8 +109,10 @@ export function parsePe(bytes: Uint8Array): BinaryInfo {
     const rootOff = rvaToOff(res.rva);
     if (rootOff !== undefined) {
       try {
+        let visits = 0; // a directory that points back at itself would otherwise be walked 2000^4 times
         const leaves = (off: number, depth: number, acc: { rva: number; size: number }[]) => {
           if (depth > 4 || acc.length > 5000) return;
+          if (++visits > 20_000) throw new Error("too many nested directories (a loop?)");
           const n = r.u16(off + 12) + r.u16(off + 14);
           for (let i = 0; i < Math.min(n, 2000); i++) {
             const e = off + 16 + i * 8; const data = r.u32(e + 4);

@@ -135,9 +135,11 @@ async function drive(id: string, signal: AbortSignal, goal: string, model: Model
       if (signal.aborted) { finish("stopped", "Stopped."); return; }
       const res = await collect(provider.chat({ model: model.id, system: SYSTEM(distro), messages, tools: OPERATOR_TOOLS, signal, maxTokens: 4096 }));
       if (res.text) { text = text ? `${text}\n\n${res.text}` : res.text; runText(id, text); }
+      if (!res.toolCalls.length && !res.text.trim()) { finish("error", res.finish === "length" ? "The model used up its reply length without answering or calling a tool." : "The model sent an empty reply: no answer and no tool call. Run it again or pick another model."); return; }
       if (!res.toolCalls.length) { finish("done", res.finish === "length" ? "The model's reply was cut off (length limit)." : undefined); return; }
       if (steps.length >= maxSteps) { finish("stopped", `Stopped at the step limit (${maxSteps} tool calls).`); return; }
       messages.push({ role: "assistant", content: res.text, toolCalls: res.toolCalls });
+      if (!machine()) { finish("error", "The machine was powered off while the operator was working."); return; }
       const images: Part[] = [];
       for (const call of res.toolCalls) {
         if (steps.length >= maxSteps) { messages.push({ role: "tool", toolCallId: call.id, name: call.name, content: "Not run: the step limit was reached." }); continue; }
@@ -158,12 +160,12 @@ async function drive(id: string, signal: AbortSignal, goal: string, model: Model
 
 /* ------------------------------------------------------------------ recipes */
 
-export function recipeHost(): RecipeHost {
+export function recipeHost(signal?: AbortSignal): RecipeHost {
   const b = useComputer.getState().booted;
   return {
     distro: b?.distro ?? "base", network: !!b?.network,
-    exec: (command, o) => execCommand(command, { user: o?.user, input: o?.input, timeoutMs: o?.timeoutMs }),
-    fetch: (url) => guestFetch(url),
+    exec: (command, o) => execCommand(command, { user: o?.user, input: o?.input, timeoutMs: o?.timeoutMs, signal }),
+    fetch: (url) => guestFetch(url, signal),
     connect: (port, data) => guestConnect(port, data),
     now: () => Date.now(),
   };
@@ -176,7 +178,7 @@ export async function runRecipeTracked(r: Recipe, params: Record<string, string>
   if (!machine()) throw new Error("Boot the machine first.");
   const run = startRun({ scope: `${RECIPE_SCOPE}:${r.id}`, kind: "computer", title: `Recipe: ${r.title}`, route: "/computer", detail: r.summary });
   try {
-    const report = await runRecipe(r, recipeHost(), params, {
+    const report = await runRecipe(r, recipeHost(run.abort.signal), params, {
       signal: run.abort.signal,
       onStep: (s, i) => runSteps(run.id, (prev) => [...prev, { kind: "tool", id: String(i), label: s.label, status: s.status === "pass" ? "ok" : "failed", detail: s.assertions.map((x) => `${x.pass ? "✓" : "✗"} ${x.label}`).join("; ") || s.error, args: s.command, output: clipMiddleText([s.stdout, s.stderr && `stderr:\n${s.stderr}`, s.error && `error: ${s.error}`].filter(Boolean).join("\n"), 8000) }]),
     });

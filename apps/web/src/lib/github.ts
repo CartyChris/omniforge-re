@@ -16,14 +16,21 @@ export async function vcToken(): Promise<string | undefined> { try { return awai
 export const ghOpts = async () => { const token = await ghToken(); if (!token) throw new Error("Connect GitHub first (Integrations → GitHub)."); return { token, fetch: fetcher() }; };
 export const vcOpts = async () => { const token = await vcToken(); if (!token) throw new Error("Connect Vercel first (Integrations → Vercel)."); return { token, teamId: useApp.getState().settings.vercel.teamId, fetch: fetcher() }; };
 
+/** Repositories created here whose first commit then failed: a retry fills them instead of stopping at "name already exists". */
+const unfilled = new Map<string, string>();
+
 /** Create a repo and commit files to it — only after the user explicitly approves exactly what will be published. */
 export async function publishToGitHub(name: string, files: { path: string; data: Uint8Array | string }[], o: { private?: boolean; description?: string; message?: string; existing?: string } = {}) {
   const gh = await ghOpts();
-  const ok = await requestApproval({ kind: "publish", title: o.existing ? `Commit to ${o.existing}?` : `Create GitHub repository “${name}”?`, detail: `${files.length} files will be sent to GitHub${o.private === false ? " in a PUBLIC repository" : " in a private repository"}. Secrets are never included, but review licensing first.` });
+  const slot = `${name}|${o.private !== false}`; const target = o.existing ?? unfilled.get(slot);
+  const ok = await requestApproval({ kind: "publish", title: target ? `Commit to ${target}?` : `Create GitHub repository “${name}”?`, detail: `${files.length} files will be sent to GitHub${o.private === false ? " in a PUBLIC repository" : " in a private repository"}. Secrets are never included, but review licensing first.` });
   if (!ok) throw new Error("Publishing cancelled.");
-  let full = o.existing;
-  if (!full) { const r = await github.createRepo(gh, name, { private: o.private !== false, description: o.description }); full = r.full_name; }
-  const c = await github.commitFiles(gh, full!, files, { message: o.message ?? "Initial commit from OmniForge RE" });
+  let full = target;
+  if (!full) { const r = await github.createRepo(gh, name, { private: o.private !== false, description: o.description }); full = r.full_name; unfilled.set(slot, full); }
+  const c = await github.commitFiles(gh, full!, files, { message: o.message ?? "Initial commit from OmniForge RE" }).catch((e: Error) => {
+    throw o.existing ? e : new Error(`The repository ${full} was created, but the files were not committed: ${e.message}. Publish again to finish it; no second repository is made.`);
+  });
+  if (!o.existing) unfilled.delete(slot);
   return { repo: full!, url: `https://github.com/${full}`, commit: c };
 }
 

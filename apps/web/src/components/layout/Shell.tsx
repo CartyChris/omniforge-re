@@ -21,6 +21,7 @@ import { Button, Kbd, Progress, StatusDot } from "@/components/ui/primitives";
 import { Dialog, DialogContent, Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSep, DropdownTrigger, Popover, PopoverContent, PopoverTrigger, Tip, TooltipProvider } from "@/components/ui/overlay";
 import { Logo } from "./Logo";
 import { Onboarding } from "./Onboarding";
+import { PageBoundary } from "./PageBoundary";
 
 /* ----------------------------- project switcher ----------------------------- */
 function ProjectSwitcher() {
@@ -144,9 +145,9 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: 
   const invs = (project?.investigations ?? []) as any[];
   const hits = useMemo(() => (q.trim().length >= 3 ? searchInvestigations(invs as Investigation[], q, 12) : []), [q, invs]);
   return (
-    <Command.Dialog open={open} onOpenChange={setOpen} label="Command palette" className="fixed inset-0 z-[80] flex items-start justify-center bg-black/60 p-4 pt-[12vh] backdrop-blur-[2px]" shouldFilter>
+    <Command.Dialog open={open} onOpenChange={setOpen} label="Command palette" className="fixed inset-0 z-[80] flex items-start justify-center bg-black/60 p-4 pt-[12vh] backdrop-blur-[2px]" shouldFilter onClick={() => setOpen(false)}>
       <div className="glass-float w-full max-w-xl overflow-hidden rounded-2xl border border-line-strong bg-elevated shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2 border-b border-line px-4"><Search className="size-4 text-muted" /><Command.Input value={q} onValueChange={setQ} placeholder="Type a URL, a GitHub repo, or search commands…" className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint" /><Kbd>esc</Kbd></div>
+        <div className="flex items-center gap-2 border-b border-line px-4"><Search className="size-4 text-muted" /><Command.Input value={q} onValueChange={setQ} placeholder="Type a URL, a GitHub repo, or search commands…" className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint" /><button type="button" onClick={() => setOpen(false)} onKeyDown={(e) => { if (e.key === "Enter") e.stopPropagation(); /* else the list runs its selected command */ }} className="-mr-2 grid size-10 shrink-0 place-items-center rounded-lg text-muted transition hover:text-fg" aria-label="Close"><Kbd className="hidden sm:inline-flex">esc</Kbd><X className="size-4 sm:hidden" /></button></div>
         <Command.List className="max-h-[60vh] overflow-y-auto p-2">
           <Command.Empty className="px-3 py-8 text-center text-sm text-muted">No matches.</Command.Empty>
           {(detected.websites.length > 0 || detected.repos.length > 0) && (
@@ -185,11 +186,11 @@ function ApprovalDialog() {
   return (
     <Dialog open={!!r} onOpenChange={(o) => { if (!o && r) settle(r.id, false); }}>
       {r && <DialogContent title={r.title} description={r.detail}>
-        <div className="space-y-4">
+        <div key={r.id} className="space-y-4">
           {r.command && <pre className="max-h-48 overflow-auto rounded-lg border border-line bg-bg p-3 font-mono text-xs leading-relaxed">{r.command}</pre>}
           {r.danger && <p className="rounded-lg border border-bad/30 bg-bad/10 p-3 text-[13px] text-bad">This looks potentially destructive. Read it carefully before allowing.</p>}
           <p className="text-xs text-muted">Nothing runs until you approve. You can review every approved action in Settings → Diagnostics.</p>
-          <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => settle(r.id, false)}>Deny</Button><Button variant="primary" onClick={() => settle(r.id, true)} autoFocus>Allow once</Button></div>
+          <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => settle(r.id, false)} autoFocus={!!r.danger}>Deny</Button><Button variant="primary" onClick={() => settle(r.id, true)} autoFocus={!r.danger}>Allow once</Button></div>
         </div>
       </DialogContent>}
     </Dialog>
@@ -211,6 +212,21 @@ export function Shell() {
   const nav = useNavigate();
   const loc = useLocation();
   useEffect(() => { const open = () => setShortcuts(true); window.addEventListener(SHORTCUTS_EVENT, open); return () => window.removeEventListener(SHORTCUTS_EVENT, open); }, []);
+
+  // after moving to another page, start keyboard and screen-reader users at its heading (unless the page focused a field itself, or a dialog is open)
+  const lastPath = useRef(loc.pathname);
+  useEffect(() => {
+    if (lastPath.current === loc.pathname) return;
+    lastPath.current = loc.pathname;
+    const t = setTimeout(() => { // after a closing dialog has handed focus back to its trigger
+      const main = document.getElementById("main"); const at = document.activeElement;
+      if (!main || (at && at !== main && main.contains(at)) || at?.closest("[role=dialog], [role=menu], [role=listbox]")) return;
+      const h = main.querySelector<HTMLElement>("h1") ?? main;
+      if (!h.hasAttribute("tabindex")) h.tabIndex = -1;
+      h.focus({ preventScroll: true });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [loc.pathname]);
 
   // ⌘K and g-chords
   useEffect(() => {
@@ -236,6 +252,8 @@ export function Shell() {
       {/* with a background chosen, the shell lets it show through (the background keeps the theme's bg under its scrim) */}
       <div className={cn("flex h-dvh overflow-hidden text-fg", backgroundKind(settings.background) === "none" ? "bg-bg" : "bg-transparent")}>
         <AppBackground />
+        {/* a plain #main link would be read as a route by the hash router */}
+        <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-elevated focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-fg">Skip to content</a>
         {/* rail (desktop) */}
         <aside className={cn("glass glass-bar hidden shrink-0 flex-col border-r border-line bg-surface/60 transition-[width] duration-200 lg:flex", expanded ? "w-56" : "w-[60px]")} aria-label="Primary">
           <div className="flex h-14 items-center gap-2.5 px-[14px]"><Logo className="size-8 shrink-0" />{expanded && <span className="text-[15px] font-semibold tracking-tight">OmniForge <span className="text-gradient">RE</span></span>}</div>
@@ -271,7 +289,7 @@ export function Shell() {
 
           <StorageBanner />
           <UpdateBanner />
-          <main id="main" className="page-enter min-h-0 flex-1 overflow-y-auto pb-20 lg:pb-0" key={loc.pathname.split("/")[1]}><Outlet /></main>
+          <main id="main" tabIndex={-1} className="page-enter outline-none min-h-0 flex-1 overflow-y-auto pb-20 lg:pb-0" key={loc.pathname.split("/")[1]}><PageBoundary resetKey={loc.pathname}><Outlet /></PageBoundary></main>
 
           {/* bottom nav (mobile) */}
           <nav className="glass-float glass-bar safe-b fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-surface/95 backdrop-blur lg:hidden" aria-label="Primary">

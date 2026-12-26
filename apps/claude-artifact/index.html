@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <title>OmniForge RE Claude</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <!-- three.js for the 3D backgrounds, resolved here so the generated engine below imports the exact version apps/web uses -->
@@ -121,7 +121,10 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
 .file img{width:28px;height:28px;object-fit:cover;border-radius:5px}
 .file button{border:0;background:none;cursor:pointer;color:var(--muted)}
 .comp{display:flex;gap:8px;align-items:flex-end;padding:12px 14px;border-top:1px solid var(--line)}
-.comp textarea{min-height:46px;max-height:200px}
+.comp textarea{min-height:46px;max-height:200px;field-sizing:content}
+.failed{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border:1px solid var(--bad);border-radius:12px;padding:10px 14px;font-size:14px;overflow-wrap:anywhere}
+.failed span{flex:1 1 14em}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .btn{border:0;border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer;background:var(--acc);color:var(--accfg);white-space:nowrap;transition:transform .1s}
 .btn:active{transform:scale(.97)}
 .btn.ghost{background:var(--elev);color:var(--ink)}
@@ -169,7 +172,9 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
 .steer input{flex:1;min-width:160px}
 @media(max-width:820px){.chatgrid.pvon{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(320px,1fr) minmax(420px,1fr)}.pv{border-left:0;border-top:1px solid var(--line)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-@media(max-width:820px){.wrap{grid-template-columns:minmax(0,1fr);height:auto}.rig{max-height:none}.bench{min-height:70vh}.tabs{margin-left:0}}
+@media(max-width:820px){.wrap{grid-template-columns:minmax(0,1fr);height:auto}.rig{max-height:none}.bench{min-height:70vh}.tabs{margin-left:0}
+  /* the conversation scrolls inside its panel, so the message box stays within reach in a long chat */
+  .chatcol .log{max-height:calc(100vh - 170px);max-height:max(220px,calc(100dvh - 170px))}}
 
 .dropping{outline:2px dashed var(--acc)!important;outline-offset:2px}
 .cbar{display:flex;justify-content:flex-end;margin:6px 0 -4px}
@@ -216,7 +221,9 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
 @media(pointer:coarse){
   .btn,.chip,.seg button,.tabs button,select,input[type=text],input[type=password],input[type=url]{min-height:44px}
   select,textarea,input{font-size:16px}
-  .meta button,.file button{min-height:32px;min-width:32px}
+  .meta button,.file button,.pvfiles button,.pal button{min-height:44px;min-width:44px}
+  .pal{grid-template-columns:repeat(auto-fill,minmax(44px,1fr))}
+  .mission summary{min-height:44px;line-height:44px}
 }
 </style>
 
@@ -326,10 +333,11 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
   </aside>
 
   <main class="bench">
-    <section id="v-chat" style="display:flex;flex-direction:column;flex:1;min-height:0">
+    <section id="v-chat" role="tabpanel" aria-labelledby="t-chat" style="display:flex;flex-direction:column;flex:1;min-height:0">
      <div class="chatgrid" id="chatgrid">
       <div class="chatcol">
-      <div class="log" id="log" aria-live="polite"></div>
+      <div class="log" id="log"></div>
+      <p class="sr" id="say" role="status"></p>
       <div class="files" id="chips"></div>
       <div class="steer" id="steer" hidden>
         <input type="text" id="steerText" placeholder="Steer while it writes, e.g. make it mobile-friendly" aria-label="Steering note">
@@ -341,7 +349,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
       <form class="comp" id="form">
         <input type="file" id="pick" multiple hidden>
         <button type="button" class="btn ghost" id="attach" title="Attach code, text or screenshots" aria-label="Attach files">＋</button>
-        <textarea id="q" rows="1" placeholder="Ask, or paste code, HTML or a stack trace to take apart…" aria-label="Message"></textarea>
+        <textarea id="q" rows="1" enterkeyhint="send" placeholder="Ask, or paste code, HTML or a stack trace to take apart…" aria-label="Message"></textarea>
         <button class="btn" id="send">Send</button>
       </form>
       </div>
@@ -361,7 +369,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
       </aside>
      </div>
     </section>
-    <section id="v-lab" class="lab" hidden>
+    <section id="v-lab" role="tabpanel" aria-labelledby="t-lab" class="lab" hidden>
       <div class="drop" id="drop">Drop source files, a saved page's HTML, a HAR/OpenAPI file or screenshots here, or <button class="chip" id="pick2" type="button">choose files</button></div>
       <textarea id="paste" rows="7" placeholder="…or paste code, HTML, minified JS, an API response or a config file"></textarea>
       <div class="modes">
@@ -374,7 +382,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
       <div class="status" id="labStatus"></div>
       <div id="labOut"></div>
     </section>
-    <section id="v-tools" class="lab" hidden aria-label="Developer tools">
+    <section id="v-tools" role="tabpanel" class="lab" hidden aria-label="Developer tools">
       <p class="status" style="margin:0">Everyday developer tools. They run in this page; nothing you paste here is sent anywhere, and they don't use your Claude usage.</p>
       <div class="chips" id="toolChips" role="group" aria-label="Tool" style="margin:0"></div>
       <div class="toolrow" id="toolExtra" hidden><label for="toolArg" id="toolArgLabel">Pattern</label><input id="toolArg" spellcheck="false"><input id="toolArg2" spellcheck="false" style="max-width:6em;flex:0" aria-label="Flags" placeholder="flags"></div>
@@ -382,7 +390,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
       <div class="toolrow"><strong id="toolName" style="font-size:13px"></strong><span style="flex:1"></span><button class="chip" id="toolUse" type="button" title="Use the result as the input">Result → input</button><button class="chip" id="toolCopy" type="button">Copy</button></div>
       <pre class="toolout" id="toolOut" aria-live="polite"></pre>
     </section>
-    <section id="v-run" class="lab" hidden aria-label="Run code">
+    <section id="v-run" role="tabpanel" class="lab" hidden aria-label="Run code">
       <div class="runbar"><div class="chips" id="langs" role="group" aria-label="Language" style="margin:0"></div><span style="flex:1"></span><button class="btn" id="runGo" type="button" title="Run (Ctrl/Cmd+Enter)">Run</button><button class="btn ghost" id="runReset" type="button">Restart</button></div>
       <textarea id="runCode" rows="12" spellcheck="false" aria-label="Code" style="font:13px/1.5 ui-monospace,monospace"></textarea>
       <div class="toolrow"><label for="runIn">Input</label><input id="runIn" spellcheck="false" placeholder="lines for input() or readline(), separated by \n"></div>
@@ -390,7 +398,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
       <pre class="toolout runout" id="runOut" aria-live="polite"></pre>
       <p class="note" id="runNote">Python 3 (Pyodide with the standard library), JavaScript, TypeScript and SQLite run inside this page: offline, private, and free of Claude usage. Artifacts can't reach other sites, so pip installs and compiled languages (Rust, Go, C) run in the OmniForge app instead.</p>
     </section>
-    <section id="v-team" class="lab" hidden aria-label="Agent team">
+    <section id="v-team" role="tabpanel" class="lab" hidden aria-label="Agent team">
       <p class="status" style="margin:0">Give a goal to a team of sub-agents. Each one runs on the model you pick and works in one shared set of files. They can run Python, JavaScript and SQL to test their work. A lead can plan the team for you.</p>
       <textarea id="teamGoal" rows="3" placeholder="Goal, e.g. Build a Breakout game in index.html with levels and a pause key, and unit-test the collision maths"></textarea>
       <div class="roster" id="roster"></div>
@@ -398,7 +406,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
       <div class="status" id="teamStatus"></div>
       <div class="board" id="board"></div>
     </section>
-    <section id="v-devices" class="lab" hidden aria-label="Connected devices">
+    <section id="v-devices" role="tabpanel" class="lab" hidden aria-label="Connected devices">
       <p class="status" style="margin:0">See what is plugged into this computer: phones, cameras, TVs and monitors, drives, docks and USB-C adapters. Every check only reads. Nothing on a device is changed, and results stay in this page unless you send them to chat or download them.</p>
       <div class="card" id="hostCard"><h3>This computer</h3><div id="hostBody"><p class="note">Checking whether this page runs as a desktop app…</p></div></div>
       <div class="card">
@@ -417,7 +425,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
       <div id="devList"></div>
       <pre class="devlog" id="devLog" hidden tabindex="0" aria-live="polite" aria-label="Device events"></pre>
     </section>
-    <section id="v-computer" class="lab" hidden aria-label="Computer use">
+    <section id="v-computer" role="tabpanel" class="lab" hidden aria-label="Computer use">
       <p class="status" style="margin:0">A real Linux machine (unkernel: a Linux kernel and BusyBox compiled to WebAssembly) running inside this page, for testing. Run commands, run ready-made test recipes with pass / fail evidence, or let an AI operator do a task on it. Nothing leaves the page except the one-time download of the kernel (about 13 MB, from cdn.jsdelivr.net).</p>
       <div class="card">
         <h3>Machine</h3>
@@ -546,7 +554,7 @@ const PRESETS = {
 };
 const TONE = { precise: "Be precise and literal; prefer the most likely interpretation and avoid speculation.", balanced: "Balance precision with helpful suggestions.", creative: "Explore alternatives and creative options freely, clearly labelled as ideas." };
 let sample = null, limits = null, ctl = null, effort = "", busy = false, answerOk = false, modelPath = "artifact"; // "artifact": Claude through the artifact runtime; "direct": a provider API with the user's key
-let turns = store.get("of.turns", []);
+let turns = store.get("of.turns", []); if (!Array.isArray(turns)) turns = [];
 let files = [];        // {name, text?, blob?, url?}
 $("#instr").value = store.get("of.instr", PRESETS["Reverse engineer"]);
 $("#tone").value = store.get("of.tone", "");
@@ -774,36 +782,53 @@ $("#dl").onclick = async () => {
 };
 
 /* ---- chat ---- */
+let failNote = ""; // why the last answer failed: shown in the conversation, where a phone user is looking
+const nearEnd = () => { const l = $("#log"); return l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
+const say = (t) => { $("#say").textContent = t; };
 function render(stream) {
+  const log = $("#log"), top = log.scrollTop, stick = stream != null || nearEnd();
   if (!turns.length && stream == null) {
     $("#log").innerHTML = `<div class="empty"><svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l12 7v14l-12 7L4 23V9z" fill="var(--soft)" stroke="var(--acc)" stroke-width="1.5"/><path d="M16 9l6 3.5v7L16 23l-6-3.5v-7z" fill="var(--acc)"/></svg><h1>Take any app apart. Rebuild it better.</h1><p>Paste code, drop a saved page or a screenshot, and pick any Claude model and effort on the left.</p><div class="starts">${[["Tear down this code", "Paste a bundle or source file and ask how it works."], ["Screenshot to spec", "Attach a UI screenshot and get components, layout and copy."], ["Rebuild plan", "Describe an app and get a stack, data model and file layout."], ["Find the API", "Paste network logs or JS and list every endpoint."]].map(([t, d]) => `<button type="button" data-s="${esc(t + ": " + d)}"><b>${esc(t)}</b>${esc(d)}</button>`).join("")}</div></div>`;
     return;
   }
   $("#log").innerHTML = turns.map((t, i) => `<div class="msg ${t.role === "user" ? "u" : "a"}"><div class="av" aria-hidden="true">${t.role === "user" ? "You" : "AI"}</div><div><div class="bub">${t.role === "user" ? esc(t.content).replace(/\n/g, "<br>") : md(t.content)}</div>${t.role === "assistant" ? `<div class="meta"><span>${esc(t.by ?? "")}</span><button type="button" data-copy="${i}">Copy</button>${i === turns.length - 1 ? `<button type="button" data-regen="1">Regenerate</button>` : ""}</div>` : ""}</div></div>`).join("")
-    + (stream != null ? `<div class="msg a"><div class="av" aria-hidden="true">AI</div><div class="bub">${stream ? md(stream) : `<span class="thinking">Thinking</span>`}</div></div>` : "");
-  $("#log").scrollTop = $("#log").scrollHeight;
+    + (stream != null ? `<div class="msg a"><div class="av" aria-hidden="true">AI</div><div class="bub">${stream ? md(stream) : `<span class="thinking">Thinking</span>`}</div></div>` : "")
+    + (failNote && stream == null ? `<div class="failed"><span>${esc(failNote)}</span><button type="button" class="btn ghost" data-retry="1">Try again</button></div>` : "");
+  log.scrollTop = stick ? log.scrollHeight : top; // someone reading further up is not pulled down
+}
+/* While an answer streams only its own bubble is redrawn, a few times a second (less often as it grows), so long chats stay fast. */
+let liveT = 0, liveText = "";
+function renderLive(text) {
+  liveText = text; if (liveT) return;
+  liveT = setTimeout(() => {
+    liveT = 0; const b = $("#log").lastElementChild?.querySelector(".bub");
+    if (b && liveText) { const stick = nearEnd(); b.innerHTML = md(liveText); if (stick) $("#log").scrollTop = $("#log").scrollHeight; }
+    updatePreview(previewSource(liveText), true);
+  }, Math.min(400, 60 + liveText.length / 200));
 }
 $("#log").onclick = async (e) => {
   const rb = e.target.closest("[data-run]"); if (rb) { const code = rb.parentElement.nextElementSibling?.textContent ?? ""; openRun(rb.dataset.run, code, true); return; }
   const s = e.target.closest("[data-s]"); if (s) { $("#q").value = s.dataset.s; $("#q").focus(); return; }
   if (e.target.dataset.copy) { try { await navigator.clipboard.writeText(turns[+e.target.dataset.copy].content); e.target.textContent = "Copied"; } catch { e.target.textContent = "Copy failed"; } }
-  if (e.target.dataset.regen && !busy) { turns.pop(); ask(); }
+  if ((e.target.dataset.regen || e.target.dataset.retry) && !busy) { if (turns.at(-1)?.role === "assistant") turns.pop(); if (turns.length) ask(); }
 };
 async function ask() {
-  if (!sample) { setStatus("Claude isn't available in this view."); return; }
-  busy = true; answerOk = false; ctl = new AbortController(); $("#send").textContent = "Stop"; $("#send").classList.add("stop"); $("#steer").hidden = false;
+  if (!sample) { setStatus(failNote = "Claude isn't available in this view."); render(); return; }
+  const mine = turns; // the conversation this answer belongs to: Clear swaps in a new one, which must not receive it
+  failNote = ""; say("Answering"); busy = true; answerOk = false; ctl = new AbortController(); $("#send").textContent = "Stop"; $("#send").classList.add("stop"); $("#steer").hidden = false;
   const history = turns.slice(-20).map((t) => ({ role: t.role, content: t.content }));
   const last = history[history.length - 1]; last.content += inlineFiles();
   const input = [{ role: "user", content: "Standing instructions for this whole conversation:\n" + standing() }, ...history];
   render("");
   try {
-    const r = await sample(input, opts({ onText: ({ text }) => { render(text); updatePreview(previewSource(text), true); }, images: imgs(), tools: tools() }));
-    turns.push({ role: "assistant", content: r.text, by: r.modelApplied ?? `${r.modelTierApplied} tier` }); showApplied(r);
-    updatePreview(previewSource(""), false);
-    files = []; drawChips(); answerOk = true;
+    const r = await sample(input, opts({ onText: ({ text }) => { if (turns === mine) renderLive(text); }, images: imgs(), tools: tools() }));
+    clearTimeout(liveT); liveT = 0;
+    mine.push({ role: "assistant", content: r.text, by: r.modelApplied ?? `${r.modelTierApplied} tier` }); showApplied(r);
+    if (turns === mine) { updatePreview(previewSource(""), false); files = []; drawChips(); answerOk = true; say(`Answer: ${r.text.slice(0, 600)}`); }
   } catch (e) {
-    if (e?.text) turns.push({ role: "assistant", content: e.text + (e.code === "cancelled" ? "\n\n_(stopped)_" : ""), by: "partial" });
-    if (e?.code !== "cancelled") setStatus(errText(e));
+    clearTimeout(liveT); liveT = 0;
+    if (e?.text) mine.push({ role: "assistant", content: e.text + (e.code === "cancelled" ? "\n\n_(stopped)_" : ""), by: "partial" });
+    if (e?.code !== "cancelled") { const t = errText(e); setStatus(t); if (turns === mine) failNote = t; say(t); } else say("Stopped");
   } finally {
     busy = false; $("#send").textContent = "Send"; $("#send").classList.remove("stop"); $("#steer").hidden = true; saveTurns(); render();
     if (pv.order.length) { pv.streaming = false; drawPreview(false); }
@@ -825,7 +850,7 @@ const saveDraft = () => { const v = $("#q").value; try { if (v.trim()) localStor
 try { $("#q").value = localStorage.getItem("of.draft") ?? ""; } catch { /* storage blocked */ } $("#q").addEventListener("input", saveDraft);
 $("#q").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#form").requestSubmit(); } };
 let cleared = null, clearedT = 0;
-$("#clear").onclick = () => { if (busy) ctl?.abort(); if (turns.length) { cleared = turns; clearTimeout(clearedT); $("#undoClear").hidden = false; clearedT = setTimeout(() => { cleared = null; $("#undoClear").hidden = true; }, 30000); } turns = []; saveTurns(); render(); pv.files = {}; pv.order = []; pv.sel = null; $("#pv").hidden = true; $("#chatgrid").classList.remove("pvon"); };
+$("#clear").onclick = () => { if (busy) ctl?.abort(); pendingSteer = null; failNote = ""; if (turns.length) { cleared = turns; clearTimeout(clearedT); $("#undoClear").hidden = false; clearedT = setTimeout(() => { cleared = null; $("#undoClear").hidden = true; }, 30000); } turns = []; saveTurns(); render(); pv.files = {}; pv.order = []; pv.sel = null; $("#pv").hidden = true; $("#chatgrid").classList.remove("pvon"); };
 
 /* ---- RE Lab: structured teardown ---- */
 const drop = $("#drop");
@@ -869,9 +894,16 @@ document.querySelector(".modes").onclick = async (e) => {
 $("#labStop").onclick = () => ctl?.abort();
 
 /* ---- tabs ---- */
-function tab(n) { for (const k of ["chat", "lab", "tools", "run", "team", "devices", "computer"]) { $("#t-" + k).setAttribute("aria-selected", String(n === k)); $("#v-" + k).hidden = n !== k; } $("#v-chat").style.display = n === "chat" ? "flex" : "none"; if (n === "lab") labFilesNote(); if (n === "tools") runTool(); if (n === "run" && !$("#runCode").value) pickLang(runLang); if (n === "devices") devInit(); if (n === "computer") cuInit(); }
+function tab(n) { for (const k of ["chat", "lab", "tools", "run", "team", "devices", "computer"]) { $("#t-" + k).setAttribute("aria-selected", String(n === k)); $("#t-" + k).tabIndex = n === k ? 0 : -1; $("#v-" + k).hidden = n !== k; } $("#v-chat").style.display = n === "chat" ? "flex" : "none"; if (n === "lab") labFilesNote(); if (n === "tools") runTool(); if (n === "run" && !$("#runCode").value) pickLang(runLang); if (n === "devices") devInit(); if (n === "computer") cuInit(); }
 $("#t-run").onclick = () => tab("run"); $("#t-team").onclick = () => tab("team"); $("#t-devices").onclick = () => tab("devices"); $("#t-computer").onclick = () => tab("computer");
 $("#t-chat").onclick = () => tab("chat"); $("#t-lab").onclick = () => tab("lab"); $("#t-tools").onclick = () => tab("tools");
+const tabEls = [...document.querySelectorAll('.tabs [role="tab"]')];
+tabEls.forEach((t, i) => { t.setAttribute("aria-controls", t.id.replace("t-", "v-")); t.tabIndex = i ? -1 : 0; });
+document.querySelector(".tabs").addEventListener("keydown", (e) => {
+  const i = tabEls.indexOf(document.activeElement), n = tabEls.length; if (i < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+  const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key]; if (to == null) return;
+  e.preventDefault(); tabEls[to].focus(); tabEls[to].click();
+});
 
 // ---- Dev Tools (pure, local) ----
 const b64e = (s, url) => { const b = new TextEncoder().encode(s); let x = ""; for (const c of b) x += String.fromCharCode(c); const r = btoa(x); return url ? r.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : r; };

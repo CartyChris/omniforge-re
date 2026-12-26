@@ -6,7 +6,7 @@
  * A quota error does not switch the app to memory-only for good: the next write tries IndexedDB again, so freeing space
  * (exporting and pruning) recovers without a reload.
  */
-import { createStore, del as idel, get as iget, keys as ikeys, set as iset, type UseStore } from "idb-keyval";
+import { createStore, del as idel, get as iget, keys as ikeys, set as iset, update as iupdate, type UseStore } from "idb-keyval";
 
 let store: UseStore | undefined;
 /** values the browser refused to store (or everything, when IndexedDB is unavailable); reads prefer these */
@@ -34,30 +34,48 @@ export const isQuotaError = (e: unknown) => {
 /** Values held only in memory because the browser would not store them (they are lost if this tab closes). */
 export const unsavedKeys = () => (store && !broken ? [...mem.keys()] : []);
 
+/** The value itself can't be stored (e.g. it holds a function): storage still works for everything else. */
+const isBadValue = (e: unknown) => (e as { name?: string })?.name === "DataCloneError";
+/** Run an operation; if the browser dropped the connection (Safari does after sleep), reconnect and try once more. */
+async function attempt<T>(op: (s: UseStore) => Promise<T>): Promise<T> {
+  try { return await op(store!); }
+  catch (e) { if (isQuotaError(e) || isBadValue(e)) throw e; store = createStore("omniforge", "kv"); return op(store); }
+}
+
 export const db = {
   persistent: () => !!store && !broken,
   async get<T>(k: string): Promise<T | undefined> {
     if (mem.has(k)) return mem.get(k) as T;
-    if (store && !broken) { try { return await iget<T>(k, store); } catch (e) { broken = true; reportStorageProblem({ kind: "broken", message: `The browser stopped reading saved data (${(e as Error).message}). Changes now stay in this tab only — export your work.` }); } }
+    if (store && !broken) { try { return await attempt((s) => iget<T>(k, s)); } catch (e) { broken = true; reportStorageProblem({ kind: "broken", message: `The browser stopped reading saved data (${(e as Error).message}). Changes now stay in this tab only — export your work.` }); } }
     return undefined;
   },
   async set(k: string, v: unknown) {
     if (store && !broken) {
-      try { await iset(k, v, store); mem.delete(k); return; }
+      try { await attempt((s) => iset(k, v, s)); mem.delete(k); return; }
       catch (e) {
         mem.set(k, v);
         if (isQuotaError(e)) { reportStorageProblem({ kind: "full", key: k, message: "Browser storage is full, so the latest changes are only kept in this tab. Export everything, then free space (Settings → Storage)." }); return; }
-        broken = true;
+        if (!isBadValue(e)) broken = true;
         reportStorageProblem({ kind: "broken", key: k, message: `The browser refused to save (${(e as Error).message}). Changes now stay in this tab only — export your work.` });
         return;
       }
     }
     mem.set(k, v);
   },
-  async del(k: string) { mem.delete(k); if (store && !broken) { try { return await idel(k, store); } catch (e) { if (!isQuotaError(e)) broken = true; } } },
+  /** Read, change and write one value in a single transaction, so two open tabs never overwrite each other's change. */
+  async update<T>(k: string, fn: (cur: T | undefined) => T): Promise<T> {
+    let next: T | undefined; let ran = false;
+    if (store && !broken && !mem.has(k)) {
+      try { await attempt((s) => iupdate<T>(k, (cur) => { next = fn(cur); ran = true; return next; }, s)); return next as T; }
+      catch { /* set() below stores it or reports why not */ }
+    }
+    const v = ran ? (next as T) : fn(await db.get<T>(k));
+    await db.set(k, v); return v;
+  },
+  async del(k: string) { mem.delete(k); if (store && !broken) { try { return await attempt((s) => idel(k, s)); } catch (e) { if (!isQuotaError(e)) broken = true; } } },
   async keys(): Promise<string[]> {
     let ks: string[] = [];
-    if (store && !broken) { try { ks = (await ikeys(store)) as string[]; } catch { broken = true; } }
+    if (store && !broken) { try { ks = (await attempt((s) => ikeys(s))) as string[]; } catch { broken = true; } }
     return [...new Set([...ks, ...mem.keys()])];
   },
 };

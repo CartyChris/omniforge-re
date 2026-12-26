@@ -14,7 +14,12 @@ export function UsbPanel() {
   const [usb] = useState(() => (navigator as any).usb); // read once: the API object is a per-page singleton
   const [devices, setDevices] = useState<any[]>([]);
   const [sel, setSel] = useState<any | null>(null);
-  useEffect(() => { if (usb?.getDevices) void usb.getDevices().then(setDevices).catch(() => {}); }, [usb]);
+  useEffect(() => {
+    if (!usb?.getDevices) return;
+    const load = () => void usb.getDevices().then((l: any[]) => { setDevices(l); setSel((s: any) => (s && !l.includes(s) ? null : s)); }).catch(() => {});
+    load(); usb.addEventListener?.("connect", load); usb.addEventListener?.("disconnect", load); // an unplugged device leaves the list
+    return () => { usb.removeEventListener?.("connect", load); usb.removeEventListener?.("disconnect", load); };
+  }, [usb]);
   if (!usb) return <Unsupported api="WebUSB" testId="usb-unsupported" detail="WebUSB works in Chrome and Edge on desktop and Android. Devices whose class the operating system claims (keyboards, storage, serial) are blocked by the browser and won't appear." />;
   const pick = async () => {
     try { const d = await usb.requestDevice({ filters: [] }); setDevices((l) => (l.includes(d) ? l : [...l, d])); setSel(d); }
@@ -62,14 +67,21 @@ export function HidPanel() {
   const [reports, setReports] = useState<{ t: number; id: number; bytes: Uint8Array }[]>([]);
   const handler = useRef<((e: any) => void) | null>(null);
   useEffect(() => { if (hid?.getDevices) void hid.getDevices().then(setDevices).catch(() => {}); }, [hid]);
-  useEffect(() => () => { if (mon && handler.current) mon.removeEventListener("inputreport", handler.current); }, [mon]);
+  // leaving, or monitoring another device: stop listening and close this one, so other apps can have it. Unplugged: say so.
+  useEffect(() => {
+    if (!mon) return;
+    const h = handler.current;
+    const off = (e: any) => { if (e.device !== mon) return; setMon(null); setDevices((l) => l.filter((d) => d !== mon)); toast(`${mon.productName || "The HID device"} was disconnected.`); };
+    hid.addEventListener?.("disconnect", off);
+    return () => { hid.removeEventListener?.("disconnect", off); if (h) mon.removeEventListener("inputreport", h); void Promise.resolve(mon.close?.()).catch(() => {}); };
+  }, [mon, hid]);
   if (!hid) return <Unsupported api="WebHID" testId="hid-unsupported" detail="WebHID works in Chrome and Edge on desktop. Keyboards and mice are hidden by the browser for safety; game controllers, macro pads, sensors and custom HID devices work." />;
   const pick = async () => {
     try { const list = await hid.requestDevice({ filters: [] }); setDevices((l) => [...l, ...list.filter((d: any) => !l.includes(d))]); }
     catch (e) { if (!cancelled(e)) toast.error((e as Error).message); }
   };
   const monitor = async (d: any) => {
-    if (mon && handler.current) mon.removeEventListener("inputreport", handler.current);
+    if (mon === d) { setMon(null); return; }
     try {
       if (!d.opened) await d.open();
       const h = (e: any) => setReports((r) => [{ t: Date.now(), id: e.reportId, bytes: new Uint8Array(bytesOf(e.data)) }, ...r].slice(0, 50));
@@ -81,7 +93,7 @@ export function HidPanel() {
       <CardHeader><CardTitle className="flex items-center gap-2"><Keyboard className="size-4" />HID devices (WebHID)</CardTitle><Button size="sm" variant="primary" onClick={pick}>Choose a HID device…</Button></CardHeader>
       <CardBody className="space-y-3">
         {devices.length === 0 ? <p className="text-[13px] text-muted">No HID device chosen yet.</p> : <ul className="divide-y divide-line rounded-lg border border-line">{devices.map((d, i) => (
-          <li key={i} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[13px]"><span className="font-medium">{d.productName || "HID device"}</span><span className="font-mono text-xs text-muted">{id4(d.vendorId)}:{id4(d.productId)}</span><span className="text-xs text-faint">{(d.collections ?? []).map((c: any) => `usage page 0x${hexByte(c.usagePage, 4)}/0x${hexByte(c.usage, 2)}`).join(", ")}</span><Button size="xs" className="ml-auto" variant={mon === d ? "soft" : "secondary"} onClick={() => monitor(d)}>{mon === d ? "Monitoring" : "Monitor input reports"}</Button></li>
+          <li key={i} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[13px]"><span className="font-medium">{d.productName || "HID device"}</span><span className="font-mono text-xs text-muted">{id4(d.vendorId)}:{id4(d.productId)}</span><span className="text-xs text-faint">{(d.collections ?? []).map((c: any) => `usage page 0x${hexByte(c.usagePage, 4)}/0x${hexByte(c.usage, 2)}`).join(", ")}</span><Button size="xs" className="ml-auto" variant={mon === d ? "soft" : "secondary"} onClick={() => monitor(d)}>{mon === d ? "Stop monitoring" : "Monitor input reports"}</Button></li>
         ))}</ul>}
         {mon && <div><div className="mb-1 text-xs text-muted">Input reports from {mon.productName || "device"} (newest first, last 50)</div><pre data-testid="hid-reports" className="max-h-56 overflow-auto rounded-lg border border-line bg-bg p-2 font-mono text-[11px]">{reports.length ? reports.map((r) => `#${r.id}  ${Array.from(r.bytes, (b) => hexByte(b)).join(" ")}`).join("\n") : "Waiting for input… press a button or move a control."}</pre></div>}
       </CardBody>
@@ -102,7 +114,13 @@ export function BluetoothPanel() {
   const [svcs, setSvcs] = useState<Svc[]>([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (bt?.getAvailability) void bt.getAvailability().then(setAvail).catch(() => setAvail(null)); }, [bt]);
-  useEffect(() => () => { try { dev?.gatt?.disconnect(); } catch { /* gone */ } }, [dev]);
+  const [linked, setLinked] = useState(false);
+  useEffect(() => {
+    if (!dev) return;
+    const off = () => { setLinked(false); setSvcs((l) => l.map((s) => ({ ...s, chars: s.chars.map((c) => ({ ...c, notifying: false })) }))); };
+    dev.addEventListener?.("gattserverdisconnected", off);
+    return () => { dev.removeEventListener?.("gattserverdisconnected", off); try { dev.gatt?.disconnect(); } catch { /* gone */ } };
+  }, [dev]);
   if (!bt) return <Unsupported api="Web Bluetooth" testId="bluetooth-unsupported" detail="Web Bluetooth works in Chrome and Edge on desktop and Android (Bluetooth Low Energy / GATT only)." />;
   const scan = async () => {
     const custom = extra.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -110,7 +128,7 @@ export function BluetoothPanel() {
     try {
       const d = await bt.requestDevice({ acceptAllDevices: true, optionalServices: [...KNOWN_SERVICES, ...custom.map((u) => (/^[0-9a-f]{4}$/.test(u) ? parseInt(u, 16) : u))] });
       setDev(d); setSvcs([]);
-      const server = await d.gatt.connect();
+      const server = await d.gatt.connect(); setLinked(true);
       const list: Svc[] = [];
       for (const s of await server.getPrimaryServices()) {
         let chars: Char[] = [];
@@ -125,14 +143,14 @@ export function BluetoothPanel() {
   const notify = async (s: Svc, ch: Char) => {
     try {
       if (ch.notifying) { await ch.c.stopNotifications(); update(s.uuid, ch.uuid, { notifying: false }); return; }
-      ch.c.addEventListener("characteristicvaluechanged", (e: any) => update(s.uuid, ch.uuid, { value: new Uint8Array(bytesOf(e.target.value)) }));
+      ch.c.oncharacteristicvaluechanged = (e: any) => update(s.uuid, ch.uuid, { value: new Uint8Array(bytesOf(e.target.value)) }); // assigned, so Stop then Notify does not stack listeners
       await ch.c.startNotifications(); update(s.uuid, ch.uuid, { notifying: true });
     } catch (e) { toast.error(`Notifications failed: ${(e as Error).message}`); }
   };
   return (
     <Card data-testid="bluetooth-card">
       <CardHeader className="flex-wrap"><CardTitle className="flex items-center gap-2"><Bluetooth className="size-4" />Bluetooth LE (Web Bluetooth)</CardTitle>
-        <div className="flex items-center gap-2">{avail === false && <Badge tone="warn">no Bluetooth adapter / off</Badge>}{dev && <Badge tone={dev.gatt?.connected ? "ok" : "neutral"}>{dev.name || dev.id}</Badge>}<Button size="sm" variant="primary" loading={busy} onClick={scan}>Scan for a device…</Button></div></CardHeader>
+        <div className="flex items-center gap-2">{avail === false && <Badge tone="warn">no Bluetooth adapter / off</Badge>}{dev && <Badge tone={linked ? "ok" : "neutral"} dot={linked}>{dev.name || dev.id}{linked ? "" : busy ? " · connecting" : " · disconnected"}</Badge>}<Button size="sm" variant="primary" loading={busy} onClick={scan}>Scan for a device…</Button></div></CardHeader>
       <CardBody className="space-y-3">
         <label className="block space-y-1"><span className="text-xs text-muted">Extra service UUIDs to explore (the browser only exposes services named before scanning; {KNOWN_SERVICES.length} standard ones are included)</span><Input aria-label="Extra service UUIDs" placeholder="e.g. 6e400001-b5a3-f393-e0a9-e50e24dcca9e or 181a" value={extra} onChange={(e) => setExtra(e.target.value)} /></label>
         {dev && svcs.length === 0 && !busy && <p className="text-[13px] text-muted">No accessible services. Add the device's service UUIDs above and scan again.</p>}

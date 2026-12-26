@@ -63,8 +63,8 @@ export function extractStrings(bytes: Uint8Array, o: { min?: number; limit?: num
   }
   if (enc.includes("utf16le")) {
     for (const par of [0, 1]) {
-      let s = -1;
-      for (let i = par; i + 1 <= bytes.length && out.length < limit; i += 2) {
+      let s = -1; const cap = out.length + limit; // its own allowance, so many ASCII strings can't hide the UTF-16 ones
+      for (let i = par; i + 1 <= bytes.length && out.length < cap; i += 2) {
         const lo = i + 1 < bytes.length ? bytes[i]! : 0, hi = i + 1 < bytes.length ? bytes[i + 1]! : 1;
         if (hi === 0 && ok(lo)) { if (s < 0) s = i; continue; }
         if (s >= 0 && (i - s) / 2 >= min) { let t = ""; for (let k = s; k < i; k += 2) t += String.fromCharCode(bytes[k]!); out.push({ offset: s, encoding: "utf16le", text: t }); }
@@ -72,7 +72,7 @@ export function extractStrings(bytes: Uint8Array, o: { min?: number; limit?: num
       }
     }
   }
-  out.sort((a, b) => a.offset - b.offset);
+  out.sort((a, b) => a.offset - b.offset); if (out.length > limit) out.length = limit;
   if (o.info) for (const f of out) { f.va = offsetToVa(o.info, f.offset); if (f.va !== undefined) f.section = sectionAt(o.info, f.va)?.name; }
   return out;
 }

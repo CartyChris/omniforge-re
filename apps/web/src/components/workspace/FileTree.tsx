@@ -19,7 +19,7 @@ export function FileTree({ ws, active, onOpen, onClosed }: { ws: WorkspaceApi; a
   const [editing, setEditing] = useState<{ mode: "new" | "rename"; path: string } | null>(null); const [val, setVal] = useState("");
   const paths = useMemo(() => (q ? ws.paths.filter((p) => p.toLowerCase().includes(q.toLowerCase())) : ws.paths), [ws.paths, q]);
   const tree = useMemo(() => build(paths), [paths]);
-  const submit = () => { try { if (editing?.mode === "new") { ws.add(val); onOpen(val.replace(/^\/+/, "")); } else if (editing) { ws.rename(editing.path, val); onClosed(editing.path); onOpen(val); } setEditing(null); } catch (e) { toast.error((e as Error).message); } };
+  const submit = () => { try { if (editing?.mode === "new") { onOpen(ws.add(val)); } else if (editing) { const to = ws.rename(editing.path, val); if (to !== editing.path) onClosed(editing.path); onOpen(to); } setEditing(null); } catch (e) { toast.error((e as Error).message); } };
   const save = (n: Node) => {
     try {
       if (!n.dir) { saveExport(exportFile(n.path, ws.get(n.path) ?? "")); return; }
@@ -27,16 +27,23 @@ export function FileTree({ ws, active, onOpen, onClosed }: { ws: WorkspaceApi; a
       const f = saveExport(exportFolder(files, n.path, ws.label)); toast.success(`Exported ${f.name}`);
     } catch (e) { toast.error((e as Error).message); }
   };
+  // Up/Down move between rows, Left/Right close and open folders, Enter or Space opens.
+  const rowKey = (e: React.KeyboardEvent<HTMLDivElement>, n: Node, isOpen: boolean) => {
+    if (e.key === "Enter" || e.key === " " || (n.dir && ((e.key === "ArrowRight" && !isOpen) || (e.key === "ArrowLeft" && isOpen)))) { e.preventDefault(); e.currentTarget.click(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault(); const rows = [...(e.currentTarget.closest("[data-file-rows]")?.querySelectorAll<HTMLElement>("[data-file-row]") ?? [])];
+    rows[rows.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+  };
   const row = (n: Node, depth: number): React.ReactNode => {
     const isOpen = q ? true : open.has(n.path);
     return (
       <li key={n.path}>
-        <div className={cn("group flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-[13px] transition hover:bg-overlay", !n.dir && active === n.path && "bg-accent-soft text-accent")} style={{ paddingLeft: 6 + depth * 12 }} onClick={() => (n.dir ? setOpen((s) => { const x = new Set(s); x.has(n.path) ? x.delete(n.path) : x.add(n.path); return x; }) : onOpen(n.path))} title={n.path}>
+        <div data-file-row className={cn("group flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-[13px] transition hover:bg-overlay", !n.dir && active === n.path && "bg-accent-soft text-accent")} style={{ paddingLeft: 6 + depth * 12 }} role="button" tabIndex={0} aria-expanded={n.dir ? isOpen : undefined} aria-current={!n.dir && active === n.path ? "true" : undefined} aria-label={n.path} onKeyDown={(e) => { if (e.target === e.currentTarget) rowKey(e, n, isOpen); }} onClick={() => (n.dir ? setOpen((s) => { const x = new Set(s); x.has(n.path) ? x.delete(n.path) : x.add(n.path); return x; }) : onOpen(n.path))} title={n.path}>
           {n.dir ? <><ChevronRight className={cn("size-3.5 shrink-0 text-faint transition", isOpen && "rotate-90")} />{isOpen ? <FolderOpen className="size-4 shrink-0 text-warn/80" /> : <Folder className="size-4 shrink-0 text-warn/80" />}</> : <><span className="w-3.5" /><FileText className="size-4 shrink-0 text-muted" /></>}
           <span className="min-w-0 flex-1 truncate">{n.name}</span>
           {!n.dir && ws.readonly.has(n.path) && <span className="text-[10px] text-faint">ro</span>}
           <button aria-label={`Download ${n.dir ? "folder" : "file"} ${n.path}`} title={n.dir ? "Download this folder as a ZIP" : "Download this file"} className="hidden rounded p-0.5 text-faint hover:text-fg group-hover:block group-focus-within:block focus-visible:block" onClick={(e) => { e.stopPropagation(); save(n); }}><Download className="size-3.5" /></button>
-          {!n.dir && <span className="hidden gap-0.5 group-hover:flex"><button aria-label={`Rename ${n.name}`} className="rounded p-0.5 text-faint hover:text-fg" onClick={(e) => { e.stopPropagation(); setEditing({ mode: "rename", path: n.path }); setVal(n.path); }}><Pencil className="size-3.5" /></button><button aria-label={`Delete ${n.name}`} className="rounded p-0.5 text-faint hover:text-bad" onClick={(e) => { e.stopPropagation(); if (window.confirm(`Delete ${n.path}?${ws.kind === "local" ? " This deletes the file on disk." : ""}`)) { ws.remove(n.path); onClosed(n.path); } }}><Trash2 className="size-3.5" /></button></span>}
+          {!n.dir && <span className="hidden gap-0.5 group-hover:flex group-focus-within:flex"><button aria-label={`Rename ${n.name}`} className="rounded p-0.5 text-faint hover:text-fg" onClick={(e) => { e.stopPropagation(); setEditing({ mode: "rename", path: n.path }); setVal(n.path); }}><Pencil className="size-3.5" /></button><button aria-label={`Delete ${n.name}`} className="rounded p-0.5 text-faint hover:text-bad" onClick={(e) => { e.stopPropagation(); if (window.confirm(`Delete ${n.path}?${ws.kind === "local" ? " This deletes the file on disk." : ""}`)) { ws.remove(n.path); onClosed(n.path); } }}><Trash2 className="size-3.5" /></button></span>}
         </div>
         {n.dir && isOpen && <ul>{n.children.map((c) => row(c, depth + 1))}</ul>}
       </li>
@@ -48,7 +55,7 @@ export function FileTree({ ws, active, onOpen, onClosed }: { ws: WorkspaceApi; a
         <Button size="icon-sm" variant="ghost" aria-label="New file" title="New file" onClick={() => { setEditing({ mode: "new", path: "" }); setVal(""); }}><FilePlus2 className="size-4" /></Button>
         {ws.kind === "browser" && <><input ref={upload} type="file" multiple hidden onChange={async (e) => { for (const f of Array.from(e.target.files ?? [])) { if (f.size > 2_000_000) { toast.error(`${f.name} is over 2 MB`); continue; } try { const t = await f.text(); if (t.includes("\0")) { toast.error(`${f.name} looks binary`); continue; } ws.set((f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name, t); } catch { toast.error(`Couldn't read ${f.name}`); } } e.target.value = ""; }} /><Button size="icon-sm" variant="ghost" aria-label="Upload files" title="Upload text files" onClick={() => upload.current?.click()}><Upload className="size-4" /></Button></>}</div>
       {editing && <form className="flex gap-1 border-b border-line p-2" onSubmit={(e) => { e.preventDefault(); submit(); }}><Input autoFocus className="h-7 text-xs" value={val} onChange={(e) => setVal(e.target.value)} placeholder={editing.mode === "new" ? "src/components/Button.tsx" : "new/path.ts"} aria-label="File path" /><Button type="submit" size="xs" variant="primary">OK</Button><Button type="button" size="xs" variant="ghost" onClick={() => setEditing(null)}>×</Button></form>}
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">{ws.loading ? <p className="p-3 text-xs text-muted">Reading folder…</p> : tree.length === 0 ? <p className="p-3 text-xs text-muted">{q ? "No files match." : "Empty. Create a file, upload some, or build one in AI Studio."}</p> : <ul>{tree.map((n) => row(n, 0))}</ul>}{ws.skipped.length > 0 && <p className="px-2 py-2 text-[11px] text-faint">{ws.skipped.length} large/binary file(s) not loaded.</p>}</div>
+      <div data-file-rows className="min-h-0 flex-1 overflow-y-auto p-1.5">{ws.loading ? <p className="p-3 text-xs text-muted">Reading folder…</p> : tree.length === 0 ? <p className="p-3 text-xs text-muted">{q ? "No files match." : "Empty. Create a file, upload some, or build one in AI Studio."}</p> : <ul>{tree.map((n) => row(n, 0))}</ul>}{ws.skipped.length > 0 && <p className="px-2 py-2 text-[11px] text-faint">{ws.skipped.length} large/binary file(s) not loaded.</p>}</div>
     </div>
   );
 }

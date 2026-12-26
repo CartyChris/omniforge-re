@@ -12,7 +12,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import type { CreateKernelOptions, DiskSpec, DisplayMode, KernelInstance, KernelSnapshot, NetSpec, Pty, SupportReport } from "unkernel";
 import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
 import { DISTROS, type DistroId } from "./distros";
-import { clipMiddleText, domCodesFor, makeNonce, parseMarked, wrapCommand } from "./markers";
+import { clipMiddleText, domCodesFor, hasEndMarker, makeNonce, parseMarked, wrapCommand } from "./markers";
 import { useApp } from "../store";
 
 type Sdk = typeof import("unkernel");
@@ -44,6 +44,8 @@ export interface SupportState { ok: boolean; problems: string[]; jspi: boolean; 
 
 interface ComputerState {
   status: MachineStatus; phase: string; error: string | null;
+  /** a boot is running that cancelBoot() can still give up */
+  canCancel: boolean;
   support: SupportState | null;
   options: BootOptions;
   booted: Booted | null;
@@ -63,7 +65,7 @@ const loadOptions = (): BootOptions => {
 };
 
 export const useComputer = create<ComputerState>(() => ({
-  status: "off", phase: "", error: null, support: null, options: typeof localStorage === "undefined" ? { distro: "base", memoryMiB: 512, persist: true, wisp: "" } : loadOptions(),
+  status: "off", phase: "", error: null, canCancel: false, support: null, options: typeof localStorage === "undefined" ? { distro: "base", memoryMiB: 512, persist: true, wisp: "" } : loadOptions(),
   booted: null, sessions: [], active: null, display: null, input: { keyboard: false, mouse: false, tablet: false }, snapshot: null, log: [], savedOnLeave: null,
   debian: { checked: false, ok: false, url: "" },
 }));
@@ -150,6 +152,8 @@ export class TermSession {
   private decoder = new TextDecoder();
   private waiters = new Set<Waiter>();
   private opened = false;
+  /** the last command typed by runInTerminal while it has not ended (it timed out and still runs); cleared by its end or Ctrl+C */
+  unfinished: { ended: () => boolean; stop: () => void } | null = null;
   constructor(readonly id: string, public title: string, readonly kind: "console" | "pty", readonly pty: Pty | null) {
     this.term = new Terminal({ cursorBlink: true, fontSize: 13, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", scrollback: 5000, theme: THEME, allowProposedApi: true });
     this.term.loadAddon(this.fitter);
@@ -169,6 +173,7 @@ export class TermSession {
     }
   }
   send(data: string | Uint8Array) {
+    if (data === "\x03") { this.unfinished?.stop(); this.unfinished = null; } // Ctrl+C ends the whole typed line, so its end marker never comes
     if (this.kind === "console") vm?.write(data);
     else void this.pty?.write(data).catch(() => {});
   }
@@ -190,6 +195,12 @@ export class TermSession {
     for (let y = b.viewportY; y < b.viewportY + this.term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) ?? "");
     while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop();
     return lines.join("\n");
+  }
+  /** Everything the terminal still holds (its scrollback and screen) as text, long lines whole again. */
+  fullText(): string {
+    const b = this.term.buffer.active; let out = "";
+    for (let y = 0; y < b.length; y++) { const l = b.getLine(y); if (!l) continue; const wraps = !!b.getLine(y + 1)?.isWrapped; out += l.translateToString(!wraps) + (wraps ? "" : "\n"); }
+    return `${out.trimEnd()}\n`;
   }
   /** Collect everything printed from now on; `stop()` ends it. */
   watch(onChange: () => void) { const w: Waiter = { buf: "", nudge: onChange }; this.waiters.add(w); return { get text() { return w.buf; }, stop: () => { this.waiters.delete(w); } }; }
@@ -320,6 +331,23 @@ function attachConsole(k: KernelInstance) {
   syncSessions();
 }
 
+/** Clean up after a boot or resume that failed: a kernel left running would keep writing the disk the next boot opens, so it is stopped before the disk lock is released. */
+async function stopFailed(k: KernelInstance | null) {
+  if (k) { if (vm === k) vm = null; await Promise.race([k.stop({ reason: "boot failed" }).catch(() => {}), new Promise((r) => setTimeout(r, 10_000))]); }
+  teardown();
+}
+
+let bootAbort: AbortController | null = null;
+/** Give up a boot that is still running: the machine goes back to Off (a kernel that comes up late is stopped). */
+export function cancelBoot() { if (!bootAbort) return; set({ canCancel: false, phase: "Cancelling…" }); bootAbort.abort(new DOMException("The boot was cancelled.", "AbortError")); }
+/** Wait for `p`, but not after a cancel. */
+const orCancelled = <T,>(p: Promise<T>, signal: AbortSignal): Promise<T> => new Promise<T>((resolve, reject) => {
+  const stop = () => reject(signal.reason as Error);
+  if (signal.aborted) { p.catch(() => {}); stop(); return; }
+  signal.addEventListener("abort", stop, { once: true });
+  p.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+});
+
 /** Boot a fresh machine with the current options. Resolves when the guest answers its first command. */
 export async function boot(): Promise<void> {
   const st = useComputer.getState();
@@ -327,25 +355,32 @@ export async function boot(): Promise<void> {
   const o = st.options;
   set({ status: "booting", phase: "Loading the Linux runtime…", error: null, log: [] });
   const t0 = performance.now();
+  const ctl = new AbortController(); bootAbort = ctl; set({ canCancel: true }); let k: KernelInstance | null = null;
   try {
-    const sdk = await loadSdk();
+    const sdk = await orCancelled(loadSdk(), ctl.signal);
     const support = useComputer.getState().support ?? await checkSupport();
     if (!support.ok) throw new Error(`This browser cannot run the kernel: ${support.problems.join("; ")}`);
     if (useComputer.getState().snapshot && o.persist) { await discardSnapshot(); hostLog("[host] a fresh boot discards the suspended machine (its disk will change)"); }
     const p = await prepare(sdk, o, false);
-    const k = await sdk.createKernel({ ...p.opts, worker: false });
+    ctl.signal.throwIfAborted();
+    // the disk stays locked until this kernel is up or has failed: a cancel is honoured as soon as it can be stopped
+    k = await sdk.createKernel({ ...p.opts, worker: false });
+    ctl.signal.throwIfAborted();
     const bootMs = performance.now() - t0;
     attachConsole(k);
     onRunning(k, { distro: o.distro, memoryMiB: k.memoryMiB, cmdline: k.cmdline, startedAt: Date.now(), bootMs, restored: false, persistent: p.persistent, diskNote: p.diskNote, network: p.network });
     set({ phase: "Waiting for the shell…" });
-    await k.exec("true", [], { timeout: 60_000 });
+    await orCancelled(k.exec("true", [], { timeout: 60_000 }), ctl.signal);
     set((s) => ({ phase: "", booted: s.booted ? { ...s.booted, readyMs: performance.now() - t0 } : s.booted }));
     await openTerminal();
   } catch (e) {
-    teardown();
-    set({ status: "error", phase: "", error: (e as Error).message });
+    const now = useComputer.getState();
+    if (k && vm !== k && now.status === "off" && !now.error) return; // powered off while it waited for the shell: already cleaned up
+    await stopFailed(k);
+    if (ctl.signal.aborted) { set({ status: "off", phase: "", booted: null, error: null }); return; }
+    set({ status: "error", phase: "", booted: null, error: now.error ?? (e as Error).message });
     throw e;
-  }
+  } finally { if (bootAbort === ctl) { bootAbort = null; set({ canCancel: false }); } }
 }
 
 /** Power off: flush the disks, then stop the kernel. */
@@ -391,7 +426,7 @@ export async function resume(): Promise<void> {
   const o: BootOptions = { ...st.options, distro: saved.meta.distro, persist: saved.meta.persist, memoryMiB: saved.meta.memoryMiB, wisp: saved.meta.network ? st.options.wisp : "" };
   if (saved.meta.network && !o.wisp.trim()) throw new Error("The machine was suspended with a network: set the Wisp relay again to resume it.");
   set({ status: "booting", phase: "Loading the Linux runtime…", error: null, log: [] });
-  const t0 = performance.now();
+  const t0 = performance.now(); let k: KernelInstance | null = null;
   try {
     const sdk = await loadSdk();
     const support = useComputer.getState().support ?? await checkSupport();
@@ -399,7 +434,7 @@ export async function resume(): Promise<void> {
     const p = await prepare(sdk, o, true);
     if (saved.meta.persist && !p.persistent) throw new Error("The disk of the suspended machine is open in another tab.");
     const snap = sdk.decodeSnapshot(saved.bytes);
-    const k = await sdk.createKernel({ ...p.opts, restore: snap, worker: false });
+    k = await sdk.createKernel({ ...p.opts, restore: snap, worker: false });
     attachConsole(k);
     onRunning(k, { distro: o.distro, memoryMiB: k.memoryMiB, cmdline: k.cmdline, startedAt: Date.now(), bootMs: performance.now() - t0, readyMs: performance.now() - t0, restored: true, persistent: p.persistent, diskNote: p.diskNote, network: p.network });
     for (const t of snap.ttys ?? []) {
@@ -414,8 +449,8 @@ export async function resume(): Promise<void> {
     if (sessions.size === 1) await openTerminal();
     await discardSnapshot(); // it is stale as soon as the guest writes its disk again
   } catch (e) {
-    teardown();
-    set({ status: "error", phase: "", error: `Could not resume: ${(e as Error).message}` });
+    await stopFailed(k);
+    set({ status: "error", phase: "", booted: null, error: `Could not resume: ${(e as Error).message}` });
     throw e;
   }
 }
@@ -467,22 +502,29 @@ export async function aiSession(): Promise<TermSession> {
  */
 export async function runInTerminal(sess: TermSession, command: string, o: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<{ output: string; exitCode: number | null; timedOut: boolean; ms: number }> {
   if (!command.trim()) throw new Error("Empty command.");
+  if (sess.unfinished?.ended()) { sess.unfinished.stop(); sess.unfinished = null; }
+  // typed now, it would become the input of the program that is still running
+  if (sess.unfinished) throw new Error("The previous command is still running in this terminal. Press ctrl+c to stop it, or answer it with type_text, before running another command.");
   const nonce = makeNonce(); const t0 = performance.now();
+  let keep = false;
   let wake: (() => void) | null = null;
   const w = sess.watch(() => wake?.());
   try {
     sess.send(wrapCommand(command, nonce));
     const deadline = t0 + (o.timeoutMs ?? 60_000);
     for (;;) {
-      const r = parseMarked(w.text, nonce);
-      if (r.state === "done") return { output: clipMiddleText(r.output), exitCode: r.exitCode, timedOut: false, ms: performance.now() - t0 };
-      if (o.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      const r = hasEndMarker(w.text, nonce) ? parseMarked(w.text, nonce) : null;
+      if (r?.state === "done") return { output: clipMiddleText(r.output), exitCode: r.exitCode, timedOut: false, ms: performance.now() - t0 };
+      if (o.signal?.aborted) { sess.send("\x03"); throw new DOMException("Aborted", "AbortError"); } // Stop also stops what it started
       const left = deadline - performance.now();
       const alive = useComputer.getState().sessions.find((m) => m.id === sess.id)?.alive;
-      if (left <= 0 || !alive) return { output: clipMiddleText(r.output), exitCode: null, timedOut: left <= 0, ms: performance.now() - t0 };
+      if (left <= 0 || !alive) {
+        if (alive) { keep = true; sess.unfinished = { ended: () => hasEndMarker(w.text, nonce), stop: w.stop }; }
+        return { output: clipMiddleText(parseMarked(w.text, nonce).output), exitCode: null, timedOut: left <= 0, ms: performance.now() - t0 };
+      }
       await new Promise<void>((res) => { wake = res; setTimeout(res, Math.min(left, 500)); });
     }
-  } finally { w.stop(); }
+  } finally { if (!keep) w.stop(); }
 }
 
 /* ------------------------------------------------------------------ screen */

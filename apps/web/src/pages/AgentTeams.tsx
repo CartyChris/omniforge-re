@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Ban, Bot, Palette, Play, Plus, Save, Send, ShieldCheck, Square, Trash2, UsersRound } from "lucide-react";
-import { modelKey, slugify, TEAM_TOOLS, validateTeam, type AgentRun, type AgentSpec, type TeamSpec } from "@omniforge/core";
+import { Ban, Bot, Palette, Play, Plus, RotateCcw, Save, Send, ShieldCheck, Square, Trash2, UsersRound } from "lucide-react";
+import { modelKey, slugify, TEAM_TOOLS, validateTeam, type AgentRun, type AgentSpec } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { newAgentSpec, TEAM_TEMPLATES, useTeams } from "@/lib/teams";
+import { elapsedText, retryPlan, runSummary } from "@/lib/teamBoard";
 import { attachQaPreview } from "@/lib/qaPreview";
 import { JEV_DISCLOSURE, JUICE_DISCLOSURE, JUICE_KEY, TYPESAFE_KEY, juiceGenerate, unavailable, useSpecialists, verifyKey } from "@/lib/specialists";
 import { projectFS } from "@/lib/ai";
 import { vault } from "@/lib/vault";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Field, Input, SectionTitle, Textarea } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, CopyButton, EmptyState, Field, Input, SectionTitle, Textarea } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
 import { RunnerFrame } from "@/components/preview/DeviceFrame";
 import { useDraft } from "@/lib/draft";
@@ -40,6 +41,12 @@ function AgentEditor({ a, onChange, onRemove }: { a: AgentSpec; onChange: (a: Ag
   );
 }
 
+function Elapsed({ r }: { r: AgentRun }) {
+  const [, tick] = useState(0); const live = r.status === "running";
+  useEffect(() => { if (!live) return; const h = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(h); }, [live]);
+  const t = elapsedText(r.startedAt, r.finishedAt); return t ? <> · {t}</> : null;
+}
+
 function RunCard({ r }: { r: AgentRun }) {
   const ctl = useTeams((s) => s.ctl); const [msg, setMsg] = useState("");
   return (
@@ -47,12 +54,13 @@ function RunCard({ r }: { r: AgentRun }) {
       <CardHeader><CardTitle>{r.agentName}</CardTitle><Badge tone={STATUS_TONE[r.status]} dot>{r.status}</Badge></CardHeader>
       <CardBody className="space-y-2 text-xs">
         <p className="text-muted">{r.objective.slice(0, 200)}</p>
-        <p>Step {r.step}/{r.maxSteps}{r.current ? ` · ${r.current}` : ""} · {r.model ?? "—"} · {(r.tokens.input + r.tokens.output).toLocaleString("en")} tokens{r.costUsd !== undefined ? ` · $${r.costUsd.toFixed(4)}` : ""}</p>
+        <p>Step {r.step}/{r.maxSteps}{r.current ? ` · ${r.current}` : ""} · {r.model ?? "—"} · {(r.tokens.input + r.tokens.output).toLocaleString("en")} tokens{r.costUsd !== undefined ? ` · $${r.costUsd.toFixed(4)}` : ""}<Elapsed r={r} /></p>
         {!!r.files.length && <p>Files: <span className="font-mono">{r.files.join(", ")}</span></p>}
         {!!r.violations.length && <p className="text-bad">Blocked outside scope: <span className="font-mono">{r.violations.join(", ")}</span></p>}
         {r.gate && <p>Completion gate: P(done)={r.gate.p.toFixed(2)} — {r.gate.passed ? "passed" : "not passed"}</p>}
         {r.routedBy && <p>Routed by {r.routedBy}</p>}
         {r.output && <p className="whitespace-pre-wrap" data-testid="run-output">{r.output.slice(0, 1500)}</p>}
+        {r.output && r.status !== "running" && <CopyButton text={r.output} label={`Copy ${r.agentName}'s result`} />}
         <details><summary className="cursor-pointer text-muted">Transcript ({r.transcript.length})</summary><ol className="mt-1 max-h-64 space-y-1 overflow-auto">{r.transcript.map((t, i) => <li key={i} className="whitespace-pre-wrap break-words"><b>{t.kind}{t.tool ? ` ${t.tool}` : ""}:</b> {t.text.slice(0, 600)}</li>)}</ol></details>
         {(r.status === "running" || r.status === "queued") && (
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (msg.trim() && ctl?.message(r.taskId, msg.trim())) { toast.success(`Sent to ${r.agentName}`); setMsg(""); } }}>
@@ -116,10 +124,9 @@ function JuiceDesign() {
 }
 
 export default function AgentTeams() {
-  const { teams, selected, run, ctl } = useTeams(); const t = teams.find((x) => x.id === selected) ?? teams[0];
-  const [draft, setDraft] = useState<TeamSpec | undefined>(t); const [goal, setGoal] = useDraft("team-goal"); const [budget, setBudget] = useState("");
+  const { teams, selected, run, ctl, edits, starting, last, earlier } = useTeams(); const t = teams.find((x) => x.id === selected) ?? teams[0];
+  const draft = t && (edits[t.id] ?? t); const setDraft = useTeams.getState().edit; const [goal, setGoal] = useDraft("team-goal"); const [budget, setBudget] = useState("");
   const qaRef = useRef<HTMLDivElement>(null);
-  useEffect(() => setDraft(t), [t?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { attachQaPreview(qaRef.current); return () => attachQaPreview(null); }, []);
   const v = draft ? validateTeam(draft) : { errors: [], warnings: [] };
   const running = run?.status === "running";
@@ -128,6 +135,14 @@ export default function AgentTeams() {
     if (v.errors.length) { toast.error(v.errors[0]!); return; }
     useTeams.getState().save(draft);
     try { const r = await useTeams.getState().launch({ team: draft, goal: goal.trim(), maxTokens: Number(budget) || undefined }); toast[r.status === "done" ? "success" : "warning"](`Team run ${r.status}`); }
+    catch (e) { toast.error((e as Error).message); }
+  };
+  const board = run ? [...earlier, ...run.agents] : [];
+  const canRetry = !!last && !!run && !running && run.agents.some((a) => a.status !== "done");
+  const retry = async () => {
+    if (!last || !run) return;
+    const team = teams.some((x) => x.id === last.team.id) ? edits[last.team.id] ?? teams.find((x) => x.id === last.team.id)! : last.team; // the model may have been changed since
+    try { const r = await useTeams.getState().launch({ team, goal: last.goal, tasks: retryPlan(board, last.tasks), maxTokens: last.maxTokens, earlier: board.filter((a) => a.status === "done") }); toast[r.status === "done" ? "success" : "warning"](`Team run ${r.status}`); }
     catch (e) { toast.error((e as Error).message); }
   };
   return (
@@ -154,7 +169,7 @@ export default function AgentTeams() {
               <Field label="Goal"><Textarea rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Build a to-do app with a REST API, test it in the preview and scan it" /></Field>
               <div className="flex flex-wrap items-end gap-2">
                 <Field label="Token budget (optional)" className="w-48"><Input type="number" min={0} value={budget} onChange={(e) => setBudget(e.target.value)} /></Field>
-                <Button variant="primary" icon={<Play className="size-4" />} disabled={!goal.trim() || running} onClick={launch}>Launch team</Button>
+                <Button variant="primary" icon={<Play className="size-4" />} disabled={!goal.trim() || running || !!starting} loading={!!starting} onClick={launch}>Launch team</Button>
                 {running && <Button variant="ghost" icon={<Ban className="size-4" />} onClick={() => ctl?.stop()}>Stop all</Button>}
               </div>
               <p className="text-xs text-muted">Agents write into this project's Code Workspace. Commands need a desktop-approved folder and your approval for each one.</p>
@@ -162,8 +177,10 @@ export default function AgentTeams() {
             {run && (
               <div className="space-y-2" aria-label="Live board">
                 <p className="text-sm" data-testid="team-status">Run {run.status}{run.stoppedReason ? ` — ${run.stoppedReason}` : ""} · {(run.tokens.input + run.tokens.output).toLocaleString("en")} tokens{run.costUsd !== undefined ? ` · $${run.costUsd.toFixed(4)}` : ""}</p>
+                <p className="text-xs text-muted" data-testid="team-summary" role="status">{runSummary(run, board)}</p>
+                {canRetry && <Button size="sm" icon={<RotateCcw className="size-4" />} disabled={!!starting} onClick={retry}>Retry unfinished</Button>}
                 {!!run.conflicts.length && <Card><CardBody className="text-xs"><b>Conflicts</b><ul>{run.conflicts.map((c, i) => <li key={i}>{c.detail}</li>)}</ul></CardBody></Card>}
-                {run.agents.map((r) => <RunCard key={r.taskId} r={r} />)}
+                {board.map((r) => <RunCard key={r.taskId} r={r} />)}
               </div>
             )}
             <Card><CardHeader><CardTitle><Bot className="mr-1 inline size-4" />QA live preview</CardTitle></CardHeader><div ref={qaRef} className="h-72 bg-white" role="region" aria-label="QA live preview" /></Card>

@@ -16,7 +16,7 @@ import { create } from "zustand";
 import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
 import {
   BridgeDemux, encodeBridgeResponse, GUEST_HELPER, GUEST_WRAPPERS, guestNetSetup, guestWrapperScript, markedCommand, maxUploadBytes,
-  netDeviceConfig, readMarked, shQuote, uid, uploadScript, vmPath, MAX_UPLOAD_BYTES,
+  netDeviceConfig, readMarked, SerialDecoder, SerialTranscript, shQuote, toSerialBytes, uid, uploadScript, vmPaths, MAX_UPLOAD_BYTES,
   type BridgeRequest, type HostRunner, type HostRunRequest, type HostRunResult, type LinuxNetworkMode,
 } from "@omniforge/core";
 import wasmUrl from "v86/build/v86.wasm?url";
@@ -58,11 +58,12 @@ interface SavedMachine { state: ArrayBuffer; memoryMb: number; network: LinuxNet
 void idbGet<SavedMachine>(SAVED_KEY).then((m) => useLinux.setState({ hasSavedMachine: !!m })).catch(() => {});
 export async function discardSavedMachine() { await idbDel(SAVED_KEY); useLinux.setState({ hasSavedMachine: false }); }
 
-const MAX_TRANSCRIPT = 400_000;
-let emu: V86Like | null = null; let transcript = ""; let booting: Promise<void> | null = null;
+let emu: V86Like | null = null; let transcript = new SerialTranscript(); let booting: Promise<void> | null = null;
+/** Raised by every boot and power-off, so a boot that was stopped half way notices and gives up quietly. */
+let bootId = 0;
 const listeners = new Set<(chunk: string) => void>();
 let pending: { files: Record<string, string>; run?: string } | null = null;
-let demux = new BridgeDemux();
+let demux = new BridgeDemux(); let decoder = new SerialDecoder();
 /** Default host runner: the in-VM `python`, `node`, `tsx`, `rustc`, `go`, `gcc` … wrappers run on the app's Code Runners engines
  *  (Pyodide, esbuild + browser JS, sql.js, ruby.wasm on-device; compiled languages on Compiler Explorer only after the user opted in). */
 const codeRunnersHost: HostRunner = async (req) => {
@@ -88,10 +89,10 @@ try {
 
 /** Subscribe to serial output (for the terminal). Returns the transcript so far and an unsubscribe. */
 export function onSerial(f: (chunk: string) => void): { history: string; off: () => void } {
-  listeners.add(f); return { history: transcript, off: () => listeners.delete(f) };
+  listeners.add(f); return { history: transcript.text, off: () => listeners.delete(f) };
 }
-export const getTranscript = () => transcript;
-const push = (s: string) => { transcript = (transcript + s).slice(-MAX_TRANSCRIPT); for (const f of listeners) f(s); };
+export const getTranscript = () => transcript.text;
+const push = (s: string) => { transcript.push(s); for (const f of listeners) f(s); };
 
 // serial bytes arrive one event per byte: buffer them and flush in batches
 let rx: number[] = []; let rxTimer: ReturnType<typeof setTimeout> | null = null;
@@ -101,18 +102,20 @@ function flushRx() {
   let s = ""; for (let i = 0; i < rx.length; i += 8192) s += String.fromCharCode(...rx.slice(i, i + 8192));
   useLinux.setState((st) => ({ bytesIn: st.bytesIn + rx.length })); rx = [];
   const out = demux.feed(s);
-  if (out.display) push(out.display);
+  const text = out.display && decoder.decode(out.display); if (text) push(text);
   for (const e of out.errors) push(`\r\n[bridge: ${e}]\r\n`);
   for (const r of out.requests) void handleBridge(r);
 }
 
-function sendRaw(text: string) { if (!emu) return; emu.serial0_send(text); useLinux.setState((s) => ({ bytesOut: s.bytesOut + text.length })); }
-/** Type into the VM's serial shell exactly as given (the terminal sends keystrokes through this). */
-export function send(text: string) { sendRaw(text); }
+function sendBytes(bytes: string) { if (!emu) return; emu.serial0_send(bytes); useLinux.setState((s) => ({ bytesOut: s.bytesOut + bytes.length })); }
+function sendRaw(text: string) { sendBytes(toSerialBytes(text)); }
+/** Type into the VM's serial shell exactly as given (the terminal sends keystrokes through this). A long paste goes in slices. */
+export function send(text: string) { if (text.length > 1024) void sendPaced(text); else sendRaw(text); }
 
 async function sendPaced(text: string) {
   // the guest's tty has no flow control: feed it in small slices so nothing is dropped (~200 KB/s)
-  for (let i = 0; i < text.length; i += 1024) { sendRaw(text.slice(i, i + 1024)); if (i + 1024 < text.length) await new Promise((r) => setTimeout(r, 5)); }
+  const bytes = toSerialBytes(text);
+  for (let i = 0; i < bytes.length; i += 1024) { sendBytes(bytes.slice(i, i + 1024)); if (i + 1024 < bytes.length) await new Promise((r) => setTimeout(r, 5)); }
 }
 
 async function handleBridge(r: BridgeRequest) {
@@ -142,7 +145,7 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function setupGuest(mode: LinuxNetworkMode) {
+async function setupGuest(mode: LinuxNetworkMode, check: () => void) {
   // the host bridge helper + wrappers go in over the 9P share (instant); fall back to the serial line
   const files: Record<string, string> = { omni: GUEST_HELPER };
   for (const w of Object.keys(GUEST_WRAPPERS)) files[w] = guestWrapperScript(w);
@@ -152,9 +155,10 @@ async function setupGuest(mode: LinuxNetworkMode) {
     const r = await run("grep -q ' /mnt/host 9p' /proc/mounts && for f in /mnt/host/.omni-bin-*; do mv \"$f\" /usr/local/bin/${f#/mnt/host/.omni-bin-} ; done && chmod 755 /usr/local/bin/*", 20_000);
     hostfs = r.code === 0;
   } catch { hostfs = false; }
+  check();
   if (!hostfs) {
     for (const [n, c] of Object.entries(files)) sendRaw(uploadScript(`/usr/local/bin/${n}`, new TextEncoder().encode(c), "755"));
-    await run("true");
+    await run("true"); check();
   }
   useLinux.setState({ hostfs });
   sendRaw(`${guestNetSetup(mode)}; mkdir -p /root/work && cd /root/work\n`);
@@ -180,14 +184,15 @@ export function boot(screen: HTMLElement | null): Promise<void> {
   if (booting) return booting;
   const settings = useLinux.getState().settings;
   useLinux.setState({ status: "booting", error: undefined, resumed: false, bytesIn: 0, bytesOut: 0 });
-  const t0 = performance.now();
-  booting = (async () => {
+  const t0 = performance.now(); const id = ++bootId;
+  const check = () => { if (id !== bootId) throw new Error("Stopped before Linux finished starting"); };
+  const mine: Promise<void> = (async () => {
     const saved = settings.autosave ? await idbGet<SavedMachine>(SAVED_KEY).catch(() => undefined) : undefined;
     const memoryMb = saved?.memoryMb ?? settings.memoryMb;
     const mode = saved?.network ?? settings.network;
     const net = netDeviceConfig(mode, settings);
-    const { V86 } = await import("v86");
-    transcript = ""; demux = new BridgeDemux();
+    const { V86 } = await import("v86"); check();
+    transcript = new SerialTranscript(); demux = new BridgeDemux(); decoder = new SerialDecoder(); rx = [];
     const v = new V86({
       wasm_path: wasmUrl,
       bios: { url: "/linux/seabios.bin" }, vga_bios: { url: "/linux/vgabios.bin" }, bzimage: { url: "/linux/bzImage" },
@@ -201,24 +206,26 @@ export function boot(screen: HTMLElement | null): Promise<void> {
     useLinux.setState({ net: { mode, state: mode === "off" ? "off" : "unknown" }, settings: { ...settings, memoryMb, network: mode } });
     let buf = ""; let loggedIn = !!saved;
     v.add_listener("serial0-output-byte", ((b: number) => {
+      if (emu !== v) return;
       onByte(b);
       if (!loggedIn) { buf = (buf + String.fromCharCode(b)).slice(-200); if (buf.endsWith("login: ")) { loggedIn = true; v.serial0_send("root\n"); } }
     }) as never);
     if (saved) {
       await new Promise<void>((res) => v.add_listener("emulator-started", (() => res()) as never));
       push("\r\n[resumed the saved machine]\r\n"); sendRaw("\n");
-      await waitFor(() => /% $/.test(transcript), 30_000, "The saved machine didn't answer");
+      check(); await waitFor(() => { check(); return /% $/.test(transcript.text); }, 30_000, "The saved machine didn't answer");
       useLinux.setState({ status: "ready", resumed: true, bootMs: Math.round(performance.now() - t0), startedAt: Date.now(), hostfs: true });
       await refreshNet();
     } else {
-      await waitFor(() => /\/root% $/.test(transcript), 90_000, "Linux didn't reach a shell in 90 s");
+      await waitFor(() => { check(); return /\/root% $/.test(transcript.text); }, 90_000, "Linux didn't reach a shell in 90 s");
       useLinux.setState({ status: "ready", bootMs: Math.round(performance.now() - t0), startedAt: Date.now() });
-      await setupGuest(mode);
+      await setupGuest(mode, check);
     }
-    if (pending) { const p = pending; pending = null; await sendFiles(p.files); if (p.run) send(`${p.run}\n`); }
-  })().catch((e) => { useLinux.setState({ status: "error", error: (e as Error).message }); void emu?.destroy().catch(() => {}); emu = null; throw e; })
-    .finally(() => { booting = null; });
-  return booting;
+    check();
+    if (pending) { const p = pending; pending = null; await sendQueued(p.files, p.run); }
+  })().catch((e) => { if (id !== bootId) return; useLinux.setState({ status: "error", error: (e as Error).message }); void emu?.destroy().catch(() => {}); emu = null; throw e; })
+    .finally(() => { if (booting === mine) booting = null; });
+  booting = mine; return mine;
 }
 
 async function waitFor(ok: () => boolean, ms: number, why: string) {
@@ -228,10 +235,10 @@ async function waitFor(ok: () => boolean, ms: number, why: string) {
 /** Run one command and capture its output and exit code. */
 export async function run(cmd: string, timeoutMs = 60_000): Promise<{ output: string; code: number }> {
   if (!emu || useLinux.getState().status !== "ready") throw new Error("The Linux sandbox isn't running");
-  const id = uid("r").replace(/\W/g, ""); const start = transcript.length;
+  const id = uid("r").replace(/\W/g, ""); const from = transcript.mark();
   sendRaw(markedCommand(cmd, id));
-  await waitFor(() => readMarked(transcript.slice(Math.max(0, start - 64)), id) !== undefined, timeoutMs, `\`${cmd}\` didn't finish in ${Math.round(timeoutMs / 1000)} s`);
-  return readMarked(transcript.slice(Math.max(0, start - 64)), id)!;
+  await waitFor(() => readMarked(transcript.since(from - 64), id) !== undefined, timeoutMs, `\`${cmd}\` didn't finish in ${Math.round(timeoutMs / 1000)} s`);
+  return readMarked(transcript.since(from - 64), id)!;
 }
 
 const CHUNK = 4 * 1024 * 1024;
@@ -241,11 +248,12 @@ export async function sendFiles(files: Record<string, string | Uint8Array>, onPr
   if (!emu) throw new Error("The Linux sandbox isn't running");
   const { hostfs, settings } = useLinux.getState();
   const limit = hostfs ? maxUploadBytes(settings.memoryMb) : MAX_UPLOAD_BYTES;
-  const written: string[] = [];
+  const written: string[] = []; const dests = vmPaths(Object.keys(files));
+  try {
   for (const [path, content] of Object.entries(files)) {
     const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
     if (bytes.length > limit) throw new Error(`${path} is ${(bytes.length / 1048576).toFixed(1)} MB — the limit is ${Math.round(limit / 1048576)} MB${hostfs ? ` with ${settings.memoryMb} MB of RAM (raise the VM's memory for bigger files)` : ""}`);
-    const dest = vmPath(path); const mode = /\.(?:sh|bash)$/.test(path) ? "755" : "644";
+    const dest = dests.get(path)!; const mode = /\.(?:sh|bash)$/.test(path) ? "755" : "644";
     if (!hostfs) { sendRaw(uploadScript(dest, bytes, mode)); written.push(dest); continue; }
     const tmp = `/.up-${uid("u").replace(/\W/g, "")}`;
     const progress = (done: number) => { const t: Transfer = { name: path, done, total: bytes.length, dir: "up" }; useLinux.setState({ transfer: t }); onProgress?.(t); };
@@ -263,10 +271,10 @@ export async function sendFiles(files: Record<string, string | Uint8Array>, onPr
     }
     const h = await run(`chmod ${mode} ${shQuote(dest)}; rm -f ${src}; sha256sum ${shQuote(dest)}`, 120_000);
     const got = /^([0-9a-f]{64})/m.exec(h.output)?.[1];
-    if (got !== want) { useLinux.setState({ transfer: undefined }); throw new Error(`${path} arrived corrupted in the VM (sha256 ${got ?? "missing"} ≠ ${want})`); }
+    if (got !== want) throw new Error(`${path} arrived corrupted in the VM (sha256 ${got ?? "missing"} ≠ ${want})`);
     written.push(dest);
   }
-  useLinux.setState({ transfer: undefined });
+  } finally { useLinux.setState({ transfer: undefined }); }
   if (written.length && !hostfs) await run("true"); // the shell has processed every upload once this returns
   return written;
 }
@@ -293,9 +301,14 @@ export async function downloadFile(path: string): Promise<{ name: string; bytes:
 /** Files handed over from elsewhere are waiting for the VM to boot. */
 export const hasQueuedFiles = () => pending !== null;
 
+/** Copy handed-over files in, then run their command; a failed copy is reported in the terminal and leaves the VM running. */
+async function sendQueued(files: Record<string, string>, runCmd?: string) {
+  try { await sendFiles(files); if (runCmd) send(`${runCmd}\n`); } catch (e) { push(`\r\n[files not copied: ${(e as Error).message}]\r\n`); }
+}
+
 /** Hand files (and optionally a command) to the sandbox; they're copied in as soon as it's running. */
 export function queueFiles(files: Record<string, string>, runCmd?: string) {
-  if (emu && useLinux.getState().status === "ready") { void sendFiles(files).then(() => { if (runCmd) send(`${runCmd}\n`); }); return; }
+  if (emu && useLinux.getState().status === "ready") { void sendQueued(files, runCmd); return; }
   pending = { files, run: runCmd };
 }
 
@@ -314,7 +327,7 @@ export async function shutdown(opts: { save?: boolean } = {}) {
       saved = true;
     } catch (e) { push(`\r\n[couldn't save the machine: ${(e as Error).message}]\r\n`); }
   }
-  emu = null; pending = null;
+  bootId++; booting = null; emu = null; pending = null;
   useLinux.setState({ status: "off", bootMs: undefined, startedAt: undefined, net: { mode: "off", state: "off" }, hasSavedMachine: saved || useLinux.getState().hasSavedMachine, transfer: undefined });
   await v?.destroy().catch(() => {});
   push(saved ? "\r\n[machine saved — it resumes on the next boot]\r\n" : "\r\n[sandbox powered off]\r\n");
