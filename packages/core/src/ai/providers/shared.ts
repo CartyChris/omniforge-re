@@ -6,6 +6,9 @@ export const redactKey = (s: string, key?: string) => {
   return out.replace(/(sk-[A-Za-z0-9_-]{6})[A-Za-z0-9_-]+/g, "$1…[REDACTED]").replace(/(AIza[0-9A-Za-z_-]{4})[0-9A-Za-z_-]+/g, "$1…[REDACTED]");
 };
 
+/** The connection closed in the middle of an answer: reported, so half an answer is never taken for a finished one. */
+export const cutOff = (cfg: ProviderConfig) => new ProviderError(`${cfg.label} closed the connection before the answer was finished`, undefined, cfg.id, true);
+
 export function joinUrl(base: string, path: string) {
   return base.replace(/\/+$/, "") + "/" + path.replace(/^\/+/, "");
 }

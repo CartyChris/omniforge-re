@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { strToU8, zipSync } from "fflate";
 import { createProject, exportProject } from "@omniforge/core";
-import { readBackup, restoreBackup } from "./backup";
+import { buildBackup, checkBackup, readBackup, restoreBackup } from "./backup";
 import { db } from "./storage";
 import { useApp, type ProjectIndexItem } from "./store";
 
@@ -18,6 +18,23 @@ describe("backup", () => {
   it("a truncated file changes nothing and says so", () => {
     const zip = zipSync({ "a.omniforge.zip": exportProject(proj("Alpha")) });
     expect(() => readBackup(zip.slice(0, zip.length - 40))).toThrow(/Nothing was changed/);
+  });
+  it("the check counts what is new, newer and already here, and changes nothing", async () => {
+    const here = await useApp.getState().newProject("Here"); const old = await useApp.getState().newProject("Old");
+    const later = { ...old, updatedAt: "2999-01-01T00:00:00.000Z", workspace: { ...old.workspace, files: { "a.txt": "1" } } };
+    const run = { run: { id: "run_x" }, events: [], blobs: {} };
+    const zip = zipSync({ "1.omniforge.zip": exportProject(here), "2.omniforge.zip": exportProject(later), "3.omniforge.zip": exportProject(proj("New")), "history/run_x.json": strToU8(JSON.stringify(run)), "history/bad.json": strToU8("{") });
+    const c = await checkBackup(zip);
+    expect(c.projects.map((p) => [p.name, p.state, p.files])).toEqual([["Here", "here", 0], ["Old", "newer", 1], ["New", "new", 0]]);
+    expect(c).toMatchObject({ runs: 1, newRuns: 1, unreadable: ["history/bad.json"] });
+    expect(useApp.getState().projects.map((p) => p.name)).toEqual(["Old", "Here"]);
+  });
+  it("an export holds projects another tab added, and names the ones it could not read", async () => {
+    const other = proj("Other tab");
+    await db.set(`project:${other.id}`, other); await db.set("projects:index", [{ id: other.id, name: other.name }, { id: "prj_gone", name: "Unreadable" }]);
+    const b = await buildBackup();
+    expect(readBackup(b.bytes).projects.map((p) => p.project.name)).toEqual(["Other tab"]);
+    expect(b.missing).toEqual(["Unreadable"]);
   });
   it("does not replace the open project's newer, not yet saved edits", async () => {
     const p = { ...proj("Alpha"), updatedAt: "2026-01-02T00:00:00.000Z" };

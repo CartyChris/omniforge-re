@@ -22,10 +22,12 @@ import { Dialog, DialogContent, Dropdown, DropdownContent, DropdownItem, Dropdow
 import { Logo } from "./Logo";
 import { Onboarding } from "./Onboarding";
 import { PageBoundary } from "./PageBoundary";
+import { NewProjectDialog, askNewProject } from "./NewProjectDialog";
+import { rankPalette } from "./paletteRank";
 
 /* ----------------------------- project switcher ----------------------------- */
 function ProjectSwitcher() {
-  const { project, projects, openProject, newProject } = useApp();
+  const { project, projects, openProject } = useApp();
   const nav = useNavigate();
   return (
     <Dropdown>
@@ -39,7 +41,7 @@ function ProjectSwitcher() {
         <DropdownLabel>Projects</DropdownLabel>
         {projects.slice(0, 12).map((p) => <DropdownItem key={p.id} onSelect={() => openProject(p.id)}><span className="truncate">{p.name}</span>{p.id === project?.id && <Check className="ml-auto size-3.5 text-accent" />}</DropdownItem>)}
         <DropdownSep />
-        <DropdownItem onSelect={async () => { const name = window.prompt("Project name", "New project"); if (name) { await newProject(name); toast.success(`Created “${name}”`); nav("/analyze"); } }}><Plus className="size-4" />New project…</DropdownItem>
+        <DropdownItem onSelect={askNewProject}><Plus className="size-4" />New project…</DropdownItem>
         <DropdownItem onSelect={() => nav("/applications")}><FolderPlus className="size-4" />Manage projects</DropdownItem>
       </DropdownContent>
     </Dropdown>
@@ -145,38 +147,40 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: 
   const invs = (project?.investigations ?? []) as any[];
   const hits = useMemo(() => (q.trim().length >= 3 ? searchInvestigations(invs as Investigation[], q, 12) : []), [q, invs]);
   return (
-    <Command.Dialog open={open} onOpenChange={setOpen} label="Command palette" className="fixed inset-0 z-[80] flex items-start justify-center bg-black/60 p-4 pt-[12vh] backdrop-blur-[2px]" shouldFilter onClick={() => setOpen(false)}>
+    <Command.Dialog open={open} onOpenChange={setOpen} label="Command palette" className="fixed inset-0 z-[80] flex items-start justify-center bg-black/60 p-4 pt-[12vh] backdrop-blur-[2px]" filter={rankPalette} onClick={() => setOpen(false)}>
       <div className="glass-float w-full max-w-xl overflow-hidden rounded-2xl border border-line-strong bg-elevated shadow-[var(--shadow-pop)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2 border-b border-line px-4"><Search className="size-4 text-muted" /><Command.Input value={q} onValueChange={setQ} placeholder="Type a URL, a GitHub repo, or search commands…" className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint" /><button type="button" onClick={() => setOpen(false)} onKeyDown={(e) => { if (e.key === "Enter") e.stopPropagation(); /* else the list runs its selected command */ }} className="-mr-2 grid size-10 shrink-0 place-items-center rounded-lg text-muted transition hover:text-fg" aria-label="Close"><Kbd className="hidden sm:inline-flex">esc</Kbd><X className="size-4 sm:hidden" /></button></div>
         <Command.List className="max-h-[60vh] overflow-y-auto p-2">
-          <Command.Empty className="px-3 py-8 text-center text-sm text-muted">No matches.</Command.Empty>
+          {/* content hits are force-mounted, so the list does not count them */}
+          {hits.length === 0 && <Command.Empty className="px-3 py-8 text-center text-sm text-muted">No matches. Try a page name, an action, or paste a URL or owner/repo.</Command.Empty>}
           {(detected.websites.length > 0 || detected.repos.length > 0) && (
             <Command.Group heading="Do it now" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">
-              {detected.websites.length > 0 && <Item value={`analyze ${q}`} keywords={[q]} onSelect={() => { setOpen(false); analyzeWebsites(detected.websites, {}).then((id) => { void id; nav("/analyze"); }); }} icon={<Zap className="size-4 text-accent" />}>Analyze {detected.websites.length > 1 ? `${detected.websites.length} websites` : detected.websites[0]}</Item>}
-              {detected.repos.length > 0 && <Item value={`rip ${q}`} keywords={[q]} onSelect={() => go(`/repo-rip?repos=${encodeURIComponent(detected.repos.join("\n"))}`)} icon={<Zap className="size-4 text-teal" />}>Repo Rip {detected.repos.join(", ")}</Item>}
+              {detected.websites.length > 0 && <Item value="analyze" match={[q]} onSelect={() => { setOpen(false); analyzeWebsites(detected.websites).then((id) => nav(`/analyze?job=${id}`), (e) => toast.error((e as Error).message)); }} icon={<Zap className="size-4 text-accent" />}>Analyze {detected.websites.length > 1 ? `${detected.websites.length} websites` : detected.websites[0]}</Item>}
+              {detected.repos.length > 0 && <Item value="rip" match={[q]} onSelect={() => go(`/repo-rip?repos=${encodeURIComponent(detected.repos.join("\n"))}`)} icon={<Zap className="size-4 text-teal" />}>Repo Rip {detected.repos.join(", ")}</Item>}
             </Command.Group>
           )}
           <Command.Group heading="Go to" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">
-            {NAV.map((n) => <Item key={n.id} value={`go ${n.label} ${n.desc}`} onSelect={() => go(n.to)} icon={<n.icon className="size-4 text-muted" />} hint={<span className="flex gap-1"><Kbd>g</Kbd><Kbd>{n.chord}</Kbd></span>}>{n.label}<span className="ml-2 hidden text-xs text-faint sm:inline">{n.desc}</span></Item>)}
+            {NAV.map((n) => <Item key={n.id} value={`go ${n.id}`} match={[n.label, n.short ?? "", n.desc]} onSelect={() => go(n.to)} icon={<n.icon className="size-4 text-muted" />} hint={<span className="flex gap-1"><Kbd>g</Kbd><Kbd>{n.chord}</Kbd></span>}>{n.label}<span className="ml-2 hidden text-xs text-faint sm:inline">{n.desc}</span></Item>)}
           </Command.Group>
           <Command.Group heading="Actions" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">
-            <Item value="toggle theme dark light" onSelect={() => { patchSettings({ theme: settings.theme === "dark" ? "light" : "dark" }); setOpen(false); }} icon={settings.theme === "dark" ? <Sun className="size-4 text-muted" /> : <Moon className="size-4 text-muted" />}>Switch to {settings.theme === "dark" ? "light" : "dark"} theme</Item>
-            <Item value="toggle local only privacy" onSelect={() => { patchSettings({ localOnly: !settings.localOnly }); setOpen(false); toast(settings.localOnly ? "Cloud models allowed" : "Local-only mode on"); }} icon={<ShieldCheck className="size-4 text-muted" />}>{settings.localOnly ? "Allow cloud models" : "Go local-only (privacy mode)"}</Item>
-            <Item value="show quick start checklist onboarding" onSelect={() => { setQuickStartHidden(false); go("/"); }} icon={<ListChecks className="size-4 text-muted" />}>Show quick start</Item>
-            <Item value="pair desktop companion bridge connect" onSelect={() => go("/integrations")} icon={<Plug className="size-4 text-muted" />}>Pair the desktop companion</Item>
-            <Item value="keyboard shortcuts help hotkeys ?" onSelect={() => { setOpen(false); window.dispatchEvent(new CustomEvent(SHORTCUTS_EVENT)); }} icon={<Keyboard className="size-4 text-muted" />} hint={<Kbd>?</Kbd>}>Keyboard shortcuts</Item>
-            <Item value="new project" onSelect={async () => { const name = window.prompt("Project name", "New project"); if (name) { await useApp.getState().newProject(name); setOpen(false); } }} icon={<Plus className="size-4 text-muted" />}>New project…</Item>
+            <Item value="theme" match={[`Switch to ${settings.theme === "dark" ? "light" : "dark"} theme`, "", "toggle theme dark light"]} onSelect={() => { patchSettings({ theme: settings.theme === "dark" ? "light" : "dark" }); setOpen(false); }} icon={settings.theme === "dark" ? <Sun className="size-4 text-muted" /> : <Moon className="size-4 text-muted" />}>Switch to {settings.theme === "dark" ? "light" : "dark"} theme</Item>
+            <Item value="local-only" match={[settings.localOnly ? "Allow cloud models" : "Go local-only (privacy mode)", "", "toggle local only privacy"]} onSelect={() => { patchSettings({ localOnly: !settings.localOnly }); setOpen(false); toast(settings.localOnly ? "Cloud models allowed" : "Local-only mode on"); }} icon={<ShieldCheck className="size-4 text-muted" />}>{settings.localOnly ? "Allow cloud models" : "Go local-only (privacy mode)"}</Item>
+            <Item value="quick-start" match={["Show quick start", "", "checklist onboarding"]} onSelect={() => { setQuickStartHidden(false); go("/"); }} icon={<ListChecks className="size-4 text-muted" />}>Show quick start</Item>
+            <Item value="pair" match={["Pair the desktop companion", "", "bridge connect"]} onSelect={() => go("/integrations")} icon={<Plug className="size-4 text-muted" />}>Pair the desktop companion</Item>
+            <Item value="shortcuts" match={["Keyboard shortcuts", "", "help hotkeys ?"]} onSelect={() => { setOpen(false); window.dispatchEvent(new CustomEvent(SHORTCUTS_EVENT)); }} icon={<Keyboard className="size-4 text-muted" />} hint={<Kbd>?</Kbd>}>Keyboard shortcuts</Item>
+            <Item value="new-project" match={["New project", "", "create"]} onSelect={() => { setOpen(false); askNewProject(); }} icon={<Plus className="size-4 text-muted" />}>New project…</Item>
           </Command.Group>
-          {invs.length > 0 && <Command.Group heading="Investigations" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">{invs.slice(0, 8).map((i) => <Item key={i.id} value={`investigation ${i.name} ${i.targets?.[0]?.value}`} onSelect={() => go(`/investigations/${i.id}`)} icon={<Search className="size-4 text-muted" />} hint={<span className="text-xs text-faint">{ago(i.startedAt)}</span>}>{i.name}</Item>)}</Command.Group>}
+          {invs.length > 0 && <Command.Group heading="Investigations" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">{(q.trim() ? invs : invs.slice(0, 8)).map((i) => <Item key={i.id} value={`investigation ${i.id}`} match={[i.name, i.targets?.[0]?.value ?? "", "investigation"]} onSelect={() => go(`/investigations/${i.id}`)} icon={<Search className="size-4 text-muted" />} hint={<span className="text-xs text-faint">{ago(i.startedAt)}</span>}>{i.name}</Item>)}</Command.Group>}
           {hits.length > 0 && <Command.Group forceMount heading="Search results" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">{hits.map((h) => <Item key={`${h.investigationId} ${h.chunkId}`} forceMount value={`hit ${h.investigationId} ${h.chunkId}`} onSelect={() => go(`/investigations/${h.investigationId}?tab=${CHUNK_TAB[h.kind]}`)} icon={<Search className="size-4 text-muted" />} hint={<span className="shrink-0 rounded bg-overlay px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-faint">{h.kind}</span>}><span className="block truncate">{h.label}<span className="ml-2 text-xs text-faint">{h.investigationName}</span></span><span className="block truncate text-xs text-muted">{h.snippet}</span></Item>)}</Command.Group>}
-          {projects.length > 1 && <Command.Group heading="Switch project" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">{projects.map((p) => <Item key={p.id} value={`project ${p.name}`} onSelect={() => { openProject(p.id); setOpen(false); }} icon={<FolderPlus className="size-4 text-muted" />}>{p.name}</Item>)}</Command.Group>}
+          {projects.length > 1 && <Command.Group heading="Switch project" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-faint">{projects.map((p) => <Item key={p.id} value={`project ${p.id}`} match={[p.name, "", "switch project"]} onSelect={() => { openProject(p.id); setOpen(false); }} icon={<FolderPlus className="size-4 text-muted" />}>{p.name}</Item>)}</Command.Group>}
         </Command.List>
       </div>
     </Command.Dialog>
   );
 }
-function Item({ children, icon, hint, onSelect, value, keywords, forceMount }: { children: React.ReactNode; icon?: React.ReactNode; hint?: React.ReactNode; onSelect: () => void; value: string; keywords?: string[]; forceMount?: boolean }) {
-  return <Command.Item value={value} keywords={keywords} forceMount={forceMount} onSelect={onSelect} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm outline-none data-[selected=true]:bg-overlay">{icon}<span className="min-w-0 flex-1 truncate">{children}</span>{hint}</Command.Item>;
+/** `value` must be unique (two items sharing one are highlighted together and Enter opens the first); `match` is what the search looks at, see rankPalette. */
+function Item({ children, icon, hint, onSelect, value, match, forceMount }: { children: React.ReactNode; icon?: React.ReactNode; hint?: React.ReactNode; onSelect: () => void; value: string; match?: string[]; forceMount?: boolean }) {
+  return <Command.Item value={value} keywords={match} forceMount={forceMount} onSelect={onSelect} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm outline-none data-[selected=true]:bg-overlay">{icon}<span className="min-w-0 flex-1 truncate">{children}</span>{hint}</Command.Item>;
 }
 
 /* ----------------------------- approvals ----------------------------- */
@@ -234,7 +238,7 @@ export function Shell() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); return; }
       const t = e.target as HTMLElement;
-      if (t.closest("input, textarea, select, [contenteditable=true], .monaco-editor") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t.closest("input, textarea, select, [contenteditable=true], .monaco-editor, [role=dialog], [role=menu], [role=listbox]") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (g) { g = false; clearTimeout(timer); const hit = NAV.find((n) => n.chord === e.key.toLowerCase()); if (hit) { e.preventDefault(); nav(hit.to); } return; }
       if (e.key === "g") { g = true; timer = setTimeout(() => (g = false), 900); }
       if (e.key === "/") { e.preventDefault(); setPalette(true); }
@@ -309,6 +313,7 @@ export function Shell() {
 
       <CommandPalette open={palette} setOpen={setPalette} />
       <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
+      <NewProjectDialog />
       <Celebrate />
       <RunFinishedNotices />
       <ApprovalDialog />

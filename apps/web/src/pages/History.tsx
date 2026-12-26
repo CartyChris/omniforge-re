@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { ArrowLeft, FileDiff, GitBranch, History as HistoryIcon, RotateCcw, Search, Trash2, Upload, Undo2 } from "lucide-react";
+import { ArrowLeft, FileDiff, GitBranch, History as HistoryIcon, RotateCcw, Search, ShieldCheck, Trash2, Upload, Undo2 } from "lucide-react";
 import { describeEvent, lineDiff, textAt, type TraceEvent, type TraceRun } from "@omniforge/core";
 import { journal, flushJournal } from "@/lib/trace";
 import { useRuns } from "@/lib/runs";
 import { useApp } from "@/lib/store";
 import { branchChat, pointBefore, previewRewind, restoreFile, rewindWorkspace, type RewindPreview } from "@/lib/history";
+import { checkBackup, restoreBackup, type BackupCheck } from "@/lib/backup";
 import { ago, cn, fmtBytes } from "@/lib/utils";
 import { exportRunZip, readWork, runMarkdown, slug, type RunExport } from "@/lib/exportWork";
 import { ExportMenu, type ExportOption } from "@/components/ui/ExportMenu";
@@ -39,10 +40,24 @@ export default function History() {
     } catch (e) { toast.error(`That file is not a run export: ${(e as Error).message}`); }
   };
 
+  const [backup, setBackup] = useState<{ name: string; bytes: Uint8Array; check: BackupCheck } | null>(null); const [restoring, setRestoring] = useState(false);
+  const openBackup = async (f: File) => {
+    setBackup(null);
+    try { const bytes = new Uint8Array(await f.arrayBuffer()); setBackup({ name: f.name, bytes, check: await checkBackup(bytes) }); }
+    catch (e) { toast.error(`${f.name}: ${(e as Error).message}`); }
+  };
+  const restoreIt = async () => {
+    if (!backup) return; setRestoring(true);
+    try { const r = await restoreBackup(backup.bytes); toast.success(`Restored ${r.projects} project(s)${r.skipped ? ` (${r.skipped} already up to date)` : ""} and ${r.runs} recorded run(s)`); setBackup(null); }
+    catch (e) { toast.error((e as Error).message); }
+    finally { setRestoring(false); reload(); }
+  };
+
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
       <SectionTitle title="History" sub="Every AI run, tool call and file change, kept in this browser. Scrub any run to any point, see each file's diff, restore a version, rewind the whole workspace, or branch a chat. Nothing here is lost when you switch sections or reload."
-        right={<label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[13px] text-muted hover:text-fg"><Upload className="size-4" />Import run<input type="file" accept="application/json,.json,.zip" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></label>} />
+        right={<div className="flex flex-wrap gap-2"><label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[13px] text-muted focus-within:ring-2 focus-within:ring-accent hover:text-fg"><ShieldCheck className="size-4" />Check a backup<input type="file" accept="application/zip" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void openBackup(f); e.target.value = ""; }} /></label><label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-[13px] text-muted hover:text-fg"><Upload className="size-4" />Import run<input type="file" accept="application/json,.json,.zip" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ""; }} /></label></div>} />
+      {backup && <BackupReport name={backup.name} check={backup.check} busy={restoring} onRestore={() => void restoreIt()} onClose={() => setBackup(null)} />}
       <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_1fr]">
         <Card className={cn(selected && "hidden lg:block")}>
           <CardHeader className="flex-col items-stretch gap-2">
@@ -63,6 +78,26 @@ export default function History() {
           : <Card className="hidden lg:block"><EmptyState icon={<HistoryIcon className="size-5" />} title="Pick a run" body="Its text, tool calls and file changes appear here, with a slider to see any point of it." /></Card>}
       </div>
     </div>
+  );
+}
+
+const BACKUP_STATE = { new: { tone: "ok", label: "will be added" }, newer: { tone: "warn", label: "newer than yours" }, here: { tone: "neutral", label: "already up to date" } } as const;
+
+/** What a backup file holds and what restoring it would do; nothing changes until Restore. */
+function BackupReport({ name, check, busy, onRestore, onClose }: { name: string; check: BackupCheck; busy: boolean; onRestore: () => void; onClose: () => void }) {
+  const todo = check.projects.filter((p) => p.state !== "here").length + check.newRuns;
+  return (
+    <Card role="region" aria-label="Backup check" data-testid="backup-check">
+      <CardHeader><CardTitle className="min-w-0 break-words">{name}</CardTitle></CardHeader>
+      <CardBody className="space-y-3 text-[13px]">
+        <p role="status">{check.projects.length} project{check.projects.length === 1 ? "" : "s"} and {check.runs} recorded run{check.runs === 1 ? "" : "s"} can be read{check.runs ? ` (${check.newRuns} not here yet)` : ""}. {todo ? "Nothing has changed yet." : "Everything readable is already here."}</p>
+        {check.projects.length > 0 && <ul className="max-h-60 divide-y divide-line overflow-y-auto">{check.projects.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center gap-2 py-2"><span className="min-w-0 flex-1 truncate">{p.name}</span><span className="text-xs text-faint">{p.files} file{p.files === 1 ? "" : "s"}, changed {new Date(p.updatedAt).toLocaleString()}</span><Badge tone={BACKUP_STATE[p.state].tone}>{BACKUP_STATE[p.state].label}</Badge></li>))}</ul>}
+        {check.projects.some((p) => p.state === "newer") && <p className="text-muted">Where the backup is newer, your current version is kept as a separate project.</p>}
+        {check.unreadable.length > 0 && <p className="break-words text-bad">{check.unreadable.length} item{check.unreadable.length === 1 ? " is" : "s are"} damaged or from a newer version and can't be restored: {check.unreadable.slice(0, 5).join(", ")}{check.unreadable.length > 5 ? "…" : ""}</p>}
+        <div className="flex gap-2">{todo > 0 && <Button size="sm" variant="primary" loading={busy} onClick={onRestore}>Restore</Button>}<Button size="sm" variant="ghost" disabled={busy} onClick={onClose}>Close</Button></div>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -118,7 +153,7 @@ function RunView({ id, onBack, onChanged }: { id: string; onBack: () => void; on
     const r = await rewindWorkspace(g, "before the last restore"); onChanged();
     toast.success(`Undone (${r.changed} file${r.changed === 1 ? "" : "s"}).`);
   };
-  const planRewind = async () => { if (!at || !run.projectId) return; setBusy(true); try { setPreview(await previewRewind(run.projectId, at.g)); } finally { setBusy(false); } };
+  const planRewind = async () => { if (!at || !run.projectId) return; setBusy(true); try { setPreview(await previewRewind(run.projectId, at.g)); } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); } };
   const doRewind = async () => {
     if (!at) return; setBusy(true);
     try {

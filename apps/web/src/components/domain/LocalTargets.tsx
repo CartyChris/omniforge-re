@@ -1,3 +1,4 @@
+import { ConfirmDialog, type Confirmation } from "@/components/workspace/ConfirmDialog";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AppWindow, FolderOpen, FolderPlus, Lock, Microscope, ScanSearch, Trash2 } from "lucide-react";
@@ -22,7 +23,7 @@ export function LocalTargets() {
   const [pkg, setPkg] = useState("");
   const [pathInput, setPathInput] = useState("");
   const [ops, setOps] = useState<ReaOpInfo[]>([]);
-  const [op, setOp] = useState("inspect-artifact");
+  const [op, setOp] = useState("inspect-artifact"); const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const reaOk = bridgeInfo?.rea?.status === "available";
 
   const refresh = async () => { try { const r = await listRoots(); setRoots(r); if (!r.find((x) => x.id === root)) setRoot(r[0]?.id ?? ""); } catch { /* shown via connection state */ } };
@@ -45,6 +46,7 @@ export function LocalTargets() {
 
   return (
     <Card>
+      <ConfirmDialog ask={confirming} onClose={() => setConfirming(null)} />
       <CardHeader><CardTitle>On this computer</CardTitle><Badge tone="ok" dot>Desktop connected</Badge></CardHeader>
       <CardBody className="space-y-5">
         <div className="space-y-2">
@@ -73,7 +75,11 @@ export function LocalTargets() {
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
               <div className="min-w-44 flex-1"><Select label="REA operation" value={op} onValueChange={setOp} options={(ops.length ? ops : [{ id: "inspect-artifact", label: "Package / resource inventory", kind: "static" as const, accepts: "" }]).map((o) => ({ value: o.id, label: o.label, hint: o.kind === "native-provider" ? "launches tool" : undefined }))} /></div>
-              <Button variant="soft" disabled={!selected || !pkg || !reaOk} title={reaOk ? "Run REA (reverse-engineering agent)" : "REA isn't installed — set it up in Integrations"} onClick={async () => { const o = ops.find((x) => x.id === op); if (!o) return; if (o.kind === "native-provider" && !window.confirm(`${o.label} launches a native analysis tool (Hopper/Ghidra/IDA) on your machine. Continue?`)) return; const id = await runRea(selected!.id, pkg, o, pkg.split("/").pop() || pkg, o.kind === "native-provider"); nav(`/analyze?job=${id}`); }}>Run REA</Button>
+              <Button variant="soft" disabled={!selected || !pkg || !reaOk} title={reaOk ? "Run REA (reverse-engineering agent)" : "REA isn't installed — set it up in Integrations"} onClick={() => {
+                const o = ops.find((x) => x.id === op); if (!o) return;
+                const start = async () => { const id = await runRea(selected!.id, pkg, o, pkg.split("/").pop() || pkg, o.kind === "native-provider"); nav(`/analyze?job=${id}`); };
+                if (o.kind === "native-provider") setConfirming({ title: `Run ${o.label}?`, body: "It launches a native analysis tool (Hopper, Ghidra or IDA) on your machine.", action: "Run", run: () => void start() }); else void start();
+              }}>Run REA</Button>
             </div>
             {!reaOk && <p className="text-xs text-warn">REA isn't installed. <button className="underline" onClick={() => nav("/integrations")}>Install it</button> (you approve every step).</p>}
           </div>

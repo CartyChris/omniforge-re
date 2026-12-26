@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ndjson, OpenAICompatProvider, sseLines, type ChatEvent, type ProviderConfig } from "../src/index.js";
+import { AnthropicProvider, ndjson, OllamaProvider, OpenAICompatProvider, sseLines, type ChatEvent, type ProviderConfig } from "../src/index.js";
 import { retryAfterSeconds } from "../src/ai/providers/shared.js";
 
 const enc = new TextEncoder();
@@ -54,5 +54,23 @@ describe("rate limits", () => {
     const p = all(new OpenAICompatProvider(cfg, f as unknown as typeof fetch).chat(req(c.signal)));
     setTimeout(() => c.abort(), 10);
     await expect(p).rejects.toMatchObject({ name: "AbortError" }); expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a connection that drops mid-answer", () => {
+  const cfg = (kind: ProviderConfig["kind"]): ProviderConfig => ({ id: "p", label: "Test", kind, baseUrl: "https://x.test/v1", local: false, enabled: true });
+  const req = { model: "m", messages: [{ role: "user" as const, content: "hi" }] };
+  const run = async (p: { chat(r: typeof req): AsyncGenerator<ChatEvent> }) => { let text = ""; let error = ""; try { for await (const e of p.chat(req)) if (e.type === "text") text += e.text; } catch (e) { error = (e as Error).message; } return { text, error }; };
+  const f = (s: string) => (async () => body(s)) as unknown as typeof fetch;
+  const cut = { text: "half", error: "Test closed the connection before the answer was finished" };
+
+  it("is an error after the partial text, for every wire format", async () => {
+    expect(await run(new OpenAICompatProvider(cfg("openai-compat"), f('data: {"choices":[{"delta":{"content":"half"}}]}\n\n')))).toEqual(cut);
+    expect(await run(new AnthropicProvider(cfg("anthropic"), f('data: {"type":"content_block_start","index":0,"content_block":{"type":"text"}}\n\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"half"}}\n\n')))).toEqual(cut);
+    expect(await run(new OllamaProvider(cfg("ollama"), f('{"message":{"content":"half"}}\n')))).toEqual(cut);
+  });
+  it("is not reported when the stream says it ended, with or without a finish reason", async () => {
+    expect(await run(new OpenAICompatProvider(cfg("openai-compat"), f('data: {"choices":[{"delta":{"content":"all"}}]}\n\ndata: [DONE]\n\n')))).toEqual({ text: "all", error: "" });
+    expect(await run(new OpenAICompatProvider(cfg("openai-compat"), f('data: {"choices":[{"delta":{"content":"all"},"finish_reason":"stop"}]}')))).toEqual({ text: "all", error: "" });
   });
 });

@@ -1,6 +1,6 @@
 /**
  * When and how finely a 3D background draws (no three.js or DOM here, so it can be unit-tested on its own). A background is decoration
- * that may stay on for hours: it draws at most FPS_MAX frames a second whatever the display's refresh rate, slows down when the window
+ * that may stay on for hours: it draws about FPS_MAX frames a second whatever the display's refresh rate, slows down when the window
  * loses focus and rests after BLUR_REST_MS without it, and gives up resolution on a GPU that cannot keep up.
  */
 export const DPR_MAX = 1.5;
@@ -12,8 +12,8 @@ export const BLUR_REST_MS = 60_000;
 /** Shares of the full pixel ratio, best first. */
 export const QUALITY_STEPS = [1, 0.7, 0.5] as const;
 
-/** Whether a new frame is due (1 ms of slack, because frames land slightly early). */
-export const frameDue = (sinceLast: number, fps: number = FPS_MAX) => sinceLast >= 1000 / fps - 1;
+/** Whether a new frame is due. The slack covers frames landing early, and lets a 75 Hz display draw every frame instead of every other one. */
+export const frameDue = (sinceLast: number, fps: number = FPS_MAX) => sinceLast >= 1000 / fps - 4;
 
 /** The canvas pixel ratio for a host of w × h CSS pixels at a quality step. */
 export function pixelRatio(dpr: number, w: number, h: number, step = 0): number {

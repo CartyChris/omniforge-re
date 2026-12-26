@@ -29,6 +29,7 @@ import { checkAnswer, judgeFor, missionOf, patchScope, prepareTurn, scopeOf, set
 import { asRun, finishRun, runByScope, runNote, runSteps, runText, startRun, steerRun, stopRun, useRunByScope, useRuns, type RunStep } from "@/lib/runs";
 import { STATUS_NOTE, stripStatusNote } from "@/lib/recovery";
 import { useDraft } from "@/lib/draft";
+import { followAfterScroll } from "@/lib/followScroll";
 
 const picked = (items: ComposerItem[]): PickedFile[] => items.filter((i) => i.file).map((i) => ({ path: i.path, file: i.file! }));
 type Mode = "single" | "orchestrator" | "quick";
@@ -61,6 +62,13 @@ const SUGGEST: Record<Mode, { emoji: string; text: string; desc: string }[]> = {
 };
 /** Enter that only confirms an IME word. Safari (and the Mac app) reports it after the composition ended, marked by key code 229. */
 const composing = (e: React.KeyboardEvent) => e.nativeEvent.isComposing || e.keyCode === 229;
+/** Attachments of the messages sent in this tab, so Regenerate and Edit & resend send the same files again (the chat only stores their names). */
+const sentFiles = new Map<string, { items: ComposerItem[]; anyway: boolean }>();
+const rememberFiles = (id: string, items: ComposerItem[], anyway: boolean) => {
+  if (!items.length) return;
+  sentFiles.set(id, { items, anyway });
+  if (sentFiles.size > 20) sentFiles.delete(sentFiles.keys().next().value!); // the oldest: images can be large
+};
 /** The user's text without the "📎 files" note added when it was sent. */
 const stripNote = (s: string) => s.replace(/\n\n📎 [^\n]*$/u, "");
 function download(name: string, text: string) {
@@ -137,15 +145,17 @@ export default function ChatPage() {
   const atEnd = useRef(true); const lastTop = useRef(0); const [away, setAway] = useState(false);
   const onLogScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) atEnd.current = true; else if (el.scrollTop < lastTop.current) atEnd.current = false;
+    atEnd.current = followAfterScroll(atEnd.current, lastTop.current, { top: el.scrollTop, height: el.scrollHeight, client: el.clientHeight });
     lastTop.current = el.scrollTop; setAway(!atEnd.current);
   };
   const toLatest = () => { atEnd.current = true; setAway(false); end.current?.scrollIntoView({ block: "end" }); };
-  useEffect(() => { toLatest(); }, [viewId]);
+  useEffect(() => { toLatest(); }, [viewId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (atEnd.current) end.current?.scrollIntoView({ block: "end" }); }, [active?.messages.length, live?.text, live?.steps.length]);
+  /** Back to the message box, except on touch screens, where that would open the keyboard over the answer. */
+  const focusBox = () => { if (!window.matchMedia("(pointer: coarse)").matches) input.current?.focus(); };
   // Send becomes Stop in place: hand focus back to the message box, so a second Enter or Space cannot stop the answer
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => { if (form.current?.contains(document.activeElement)) input.current?.focus(); }, [!!live]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sendBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (sendBtn.current && document.activeElement === sendBtn.current) focusBox(); }, [!!live]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (active?.mode) setMode(active.mode); }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = (id: string, f: (c: Chat) => Chat, title?: string) => mutate((p) => {
@@ -179,18 +189,19 @@ export default function ChatPage() {
    * `o.extra`: attachments for this turn when it is a steer (the composer's own attachments are used otherwise).
    * Returns the answer and token usage (null when nothing ran or it was stopped) so Mission "Run until done" can drive turns.
    */
-  const send = async (raw: string, base?: Msg[], chatId?: string, o: { tools?: Record<string, MissionToolImpl>; auto?: boolean; extra?: { items: ComposerItem[]; anyway: boolean }; /** continue this cut-off answer instead of asking something new */ cont?: Msg } = {}): Promise<{ text: string; input: number; output: number } | null> => {
+  const send = async (raw: string, base?: Msg[], chatId?: string, o: { tools?: Record<string, MissionToolImpl>; auto?: boolean; extra?: { items: ComposerItem[]; anyway: boolean }; /** continue this cut-off answer instead of asking something new */ cont?: Msg; /** called once nothing stops the message from going out */ onSent?: () => void } = {}): Promise<{ text: string; input: number; output: number } | null> => {
     const q = raw.trim(); const model = usable.find((m) => modelKey(m) === modelId) as ModelInfo | undefined;
     const id = chatId ?? (isNew ? activeId! : active?.id ?? draftId);
     // one answer at a time per chat (another chat can run meanwhile)
     if (q && !model && !runByScope(id)) { toast.error(usable.length ? "Pick a model first." : "No chat model is available yet: models are still loading, or none is set up (Connect)."); return null; }
-    if (!q || runByScope(id) || !model || att.busy) return null;
+    if (q && att.busy) { toast.info("Attachments are still being prepared. Send again in a moment."); return null; }
+    if (!q || runByScope(id) || !model) return null;
     const extra = o.extra; const cont = o.cont;
     const fl = extra?.items ?? (base || o.auto || cont ? [] : att.items);
     const anyway = extra ? extra.anyway : att.sendAnyway;
     const vc = visionCheck(fl, model);
     if (!vc.ok && !anyway) { toast.error(`${vc.message} Pick a vision-capable model, choose “Include images anyway”, or remove the images.`); return null; }
-    setActiveId(id);
+    o.onSent?.(); setActiveId(id);
     // read the conversation fresh from the store: automatic mission turns run back to back
     const stored = ((useApp.getState().project?.conversations ?? []) as Chat[]).find((c) => c.id === id)?.messages ?? [];
     // Continue: the conversation up to the cut-off answer (without its status note); the rest is joined onto that answer
@@ -198,6 +209,7 @@ export default function ChatPage() {
     const attachedNote = fl.length ? `\n\n📎 ${fl.length === 1 ? fl[0]!.path : `${fl.length} files`}` : "";
     const composed = composeMessage(q, fl);
     const userMsg: Msg = { id: uid("m"), role: "user", content: q + attachedNote, at: new Date().toISOString() };
+    rememberFiles(userMsg.id, fl, anyway);
     const chatTitle = ((useApp.getState().project?.conversations ?? []) as Chat[]).find((c) => c.id === id)?.title ?? q.slice(0, 60);
     if (!cont) save(id, (c) => ({ ...c, mode, messages: [...(base ?? c.messages), userMsg] }), q.slice(0, 60));
     setPvMsg(null); let next: (() => void) | null = null;
@@ -287,7 +299,7 @@ export default function ChatPage() {
       const stopped = (e as Error).name === "AbortError"; const note = stopped ? (useRuns.getState().runs[run.id]?.steer as { text: string; items: ComposerItem[] } | null) : null;
       status = stopped ? "stopped" : "error"; failure = stopped ? (note ? "steered" : undefined) : (e as Error).message;
       if (!stopped) toast.error((e as Error).message);
-      const tag = `_(${note ? "steered" : stopped ? "stopped" : `error: ${(e as Error).message}`})_`;
+      const tag = `_(${note ? "steered" : stopped ? "stopped" : `error: ${(e as Error).message.replace(/\s+/g, " ")}`})_`; // one line, or Continue would not recognise it
       const failedSteps = steps.map((s) => (s.status === "running" ? { ...s, status: "failed" as const } : s));
       let partial: Msg = { id: uid("m"), role: "assistant", content: `${acc}${acc ? "\n\n" : ""}${tag}`, model: `${model.provider}/${model.id}`, at: new Date().toISOString(), trace: failedSteps, mode, runId: run.id };
       if (cont) save(id, (c) => ({ ...c, messages: c.messages.map((m) => { if (m.id !== cont.id) return m; partial = { ...m, content: `${stitchContinuation(stripStatusNote(m.content), acc)}\n\n${tag}`, trace: [...(m.trace ?? []), ...failedSteps], contRuns: [...(m.contRuns ?? []), run.id] }; return partial; }) }));
@@ -352,20 +364,24 @@ export default function ChatPage() {
     const errs = consoleLog.current.filter((l) => l.level === "error").map((l) => `- ${l.text}`);
     return errs.length ? `Fix these errors from the preview console:\n${errs.slice(-20).join("\n")}` : "Check the code for errors and fix them (the preview console showed none).";
   };
-  /** `sent` runs once the message really goes out, so an edit is not thrown away when it can't be sent. */
-  const submit = (q: string, base?: Msg[], sent?: () => void) => {
+  const submit = (q: string, base?: Msg[], o?: Parameters<typeof send>[3]) => {
     if (liveRun) { if (q.trim()) toast.info("An answer is still being written. Your text is kept: send it when the answer is done, or use Steer."); return; }
-    const go = () => { if (modelId) sent?.(); void send(q, base); };
+    const go = () => void send(q, base, undefined, o);
     if (mode === "orchestrator") guard(go); else go();
   };
   const scopeId = active?.id ?? activeId ?? draftId;
   const scope = useScope(scopeId);
   const compaction = scope.compactions.at(-1);
   const compactAfter = compaction ? shown.reduce((at, m, i) => (compaction.removed.includes(m.id) ? i : at), -1) : -1;
-  const resend = (i: number, q: string) => { if (q.trim()) submit(q, shown.slice(0, i), () => setEditing(null)); };
+  /** Ask message `i` again (as `q`) with the files it was sent with. An edit stays open until it really goes out. */
+  const resend = (i: number, q: string) => {
+    if (!q.trim()) return;
+    const m = shown[i]!; const extra = sentFiles.get(m.id); const lost = !extra && stripNote(m.content) !== m.content;
+    submit(q, shown.slice(0, i), { extra, onSent: () => { setEditing(null); if (lost) toast.warning("The files attached to this message are not loaded any more, so this answer can't read them. Attach them again to include them."); } });
+  };
   /** Carry on a cut-off answer from where it stopped; the rest is joined onto the same message. */
   const continueAnswer = (m: Msg) => { const go = () => void send(CONTINUE_PROMPT, undefined, undefined, { cont: m }); if (mode === "orchestrator") guard(go); else go(); };
-  const regenerate = () => { const j = shown.findLastIndex((m) => m.role === "user"); if (j >= 0) submit(stripNote(shown[j]!.content), shown.slice(0, j)); };
+  const regenerate = () => { const j = shown.findLastIndex((m) => m.role === "user"); if (j >= 0) resend(j, stripNote(shown[j]!.content)); };
   const pick = (item: SlashItem) => { setText(expandSlash(text, item)); setMenuIdx(0); input.current?.focus(); };
   const savePrompt = () => { const { prompts: ps, name } = addPrompt(text); setPrompts(ps); toast.success(`Saved: type /${name} to use it`); };
   const dropPrompt = (name: string) => { const ps = prompts.filter((p) => p.name !== name); savePrompts(ps); setPrompts(ps); };
@@ -404,7 +420,7 @@ export default function ChatPage() {
             <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5" data-testid="chat-list">
               {listed.map((c) => <li key={c.id} className="group flex items-center gap-0.5" data-testid="chat-item">
                 {renaming?.id === c.id
-                  ? <Input autoFocus aria-label="Chat name" value={renaming.title} onChange={(e) => setRenaming({ id: c.id, title: e.target.value })} onBlur={rename} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); rename(); } else if (e.key === "Escape") setRenaming(null); }} className="h-8 min-w-0 flex-1 text-[13px]" />
+                  ? <Input autoFocus aria-label="Chat name" value={renaming.title} onChange={(e) => setRenaming({ id: c.id, title: e.target.value })} onBlur={rename} onKeyDown={(e) => { if (composing(e)) return; if (e.key === "Enter") { e.preventDefault(); rename(); } else if (e.key === "Escape") setRenaming(null); }} className="h-8 min-w-0 flex-1 text-[13px]" />
                   : <button onClick={() => setActiveId(c.id)} onDoubleClick={() => setRenaming({ id: c.id, title: c.title })} title={c.title} className={cn("min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left text-[13px]", c.id === active?.id ? "bg-overlay text-fg" : "text-muted hover:text-fg")}>{c.mode === "orchestrator" ? <Network className="mr-1.5 inline size-3.5 align-[-2px]" /> : <Bot className="mr-1.5 inline size-3.5 align-[-2px]" />}{c.title}</button>}
                 <Button size="icon-sm" variant="ghost" aria-label={`${c.pinned ? "Unpin" : "Pin"} chat ${c.title}`} aria-pressed={!!c.pinned} title={c.pinned ? "Unpin" : "Pin to top"} className={cn("w-6", c.pinned ? "text-accent" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100")} onClick={() => save(c.id, (x) => ({ ...x, pinned: !x.pinned }))}>{c.pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}</Button>
                 <span className="flex opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
@@ -468,7 +484,7 @@ export default function ChatPage() {
               {live && <div className="flex gap-3" aria-live="off" data-testid="chat-live"><div className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">{liveMode === "orchestrator" ? <Network className="size-4" /> : <Bot className="size-4" />}</div><div className="min-w-0 max-w-[85%] space-y-2 rounded-2xl border border-line bg-bg px-3.5 py-2.5 text-sm leading-relaxed"><Trace steps={live.steps} open />{live.text ? <Markdown text={live.text} /> : <span className="text-faint">{live.steps.length ? "Working…" : "Thinking…"}</span>}<p className="border-t border-line pt-1 text-[11px] text-faint">Keeps going if you switch sections; every step is saved to History.</p></div></div>}
               <div ref={end} />
             </div>
-            {away && <div className="relative"><Button type="button" size="sm" variant="secondary" icon={<ArrowDown className="size-3.5" />} className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 shadow-lg" onClick={toLatest}>Jump to latest</Button></div>}
+            {away && <div className="relative"><Button type="button" size="sm" variant="secondary" icon={<ArrowDown className="size-3.5" />} className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 shadow-lg" onClick={() => { toLatest(); focusBox(); }}>Jump to latest</Button></div>}
             <AttachmentTray att={att} model={selected} switchTo={visionAlt && visionAlt !== selected ? visionAlt : undefined} onSwitch={(m) => setModelId(modelKey(m))} prefix="chat" className="border-t border-line px-3 pt-2" />
             {live && <form className="space-y-1.5 border-t border-line bg-elevated px-3 py-2" aria-label="Steer the answer" data-testid="chat-steer" onSubmit={(e) => { e.preventDefault(); steerNow(steer); }}>
               <div className="flex items-center gap-2"><Navigation className="size-4 shrink-0 text-accent" aria-hidden="true" /><Input aria-label="Steer" placeholder="Steer while it writes, e.g. use a blue theme (paste screenshots too)" value={steer} onChange={(e) => setSteer(e.target.value)} onPaste={steerAtt.onPaste} className="h-8 flex-1 text-[13px]" /><Button type="submit" size="sm" variant="primary" disabled={!steer.trim() || steerAtt.busy}>Steer</Button></div>
@@ -476,7 +492,7 @@ export default function ChatPage() {
               {chips}
             </form>}
             {!live && pvFiles.length > 0 && <div className="border-t border-line px-3 pt-2">{chips}</div>}
-            <form ref={form} className="relative flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
+            <form className="relative flex items-end gap-2 border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
               <input ref={fileRef} type="file" multiple hidden aria-label="Attach files" onChange={async (e) => { if (e.target.files) await att.pick(e.target.files); e.target.value = ""; }} />
               <Button type="button" size="icon" variant="ghost" aria-label="Attach files" title="Attach files (or drop them here)" onClick={() => fileRef.current?.click()}><Paperclip className="size-4" /></Button>
               {menuOpen && <ul id="chat-slash-menu" role="listbox" aria-label="Commands and saved prompts" className="absolute inset-x-3 bottom-full z-20 mb-1 max-h-64 overflow-y-auto rounded-xl border border-line bg-bg p-1 shadow-lg">
@@ -495,7 +511,7 @@ export default function ChatPage() {
                 if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(text); }
               }} />
               {text.trim() && !text.startsWith("/") && <Button type="button" size="icon" variant="ghost" aria-label="Save as prompt" title="Save as prompt (reuse it with /name)" onClick={savePrompt}><BookmarkPlus className="size-4" /></Button>}
-              {live ? <Button type="button" variant="danger" size="icon" aria-label="Stop" onClick={() => { if (liveRun) stopRun(liveRun.id); }}><StopCircle className="size-4" /></Button> : <Button type="submit" variant="primary" size="icon" aria-label="Send" disabled={!text.trim() || !modelId || blockedImages || att.busy} title={blockedImages ? "The selected model can't read images" : att.busy ? "Preparing attachments…" : undefined}><Send className="size-4" /></Button>}
+              {live ? <Button ref={sendBtn} type="button" variant="danger" size="icon" aria-label="Stop" onClick={(e) => { if (liveRun && e.detail < 2) stopRun(liveRun.id); /* the 2nd click of a double-click on Send lands here */ }}><StopCircle className="size-4" /></Button> : <Button ref={sendBtn} type="submit" variant="primary" size="icon" aria-label="Send" disabled={!text.trim() || !modelId || blockedImages || att.busy} title={blockedImages ? "The selected model can't read images" : att.busy ? "Preparing attachments…" : undefined}><Send className="size-4" /></Button>}
             </form>
           </Card>
           {pvOpen && <Card className={cn("relative min-h-0 flex-col overflow-hidden lg:flex lg:h-auto", mobileTab === "preview" ? "flex h-[72dvh]" : "hidden")} data-testid="chat-preview">

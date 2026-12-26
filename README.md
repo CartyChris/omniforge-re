@@ -39,7 +39,7 @@ Two apps, one engine and one project format:
 - **15 moving 3D scenes** (new: Nebula, Rain, Underwater, Dunes, Snow, Helix) and **liquid glass** panels (Frosted,
   Liquid, Clear, Tinted, Smoked, with a strength slider). Text on glass stays readable; this is measured on rendered pixels.
 - **One version everywhere:** CI checks the web app, Mac app and Claude artifact against each other. The artifact now
-  has Computer use, the glass styles and all 18 backgrounds. It also ships as **one HTML file**
+  has Computer use, the glass styles and all 20 backgrounds. It also ships as **one HTML file**
   ([`omniforge-portable.html`](https://github.com/CartyChris/omniforge-re/releases/latest/download/omniforge-portable.html),
   or [/portable.html](https://omniforge-re.vercel.app/portable.html)) that runs from disk on a phone or computer with
   your own Anthropic, OpenAI, OpenRouter, Gemini or local model key, kept only in that browser.

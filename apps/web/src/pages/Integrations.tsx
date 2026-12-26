@@ -40,6 +40,11 @@ function useToken(key: string) {
   return { has, refresh };
 }
 
+/** Only say "disconnected" when the stored token is really gone. */
+async function disconnect(label: string, work: () => Promise<unknown>) {
+  try { await work(); toast.success(`${label} disconnected`); } catch (e) { toast.error(`${label} is still connected, because its token could not be deleted: ${(e as Error).message}`); }
+}
+
 function GitHubCard() {
   const { settings, patchSettings } = useApp(); const { has, refresh } = useToken(GH_KEY);
   const [token, setToken] = useState(""); const [busy, setBusy] = useState(false);
@@ -52,7 +57,7 @@ function GitHubCard() {
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Github className="size-4" />GitHub</CardTitle>{has ? <Badge tone="ok" dot>{settings.github.login ?? "connected"}</Badge> : <Badge>not connected</Badge>}</CardHeader>
       <CardBody className="space-y-3">
         <p className="text-[13px] text-muted">Used to read private repos in Repo Rip and to create repos and commit generated code. Commits are only made after you approve each one.</p>
-        {has ? <div className="flex gap-2"><Button variant="secondary" icon={<Unplug className="size-4" />} onClick={async () => { await vault.del(GH_KEY); patchSettings({ github: {} }); await refresh(); toast.success("GitHub disconnected"); }}>Disconnect</Button></div>
+        {has ? <div className="flex gap-2"><Button variant="secondary" icon={<Unplug className="size-4" />} onClick={() => disconnect("GitHub", async () => { await vault.del(GH_KEY); patchSettings({ github: {} }); await refresh(); })}>Disconnect</Button></div>
           : <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void connect(); }}><Field label="Personal access token" hint={<>Create a fine-grained token with <b>Contents: read/write</b> and <b>Administration: write</b> (to create repos) — or a classic token with <code>repo</code>. <a className="text-accent underline" target="_blank" rel="noopener noreferrer" href="https://github.com/settings/personal-access-tokens/new">Create one</a></>}><Input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="github_pat_…" /></Field><Button type="submit" variant="primary" loading={busy} disabled={token.trim().length < 20}>Verify & save</Button></form>}
         <p className="text-xs text-faint">Stored encrypted on this device; sent only to api.github.com.</p>
       </CardBody></Card>
@@ -73,7 +78,7 @@ function VercelCard() {
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Triangle className="size-4" />Vercel</CardTitle>{has ? <Badge tone="ok" dot>connected</Badge> : <Badge>not connected</Badge>}</CardHeader>
       <CardBody className="space-y-3">
         <p className="text-[13px] text-muted">Deploy generated apps. A deployment only counts as live after its URL is fetched and returns a healthy response.</p>
-        {has ? <div className="space-y-3">{teams.length > 0 && <Field label="Deploy under"><Select value={settings.vercel.teamId ?? "personal"} onValueChange={(v) => patchSettings({ vercel: { teamId: v === "personal" ? undefined : v } })} options={[{ value: "personal", label: "Personal account" }, ...teams.map((t) => ({ value: t.id, label: t.name }))]} /></Field>}<Button variant="secondary" icon={<Unplug className="size-4" />} onClick={async () => { await vault.del(VC_KEY); patchSettings({ vercel: {} }); await refresh(); toast.success("Vercel disconnected"); }}>Disconnect</Button></div>
+        {has ? <div className="space-y-3">{teams.length > 0 && <Field label="Deploy under"><Select value={settings.vercel.teamId ?? "personal"} onValueChange={(v) => patchSettings({ vercel: { teamId: v === "personal" ? undefined : v } })} options={[{ value: "personal", label: "Personal account" }, ...teams.map((t) => ({ value: t.id, label: t.name }))]} /></Field>}<Button variant="secondary" icon={<Unplug className="size-4" />} onClick={() => disconnect("Vercel", async () => { await vault.del(VC_KEY); patchSettings({ vercel: {} }); await refresh(); })}>Disconnect</Button></div>
           : <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void connect(); }}><Field label="Access token" hint={<><a className="text-accent underline" target="_blank" rel="noopener noreferrer" href="https://vercel.com/account/tokens">Create a token</a> with the narrowest scope that works.</>}><Input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="vercel token" /></Field><Button type="submit" variant="primary" loading={busy} disabled={token.trim().length < 20}>Verify & save</Button></form>}
         <p className="text-xs text-faint">Stored encrypted on this device; sent only to api.vercel.com.</p>
       </CardBody></Card>
@@ -92,7 +97,7 @@ function NetlifyCard() {
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Globe className="size-4" />Netlify</CardTitle>{has ? <Badge tone="ok" dot>connected</Badge> : <Badge>not connected</Badge>}</CardHeader>
       <CardBody className="space-y-3">
         <p className="text-[13px] text-muted">Deploy a static or already-built site (uploaded as a ZIP — no build step runs). It only counts as live after its URL answers.</p>
-        {has ? <Button variant="secondary" icon={<Unplug className="size-4" />} onClick={async () => { await vault.del(NL_KEY); await refresh(); toast.success("Netlify disconnected"); }}>Disconnect</Button>
+        {has ? <Button variant="secondary" icon={<Unplug className="size-4" />} onClick={() => disconnect("Netlify", async () => { await vault.del(NL_KEY); await refresh(); })}>Disconnect</Button>
           : <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void connect(); }}><Field label="Netlify token" hint={<><a className="text-accent underline" target="_blank" rel="noopener noreferrer" href="https://app.netlify.com/user/applications#personal-access-tokens">Create a token</a> (User settings → Applications) with a short expiry.</>}><Input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="nfp_…" /></Field><Button type="submit" variant="primary" loading={busy} disabled={token.trim().length < 20}>Verify & save</Button></form>}
         <p className="text-xs text-faint">Stored encrypted on this device; sent only to api.netlify.com (via the OmniForge forwarder or the desktop app).</p>
       </CardBody></Card>
@@ -115,7 +120,7 @@ function CloudflareCard() {
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Cloud className="size-4" />Cloudflare Pages</CardTitle>{has ? <Badge tone="ok" dot>connected</Badge> : <Badge>not connected</Badge>}</CardHeader>
       <CardBody className="space-y-3">
         <p className="text-[13px] text-muted">Direct Upload of a static or already-built site (no build step, no Pages Functions). It only counts as live after its URL answers.</p>
-        {has ? <Button variant="secondary" icon={<Unplug className="size-4" />} onClick={async () => { await vault.del(CF_KEY); await vault.del(CF_ACCOUNT_KEY); await refresh(); toast.success("Cloudflare disconnected"); }}>Disconnect</Button>
+        {has ? <Button variant="secondary" icon={<Unplug className="size-4" />} onClick={() => disconnect("Cloudflare", async () => { await vault.del(CF_KEY); await vault.del(CF_ACCOUNT_KEY); await refresh(); })}>Disconnect</Button>
           : <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
             <Field label="Cloudflare API token" hint={<><a className="text-accent underline" target="_blank" rel="noopener noreferrer" href="https://dash.cloudflare.com/profile/api-tokens">Create a token</a> with only <b>Account → Cloudflare Pages → Edit</b>.</>}><Input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="API token" /></Field>
             <Field label="Cloudflare account ID" hint="On the dashboard's account overview (32 hex characters)."><Input autoComplete="off" spellCheck={false} value={account} onChange={(e) => setAccount(e.target.value)} placeholder="0123456789abcdef0123456789abcdef" /></Field>

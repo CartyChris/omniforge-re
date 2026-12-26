@@ -22,27 +22,30 @@ export function useComposerAttachments(o: { disabled?: boolean; maxFiles?: numbe
   /** The user chose to send images to a model without vision (reset whenever the attachments are cleared). */
   const [sendAnyway, setSendAnyway] = useState(false);
   const live = useRef(items); live.current = items;
+  /** Files being prepared right now: a second paste or drop must count them against the limits too. */
+  const inFlight = useRef(0);
   useEffect(() => () => live.current.forEach((i) => i.url && URL.revokeObjectURL(i.url)), []);
   const max = o.maxFiles ?? ATTACHMENT_LIMITS.maxFiles;
 
   const add = useCallback(async (picked: PickedFile[], source: ComposerAttachment["source"] = "pick") => {
     if (!picked.length) return;
-    const room = Math.max(0, max - live.current.length);
+    const room = Math.max(0, max - live.current.length - inFlight.current);
     if (picked.length > room) toast.error(`Only ${max} attachments per message — ${picked.length - room} not added`);
     const take = picked.slice(0, room);
-    setPending((n) => n + take.length);
+    setPending((n) => n + take.length); inFlight.current += take.length;
     try {
       const out = await Promise.all(take.map(async (p, i) => {
         const name = source === "paste" ? pastedName(p.file, i) : p.path;
         const a = await fileToAttachment(p.file, name, source).finally(() => setPending((n) => n - 1));
         return { ...a, file: p.file, path: name, url: urlFor(a) } as ComposerItem;
       }));
-      const imgs = live.current.filter((x) => x.kind === "image").length;
-      let allowed = ATTACHMENT_LIMITS.maxImages - imgs;
+      let allowed = ATTACHMENT_LIMITS.maxImages - live.current.filter((x) => x.kind === "image" && !x.error).length;
       const kept = out.map((a) => (a.kind === "image" && !a.error ? (allowed-- > 0 ? a : { ...a, error: `More than ${ATTACHMENT_LIMITS.maxImages} images in one message` }) : a));
       for (const a of kept.filter((x) => x.error)) toast.error(`${a.name}: ${a.error}`);
+      live.current = [...live.current, ...kept]; // before the next render, for an add that finishes right after this one
       setItems((cur) => [...cur, ...kept]);
     } catch (e) { toast.error((e as Error).message); }
+    finally { inFlight.current -= take.length; }
   }, [max]);
 
   const onPaste = useCallback((e: React.ClipboardEvent) => {
@@ -63,7 +66,8 @@ export function useComposerAttachments(o: { disabled?: boolean; maxFiles?: numbe
       if (o.disabled || !Array.from(e.dataTransfer.types).includes("Files")) return;
       e.preventDefault();
       const dt = e.dataTransfer;
-      void add(await collectFiles(dt.items?.length ? dt.items : dt.files), "drop");
+      try { void add(await collectFiles(dt.items?.length ? dt.items : dt.files), "drop"); }
+      catch (err) { toast.error(`Couldn't read the dropped files: ${(err as Error).message}`); }
     },
     "data-dragging": dragging || undefined,
   }), [add, dragging, o.disabled]);

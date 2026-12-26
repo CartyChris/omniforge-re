@@ -26,7 +26,7 @@ const RULES: SecretRule[] = [
     name: "assignment",
     re: /\b([A-Z0-9_]*(SECRET|PASSWORD|PASSWD|TOKEN|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*)\s*[:=]\s*["']?([^\s"'`]{6,})["']?/gi,
   },
-  { name: "url-credentials", re: /\b([a-z][a-z0-9+.-]*:\/\/)([^\s:/@]+):([^\s@/]+)@/gi },
+  { name: "url-credentials", re: /\b([a-z][a-z0-9+.-]{0,20}:\/\/)([^\s:/@]+):([^\s@/]+)@/gi },
 ];
 
 export function redactSecrets(text: string): { text: string; found: string[] } {

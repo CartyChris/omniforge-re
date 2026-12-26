@@ -1,4 +1,5 @@
 import type { Graph, GraphEdge, GraphNode, Investigation } from "../schema.js";
+import { pageKey } from "../crawl/sitemap.js";
 import { hashStr } from "../util/index.js";
 import type { Facts } from "./facts.js";
 
@@ -22,9 +23,10 @@ export function buildGraph(inv: Pick<Investigation, "pages" | "assets" | "techno
   for (const p of inv.pages) {
     node({ id: p.id, type: "page", label: pathLabel(p.url), data: { url: p.url, status: p.status, depth: p.depth, title: p.title } });
   }
+  const pageByKey = new Map(inv.pages.map((p) => [pageKey(p.url), p])); // links may spell the page another way (/about/, ?utm_…)
   for (const p of inv.pages) {
     for (const l of p.links) {
-      const t = pageByUrl.get(l.split("#")[0]!);
+      const t = pageByUrl.get(l.split("#")[0]!) ?? pageByKey.get(pageKey(l));
       if (t && t.id !== p.id) edge(p.id, t.id, "links");
     }
   }

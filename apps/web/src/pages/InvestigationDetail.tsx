@@ -62,7 +62,8 @@ export default function InvestigationDetail() {
           </div>
         </div>
         {confirmDelete && <div role="alertdialog" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-bad/30 bg-bad/10 p-3 text-sm"><span>Delete “{inv.name}” and its evidence? Exported copies are not affected.</span><span className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>Keep</Button><Button size="sm" variant="danger" onClick={() => { removeInvestigation(inv.id); nav("/investigations"); }}>Delete</Button></span></div>}
-        {inv.status === "interrupted" && <div className="rounded-xl border border-warn/30 bg-warn/10 p-3 text-[13px] text-warn">This analysis was interrupted (page closed or connection lost). What was captured is kept below; re-run to complete it.</div>}
+        {inv.status === "interrupted" && <div className="rounded-xl border border-warn/30 bg-warn/10 p-3 text-[13px] text-warn">This analysis was interrupted (page closed or connection lost){inv.pages.length ? ". What was captured is kept below; re-run to complete it." : " before its results arrived, so there is nothing to show yet. Re-run to complete it."}</div>}
+        {(inv.status === "cancelled" || inv.status === "error") && inv.limitations[0] && <div role="status" className="rounded-xl border border-warn/30 bg-warn/10 p-3 text-[13px] text-warn">{inv.limitations[0]}</div>}
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="-mx-4 px-4 sm:mx-0 sm:px-0">{tabs.filter((t) => t.show !== false).map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}{t.count !== undefined && <Badge className="ml-1.5">{t.count}</Badge>}</TabsTrigger>)}</TabsList>
           <div className="pt-4">

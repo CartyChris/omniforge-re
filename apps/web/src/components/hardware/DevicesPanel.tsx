@@ -9,6 +9,13 @@ const id4 = (n?: number) => (n === undefined ? "—" : `0x${hexByte(n, 4)}`);
 const bytesOf = (v: DataView) => new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
 const cancelled = (e: unknown) => (e as Error).name === "NotFoundError"; // the user closed the chooser
 
+/** True once the panel has been left: a device that finishes opening after that is closed again. */
+function useGone() {
+  const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
+  return gone;
+}
+
 /* ---------------- WebUSB ---------------- */
 export function UsbPanel() {
   const [usb] = useState(() => (navigator as any).usb); // read once: the API object is a per-page singleton
@@ -66,6 +73,7 @@ export function HidPanel() {
   const [mon, setMon] = useState<any | null>(null);
   const [reports, setReports] = useState<{ t: number; id: number; bytes: Uint8Array }[]>([]);
   const handler = useRef<((e: any) => void) | null>(null);
+  const gone = useGone();
   useEffect(() => { if (hid?.getDevices) void hid.getDevices().then(setDevices).catch(() => {}); }, [hid]);
   // leaving, or monitoring another device: stop listening and close this one, so other apps can have it. Unplugged: say so.
   useEffect(() => {
@@ -75,7 +83,7 @@ export function HidPanel() {
     hid.addEventListener?.("disconnect", off);
     return () => { hid.removeEventListener?.("disconnect", off); if (h) mon.removeEventListener("inputreport", h); void Promise.resolve(mon.close?.()).catch(() => {}); };
   }, [mon, hid]);
-  if (!hid) return <Unsupported api="WebHID" testId="hid-unsupported" detail="WebHID works in Chrome and Edge on desktop. Keyboards and mice are hidden by the browser for safety; game controllers, macro pads, sensors and custom HID devices work." />;
+  if (!hid) return <Unsupported api="WebHID" testId="hid-unsupported" detail="WebHID works in Chrome and Edge on desktop. Keyboards and mice are hidden by the browser for safety; game controllers, macro pads, sensors and custom HID devices work. In this browser, test a game controller in the Gamepad section instead." />;
   const pick = async () => {
     try { const list = await hid.requestDevice({ filters: [] }); setDevices((l) => [...l, ...list.filter((d: any) => !l.includes(d))]); }
     catch (e) { if (!cancelled(e)) toast.error((e as Error).message); }
@@ -84,6 +92,7 @@ export function HidPanel() {
     if (mon === d) { setMon(null); return; }
     try {
       if (!d.opened) await d.open();
+      if (gone.current) { void d.close?.(); return; }
       const h = (e: any) => setReports((r) => [{ t: Date.now(), id: e.reportId, bytes: new Uint8Array(bytesOf(e.data)) }, ...r].slice(0, 50));
       handler.current = h; d.addEventListener("inputreport", h); setMon(d); setReports([]);
     } catch (e) { toast.error(`Could not open ${d.productName || "the device"}: ${(e as Error).message}`); }
@@ -115,20 +124,24 @@ export function BluetoothPanel() {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (bt?.getAvailability) void bt.getAvailability().then(setAvail).catch(() => setAvail(null)); }, [bt]);
   const [linked, setLinked] = useState(false);
+  const gone = useGone();
   useEffect(() => {
     if (!dev) return;
     const off = () => { setLinked(false); setSvcs((l) => l.map((s) => ({ ...s, chars: s.chars.map((c) => ({ ...c, notifying: false })) }))); };
     dev.addEventListener?.("gattserverdisconnected", off);
     return () => { dev.removeEventListener?.("gattserverdisconnected", off); try { dev.gatt?.disconnect(); } catch { /* gone */ } };
   }, [dev]);
-  if (!bt) return <Unsupported api="Web Bluetooth" testId="bluetooth-unsupported" detail="Web Bluetooth works in Chrome and Edge on desktop and Android (Bluetooth Low Energy / GATT only)." />;
+  if (!bt) return <Unsupported api="Web Bluetooth" testId="bluetooth-unsupported" detail="Web Bluetooth works in Chrome and Edge on desktop and Android (Bluetooth Low Energy / GATT only). The Mac app lists paired Bluetooth devices under Connected devices." />;
   const scan = async () => {
     const custom = extra.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
     setBusy(true);
     try {
       const d = await bt.requestDevice({ acceptAllDevices: true, optionalServices: [...KNOWN_SERVICES, ...custom.map((u) => (/^[0-9a-f]{4}$/.test(u) ? parseInt(u, 16) : u))] });
+      if (gone.current) return;
       setDev(d); setSvcs([]);
-      const server = await d.gatt.connect(); setLinked(true);
+      const server = await d.gatt.connect();
+      if (gone.current) { d.gatt.disconnect(); return; }
+      setLinked(true);
       const list: Svc[] = [];
       for (const s of await server.getPrimaryServices()) {
         let chars: Char[] = [];
@@ -136,7 +149,7 @@ export function BluetoothPanel() {
         list.push({ uuid: s.uuid, chars });
       }
       setSvcs(list);
-    } catch (e) { if (!cancelled(e)) toast.error((e as Error).message); } finally { setBusy(false); }
+    } catch (e) { if (!cancelled(e) && !gone.current) toast.error((e as Error).message); } finally { setBusy(false); }
   };
   const update = (svc: string, uuid: string, patch: Partial<Char>) => setSvcs((l) => l.map((s) => (s.uuid !== svc ? s : { ...s, chars: s.chars.map((c) => (c.uuid === uuid ? { ...c, ...patch } : c)) })));
   const read = async (s: Svc, ch: Char) => { try { update(s.uuid, ch.uuid, { value: new Uint8Array(bytesOf(await ch.c.readValue())) }); } catch (e) { toast.error(`Read failed: ${(e as Error).message}`); } };

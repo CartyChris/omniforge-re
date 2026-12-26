@@ -27,7 +27,8 @@ export async function publishToGitHub(name: string, files: { path: string; data:
   if (!ok) throw new Error("Publishing cancelled.");
   let full = target;
   if (!full) { const r = await github.createRepo(gh, name, { private: o.private !== false, description: o.description }); full = r.full_name; unfilled.set(slot, full); }
-  const c = await github.commitFiles(gh, full!, files, { message: o.message ?? "Initial commit from OmniForge RE" }).catch((e: Error) => {
+  const c = await github.commitFiles(gh, full!, files, { message: o.message ?? "Initial commit from OmniForge RE" }).catch((e: Error & { status?: number }) => {
+    if (e.status === 404) unfilled.delete(slot); // deleted since, or another account is connected: the next try starts over
     throw o.existing ? e : new Error(`The repository ${full} was created, but the files were not committed: ${e.message}. Publish again to finish it; no second repository is made.`);
   });
   if (!o.existing) unfilled.delete(slot);

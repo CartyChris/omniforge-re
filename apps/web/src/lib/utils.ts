@@ -23,6 +23,11 @@ export function download(name: string, data: Blob | Uint8Array | string, type = 
 }
 /** A page's code file failed to load (deleted by a newer deploy, or offline). Each browser words it differently; the CSS one is the bundler's. */
 export const isChunkLoadError = (e: unknown) => /dynamically imported module|Importing a module script failed|Unable to preload CSS|not a valid JavaScript MIME type/i.test(e instanceof Error ? e.message : String(e));
+/** Where a feature's spec goes in the workspace. Never an existing file with other content: two sites can have the same feature, and the user may have edited the first spec. */
+export function specPath(name: string, body: string, files: Record<string, string>): string {
+  const slug = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "") || "feature";
+  for (let n = 1; ; n++) { const p = `features/${slug}${n > 1 ? `-${n}` : ""}.md`; if (!Object.hasOwn(files, p) || files[p] === body) return p; }
+}
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Debounce with a working flush(): runs the pending call immediately (used before switching projects / closing the tab). */
 export function debounce<T extends (...a: any[]) => void>(fn: T, ms: number) {

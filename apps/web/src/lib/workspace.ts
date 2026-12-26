@@ -8,6 +8,7 @@ export interface WorkspaceApi {
   kind: Source["kind"]; label: string; rootId?: string; loading: boolean; error?: string;
   paths: string[]; get(p: string): string | undefined; set(p: string, c: string): void; /** Both return the path actually used. */ add(p: string, c?: string): string; remove(p: string): void; rename(from: string, to: string): string;
   status: "saved" | "saving" | "error"; readonly: Set<string>; skipped: string[]; reload(): void;
+  /** Save pending edits now, and retry any that failed to reach the disk. */ flush(): Promise<void>;
 }
 
 /** One interface over the in-browser project workspace and an approved local folder (desktop). Edits are debounced so typing stays fast. */
@@ -18,7 +19,7 @@ export function useWorkspace(source: Source): WorkspaceApi {
   const [status, setStatus] = useState<WorkspaceApi["status"]>("saved"); const [error, setError] = useState<string>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [local, setLocal] = useState<LocalWorkspace | null>(null); const [loading, setLoading] = useState(false);
-  const rootId = source.kind === "local" ? source.rootId : undefined;
+  const rootId = source.kind === "local" ? source.rootId : undefined; const openRoot = useRef(rootId); openRoot.current = rootId;
 
   useEffect(() => {
     setLocal(null); setError(undefined);
@@ -28,8 +29,8 @@ export function useWorkspace(source: Source): WorkspaceApi {
   }, [rootId]);
 
   const commit = useCallback(async () => {
-    const d = new Map(draft.current); draft.current.clear(); if (!d.size) return;
-    setStatus("saving");
+    const all = new Map(draft.current); const d = new Map(all); draft.current.clear(); if (!d.size && !local?.fs.pending()) return;
+    setStatus("saving"); setError(undefined);
     try {
       if (rootId) {
         if (!local) throw new Error("The folder isn't open, so the last edit was not saved.");
@@ -37,7 +38,11 @@ export function useWorkspace(source: Source): WorkspaceApi {
         for (const [p, c] of d) c === null ? local.fs.remove(p) : local.fs.write(p, c); bump(); await local.fs.flush();
       } else if (projectId) { const saving = updateProject(projectId, (pr) => { const files = { ...pr.workspace.files }; for (const [p, c] of d) c === null ? delete files[p] : (files[p] = c); return { ...pr, workspace: { ...pr.workspace, files } }; }); bump(); await saving; }
       setStatus("saved");
-    } catch (e) { setError((e as Error).message); setStatus("error"); }
+    } catch (e) {
+      // keep unsaved folder edits for "Try again", unless this was the last save of a folder that has since been closed
+      if (rootId && openRoot.current === rootId) for (const [p, c] of all) if (!draft.current.has(p)) draft.current.set(p, c);
+      setError((e as Error).message); setStatus("error");
+    }
   }, [rootId, local, projectId, updateProject]);
   const schedule = useCallback(() => { setStatus("saving"); clearTimeout(timer.current); timer.current = setTimeout(() => void commit(), rootId ? 800 : 350); }, [commit, rootId]);
   // Runs with the old project or folder when either changes, so an edit typed just before switching is saved where it was typed.
@@ -51,11 +56,12 @@ export function useWorkspace(source: Source): WorkspaceApi {
 
   const base = useCallback((): Record<string, string> => (rootId ? Object.fromEntries((local?.fs.list() ?? []).map((p) => [p, local!.fs.read(p) ?? ""])) : project?.workspace.files ?? {}), [rootId, local, project?.workspace.files, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const files = useMemo(() => { const b = { ...base() }; for (const [p, c] of draft.current) c === null ? delete b[p] : (b[p] = c); return b; }, [base, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const paths = useMemo(() => Object.keys(files).sort(), [files]); const get = useCallback((p: string): string | undefined => files[p], [files]); // stable between edits, so search and preview only redo work when a file changed
   const set = (p: string, c: string) => { if (local?.fs.readonly.has(p)) return; draft.current.set(p, c); bump(); schedule(); };
   return {
     kind: source.kind, label: source.kind === "local" ? source.label : project?.name ?? "Project", rootId, loading, error, readonly: local?.fs.readonly ?? new Set(), skipped: local?.skipped ?? [],
-    paths: Object.keys(files).sort(), get: (p) => files[p], set, add: (p, c = "") => { const r = workspacePath(p); const clash = pathClash(Object.keys(files), r); if (clash) throw new Error(clash); set(r, c); return r; }, remove: (p) => { draft.current.set(p, null); bump(); schedule(); },
-    rename: (from, to) => { const t = workspacePath(to); if (t === from) return t; if (local?.fs.readonly.has(from)) throw new Error("This file contains secrets, so it is read-only here."); const clash = pathClash(Object.keys(files), t, from); if (clash) throw new Error(clash); const c = files[from]; if (c === undefined) throw new Error(`${from} no longer exists`); draft.current.set(t, c); draft.current.set(from, null); bump(); schedule(); return t; },
-    status, reload: () => { if (rootId) { setLocal(null); setLoading(true); openLocalWorkspace(rootId).then(setLocal).catch((e) => setError((e as Error).message)).finally(() => setLoading(false)); } else bump(); },
+    paths, get, set, add: (p, c = "") => { const r = workspacePath(p); const clash = pathClash(paths, r); if (clash) throw new Error(clash); set(r, c); return r; }, remove: (p) => { if (local?.fs.readonly.has(p)) throw new Error("This file contains secrets, so it is read-only here."); draft.current.set(p, null); bump(); schedule(); },
+    rename: (from, to) => { const t = workspacePath(to); if (t === from) return t; if (local?.fs.readonly.has(from)) throw new Error("This file contains secrets, so it is read-only here."); const clash = pathClash(paths, t, from); if (clash) throw new Error(clash); const c = files[from]; if (c === undefined) throw new Error(`${from} no longer exists`); draft.current.set(t, c); draft.current.set(from, null); bump(); schedule(); return t; },
+    status, flush: () => { clearTimeout(timer.current); return commit(); }, reload: () => { if (rootId) { setLocal(null); setLoading(true); openLocalWorkspace(rootId).then(setLocal).catch((e) => setError((e as Error).message)).finally(() => setLoading(false)); } else bump(); },
   };
 }

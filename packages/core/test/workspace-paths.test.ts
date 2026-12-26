@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deletesBeforeWrites, pathClash, workspacePath } from "../src/project/project";
+import { deletesBeforeWrites, pathClash, searchFiles, workspacePath } from "../src/project/project";
 
 describe("workspacePath", () => {
   it("tidies what a person types", () => {
@@ -29,4 +29,15 @@ describe("deletesBeforeWrites", () => {
     expect(deletesBeforeWrites(new Map([["App.ts", "x"], ["app.ts", null], ["old.ts", null]]))).toEqual(["app.ts"]);
     expect(deletesBeforeWrites(new Map([["b.ts", "x"], ["a.ts", null]]))).toEqual([]);
   });
+});
+
+describe("searchFiles", () => {
+  const files: Record<string, string> = { "a.ts": "one\r\nTwo Two\r\nthree", "b.ts": "nothing", "min.js": `${"x".repeat(300)}needle${"y".repeat(300)}` };
+  const find = (q: string, limit?: number) => searchFiles(Object.keys(files), (p) => files[p], q, limit);
+  it("finds text whatever its case, once per line, with the right line number", () => {
+    expect(find("two")).toEqual({ matches: [{ path: "a.ts", line: 2, text: "Two Two" }], more: false });
+  });
+  it("keeps the match in view on a very long line", () => { const m = find("needle").matches[0]!; expect(m.text).toContain("needle"); expect(m.text.length).toBeLessThan(170); });
+  it("treats special characters as text and an empty search as nothing", () => { expect(find(".*").matches).toEqual([]); expect(find("  ").matches).toEqual([]); });
+  it("stops at the limit and says there is more", () => { const r = find("n", 1); expect(r.matches).toHaveLength(1); expect(r.more).toBe(true); });
 });

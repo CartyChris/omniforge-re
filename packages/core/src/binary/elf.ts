@@ -39,7 +39,10 @@ export function parseElf(bytes: Uint8Array): BinaryInfo {
   if (shoff && shentsize) {
     try {
       if (shnum === 0) { const s0 = readShdr(0); shnum = s0.size; if (shstrndx === 0xffff) shstrndx = s0.link; }
-      for (let i = 0; i < Math.min(shnum, 4096); i++) shdrs.push(readShdr(i));
+      for (let i = 0; i < Math.min(shnum, 4096); i++) {
+        if (!r.has(shoff + i * shentsize, bits === 64 ? 64 : 40)) { warnings.push("Section headers are truncated"); break; }
+        shdrs.push(readShdr(i));
+      }
       const strtab = shdrs[shstrndx];
       for (const s of shdrs) s.name = strtab && strtab.type === 3 ? r.cstr(strtab.offset + Number(s.name), 256) : "";
     } catch (e) { warnings.push(`Section headers are truncated: ${(e as Error).message}`); }
@@ -68,10 +71,11 @@ export function parseElf(bytes: Uint8Array): BinaryInfo {
   /* ---- symbols ---- */
   const symbols: BinSymbol[] = []; const dynsyms: { name: string; shndx: number; type: number; bind: number; value: number }[] = [];
   const secName = (shndx: number) => (shndx > 0 && shndx < shdrs.length ? shdrs[shndx]!.name : undefined);
+  const symSize = bits === 64 ? 24 : 16; let symBudget = 500_000; // many headers can name the same table
   for (const [idx, s] of shdrs.entries()) {
     if (s.type !== 2 && s.type !== 11) continue;
     const str = shdrs[s.link]; if (!str) continue;
-    const ent = s.entsize || (bits === 64 ? 24 : 16); const n = Math.min(Math.floor(s.size / ent), 200_000);
+    const ent = Math.max(s.entsize, symSize); const n = Math.min(Math.floor(s.size / ent), 200_000, symBudget); symBudget -= n;
     for (let i = 0; i < n; i++) {
       const b = s.offset + i * ent;
       if (!r.has(b, ent)) { warnings.push(`Symbol table ${s.name} is truncated`); break; }
@@ -95,7 +99,7 @@ export function parseElf(bytes: Uint8Array): BinaryInfo {
       for (let guard = 0; guard < 256; guard++) {
         const cnt = r.u16(off + 2), file = r.cstr(str.offset + r.u32(off + 4)), aux = r.u32(off + 8), next = r.u32(off + 12);
         let a = off + aux;
-        for (let j = 0; j < cnt; j++) { const other = r.u16(a + 6), nm = r.cstr(str.offset + r.u32(a + 8)); verNames.set(other, { name: nm, file }); const an = r.u32(a + 12); if (!an) break; a += an; }
+        for (let j = 0; j < Math.min(cnt, 1024); j++) { const other = r.u16(a + 6), nm = r.cstr(str.offset + r.u32(a + 8)); verNames.set(other, { name: nm, file }); const an = r.u32(a + 12); if (!an) break; a += an; }
         if (!next) break; off += next;
       }
     } catch (e) { warnings.push(`Version needs table is unreadable: ${(e as Error).message}`); }
@@ -121,7 +125,7 @@ export function parseElf(bytes: Uint8Array): BinaryInfo {
   for (const s of shdrs) {
     if (s.type !== 4 && s.type !== 9) continue;
     const symtab = shdrs[s.link]; if (!symtab || symtab.type !== 11) continue;
-    const ent = s.entsize || (s.type === 4 ? (bits === 64 ? 24 : 12) : bits === 64 ? 16 : 8);
+    const ent = Math.max(s.entsize, s.type === 4 ? (bits === 64 ? 24 : 12) : bits === 64 ? 16 : 8);
     for (let i = 0; i < Math.min(s.size / ent, 100_000); i++) {
       const b = s.offset + i * ent; if (!r.has(b, ent)) break;
       const off = r.ptr(b, bits), info = r.ptr(b + w, bits);

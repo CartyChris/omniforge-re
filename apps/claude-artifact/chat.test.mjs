@@ -6,18 +6,18 @@ import test from "node:test";
 const html = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const cut = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i); assert.ok(i > 0 && j > i, `missing ${a}`); return html.slice(i, j); };
 const code = cut("/* ---- chat ---- */", "/** All files written so far") + "\nlet pendingSteer = null;\nconst setStatus = () => {};\n"
-  + cut("let cleared = null", "/* ---- RE Lab");
+  + cut('$("#q").onkeydown', "/* ---- RE Lab");
 
 function page(sample) {
   const els = {}, bubble = { innerHTML: "" };
   const el = () => ({ innerHTML: "", textContent: "", value: "", hidden: true, scrollTop: 0, scrollHeight: 0, clientHeight: 0, classList: { add() {}, remove() {} }, lastElementChild: { querySelector: () => bubble } });
   const $ = (s) => (els[s] ??= el());
-  const api = new Function("$", "sample", `
+  const api = new Function("$", "sample", "setTimeout", `
     const esc = (s) => String(s ?? "").replace(/</g, "&lt;"), md = esc, errText = (e) => e.message, standing = () => "", inlineFiles = () => "", opts = (o) => o, imgs = () => undefined, tools = () => undefined;
     const showApplied = () => {}, drawChips = () => {}, saveTurns = () => {}, updatePreview = () => {}, previewSource = () => "", drawPreview = () => {}, missionAfter = () => {}, saveDraft = () => {};
     const pv = { order: [] }; let turns = [{ role: "user", content: "hi" }], files = [], busy = false, answerOk = false, ctl = null;
     ${code}
-    return { ask, turns: () => turns, undo: () => cleared };`)($, sample);
+    return { ask, turns: () => turns, files: (f) => (f ? (files = f) : files), undo: () => cleared };`)($, sample, (f, ms) => setTimeout(f, ms).unref()); // the 30 s Undo timer must not keep the test process open
   return { ...api, els, bubble };
 }
 
@@ -43,4 +43,35 @@ test("streaming redraws only the answer being written", async () => {
   const done = p.ask(); await new Promise((r) => setTimeout(r, 120));
   assert.equal(writes, 1); assert.equal(p.bubble.innerHTML, "t".repeat(50));
   finish({ text: "done" }); await done; assert.equal(writes, 2);
+});
+
+test("a file attached while an answer is being written is kept for the next message", async () => {
+  let finish; const p = page(() => new Promise((r) => { finish = r; }));
+  p.files([{ name: "sent.js" }]); const done = p.ask(); p.files().push({ name: "next.js" });
+  finish({ text: "ok" }); await done;
+  assert.deepEqual(p.files().map((f) => f.name), ["next.js"]);
+});
+
+test("Enter while an answer is being written does not stop it", async () => {
+  let finish, submitted = 0; const p = page(() => new Promise((r) => { finish = r; })); const done = p.ask();
+  p.els["#form"] = { requestSubmit: () => { submitted++; } };
+  const enter = () => p.els["#q"].onkeydown({ key: "Enter", preventDefault() {} });
+  enter(); assert.equal(submitted, 0); finish({ text: "ok" }); await done; enter(); assert.equal(submitted, 1);
+});
+
+test("a key typed where storage is blocked works until the page closes, and can be forgotten", () => {
+  const src = cut("const unsaved = new Map()", "function saveWarn") + cut('const KEYS = "of.providers"', "function activeProvider");
+  const blocked = () => { throw new Error("blocked"); };
+  const k = new Function("localStorage", "saveWarn", `${src}; return keyStore;`)({ getItem: blocked, setItem: blocked, removeItem: blocked }, () => {});
+  assert.equal(k.set({ active: "custom" }), false); assert.equal(k.get().active, "custom");
+  k.forget(); assert.deepEqual(k.get(), {});
+});
+
+test("Stop ends the wait for a running tool, and no further tool starts", async () => {
+  const src = cut("async function callTool", "const MAX_ROUNDS");
+  const callTool = new Function("fail", `${src}; return callTool;`)((code) => Object.assign(new Error(code), { code }));
+  let runs = 0; const tools = [{ name: "slow", execute: () => { runs++; return new Promise(() => {}); } }, { name: "ok", execute: () => ({ a: 1 }) }];
+  const c = new AbortController(); const wait = callTool(tools, "slow", {}, c.signal); c.abort();
+  await assert.rejects(wait, { code: "cancelled" }); await assert.rejects(callTool(tools, "slow", {}, c.signal), { code: "cancelled" }); assert.equal(runs, 1);
+  assert.deepEqual(await callTool(tools, "ok", {}, new AbortController().signal), { error: false, out: '{"a":1}' });
 });

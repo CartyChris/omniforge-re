@@ -49,8 +49,19 @@ function abs(href: string | undefined, base: string): string | null {
 }
 
 /** Parse an HTML document into structural facts. All URLs are absolutised. */
+/** Drop what is nested deeper than browsers allow (512 levels): selectors take quadratic time on endless unclosed tags. */
+function capDepth(root: unknown, max = 512) {
+  type N = { children?: N[] };
+  let row = [root as N];
+  for (let depth = 0; row.length; depth++) {
+    if (depth >= max) { for (const n of row) if (n.children) n.children = []; return; }
+    row = row.flatMap((n) => n.children ?? []);
+  }
+}
+
 export function extractPage(html: string, pageUrl: string): ExtractedPage {
   const $ = load(html);
+  capDepth($.root().get(0));
   const baseHref = $("base[href]").attr("href");
   const base = abs(baseHref, pageUrl) ?? pageUrl;
   const set = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))];
@@ -232,8 +243,8 @@ export function extractPage(html: string, pageUrl: string): ExtractedPage {
 /** Pull url(...) references (fonts, images) out of CSS. */
 export function extractCssUrls(css: string, base: string): string[] {
   const out = new Set<string>();
-  for (const m of css.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi)) {
-    const u = abs(m[2], base);
+  for (const m of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^'"()\s]+))\s*\)/gi)) {
+    const u = abs(m[1] ?? m[2] ?? m[3], base);
     if (u) out.add(u);
   }
   for (const m of css.matchAll(/@import\s+(?:url\()?\s*['"]([^'"]+)['"]/gi)) {
@@ -246,7 +257,7 @@ export function extractCssUrls(css: string, base: string): string[] {
 /** Design tokens visible in CSS: custom properties, colours, font families. */
 export function extractDesignTokens(css: string) {
   const vars: Record<string, string> = {};
-  for (const m of css.matchAll(/(--[\w-]+)\s*:\s*([^;}{]+)/g)) {
+  for (const m of css.matchAll(/(?<![\w-])(--[\w-]+)\s*:\s*([^;}{]+)/g)) {
     if (Object.keys(vars).length >= 300) break;
     vars[m[1]!] ??= m[2]!.trim().slice(0, 120);
   }

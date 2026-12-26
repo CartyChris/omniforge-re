@@ -134,7 +134,7 @@ function parseComposer(content: string): ManifestResult {
 
 function parseGemfile(content: string, source: string): ManifestResult {
   const deps: Dependency[] = [];
-  for (const m of content.matchAll(/^\s*gem\s+["']([^"']+)["']\s*(?:,\s*["']([^"']+)["'])?/gm)) deps.push({ name: m[1]!, version: m[2], ecosystem: "gem", source });
+  for (const m of content.matchAll(/^[^\S\n]*gem\s+["']([^"']+)["']\s*(?:,\s*["']([^"']+)["'])?/gm)) deps.push({ name: m[1]!, version: m[2], ecosystem: "gem", source });
   return { dependencies: deps, buildSystem: "bundler", entrypoints: [] };
 }
 

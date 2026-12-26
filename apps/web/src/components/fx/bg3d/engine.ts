@@ -5,8 +5,8 @@
  * Renderer: WebGPU (three/webgpu's WebGPURenderer) when navigator.gpu exists and an adapter is obtained, else WebGL 2 (WebGLRenderer),
  * else `null` and the caller shows the CSS gradient instead. The canvas records which one ran in data-renderer and counts rendered
  * frames in data-frames. Pixel ratio, frame rate and resting are bounded by ./pace; the loop pauses while the tab is hidden; with
- * `animate` false exactly one still frame is drawn (and redrawn only when the size or colours change). dispose() frees geometry, materials, textures, the
- * renderer and (WebGL) the context, and removes the canvas.
+ * `animate` false exactly one still frame is drawn (and redrawn only when the size or colours change). dispose() frees geometry,
+ * materials, textures, the renderer and (WebGL) the context, and removes the canvas.
  *
  * Colours: everything is drawn with the background colour and three palette colours (and mixtures of them), never brighter or darker,
  * so what the scrim in front of the canvas may let through can be bounded (see lib/backgrounds safeReveal). No additive blending.
@@ -14,7 +14,7 @@
 import {
   BoxGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture, DoubleSide, Euler, Group, IcosahedronGeometry, InstancedMesh, LinearFilter, Mesh, MeshBasicMaterial,
   Object3D, OctahedronGeometry, PerspectiveCamera, PlaneGeometry, RGBAFormat, RingGeometry, Scene, Shape, ShapeGeometry, ShaderMaterial, Vector3, WebGLRenderer,
-  BufferAttribute, type Material,
+  BufferAttribute, type BufferGeometry, type Material,
 } from "three";
 import type { ThreeKind } from "@/lib/backgrounds";
 import { cycle, duneHeight, hash01, smooth01, wrap } from "./math";
@@ -130,7 +130,7 @@ export async function startBackground(host: HTMLElement, opts: StartOptions): Pr
 
   return {
     renderer: kind, canvas,
-    setPalette(p) { palette = p; applyPalette(); if (!animate) draw(); },
+    setPalette(p) { palette = p; applyPalette(); if (!animate || resting) draw(); }, // a resting canvas is still on screen
     setAnimate(a) { if (a === animate) return; animate = a; stop(); start(); },
     dispose() {
       if (disposed) return; disposed = true; stop(); ro.disconnect(); document.removeEventListener("visibilitychange", onVisibility);
@@ -144,7 +144,7 @@ export async function startBackground(host: HTMLElement, opts: StartOptions): Pr
 
 /* ------------------------------------------------------------------ scenes ------------------------------------------------------------------ */
 
-export const SCENES: Record<ThreeKind, (ctx: Ctx) => SceneDef> = { aurora, particles, starfield, waves, galaxy, clouds, beach, mountains, cyber, nebula, rain, underwater, dunes, snow, helix };
+export const SCENES: Record<ThreeKind, (ctx: Ctx) => SceneDef> = { aurora, particles, starfield, waves, galaxy, clouds, beach, mountains, cyber, nebula, rain, underwater, dunes, snow, helix, lanterns, tunnel };
 
 /** Dispose every geometry, material and texture under a scene. */
 function disposeScene(scene: Scene) {
@@ -471,7 +471,7 @@ function cyber(): SceneDef {
   };
 }
 
-/* ----------------------------------------------- nebula, rain, underwater, dunes, snow, helix ----------------------------------------------- */
+/* ----------------------------------------------- nebula, rain, underwater, dunes, snow, helix, lanterns, tunnel ----------------------------------------------- */
 // The same rules as the 1.8 scenes: basic (unlit) materials, instancing and small CPU-updated geometries only. Every colour is bg, a
 // palette colour or a mixture of them: vertex colours, instance colours, alpha maps and normal alpha blending all mix, none adds. Anything
 // random comes from rng(seed) or hash01, and motion is a function of t, so a still frame is the same every time.
@@ -862,6 +862,90 @@ function helix(): SceneDef {
       pal.cols.forEach((col, i) => col.copy(mixed(p, i, 0))); pal.bg.set(p.bg);
       ds.forEach((d, i) => dust.setColorAt(i, mixed(p, d.c, d.mix))); if (dust.instanceColor) dust.instanceColor.needsUpdate = true;
     },
+    dispose() { disposeScene(scene); },
+  };
+}
+
+/** Lanterns: paper lanterns lifting off a dark lake and drifting up into the night, each with its reflection in the water. */
+function lanterns(): SceneDef {
+  const scene = new Scene(); const camera = new PerspectiveCamera(50, 1, 0.1, 300);
+  const rand = rng(131), dummy = new Object3D(), CAM_Y = 3, CAM_Z = 16;
+  const setSky = skyPlane(scene, 640, 160, 0, -130, 45), setWater = skyPlane(scene, 640, 40, -40, -130, 40); // the dusk glow, and its reflection below the horizon
+  const N = 110;
+  const ls = Array.from({ length: N }, (_, i) => {
+    const z = 7 - Math.pow(rand(), 0.8) * 82, d = CAM_Z - z;
+    return { x0: rand(), w: 14 + d * 1.5, z, h: CAM_Y + d * 0.47 + 3, v: 0.45 + rand() * 0.45, ph: rand(), sway: rand() * 6.28, s: 0.8 + rand() * 0.5, c: i % 6 === 0 ? 1 : i % 4 === 0 ? 2 : 0, mix: ((7 - z) / 82) * 0.55 };
+  });
+  // lantern i is instance i, its reflection instance i + N
+  const inst = (g: BufferGeometry, m: Material) => { const k = new InstancedMesh(g, m, N * 2); k.frustumCulled = false; scene.add(k); return k; };
+  const glow = inst(new PlaneGeometry(4.6, 4.6), new MeshBasicMaterial({ transparent: true, opacity: 0.4, alphaMap: softDot(), depthWrite: false }));
+  const lower = inst(new CylinderGeometry(0.5, 0.36, 0.62, 12), new MeshBasicMaterial()); // the lit half, by the flame
+  const upper = inst(new CylinderGeometry(0.3, 0.5, 0.5, 12), new MeshBasicMaterial());
+  const parts = [{ mesh: lower, y: -0.25, dim: 0 }, { mesh: upper, y: 0.31, dim: 0.28 }, { mesh: glow, y: -0.1, dim: 0.1 }];
+  const R = 170;
+  const ripples = new InstancedMesh(new PlaneGeometry(1, 0.045), new MeshBasicMaterial(), R); ripples.frustumCulled = false; scene.add(ripples);
+  const rs = Array.from({ length: R }, () => { const z = 8 - Math.pow(rand(), 0.6) * 90; return { x: (rand() - 0.5) * (18 + (CAM_Z - z) * 1.6), z, w: 0.8 + rand() * 2.6, ph: rand() * 6.28, c: Math.floor(rand() * 3), mix: 0.55 + ((8 - z) / 90) * 0.35 }; });
+  const stars = new InstancedMesh(new OctahedronGeometry(0.16, 0), new MeshBasicMaterial(), 160); stars.frustumCulled = false; scene.add(stars);
+  for (let i = 0; i < 160; i++) { dummy.position.set((rand() - 0.5) * 240, 12 + rand() * 70, -120); dummy.scale.setScalar(0.5 + rand()); dummy.updateMatrix(); stars.setMatrixAt(i, dummy.matrix); }
+  return {
+    scene, camera,
+    update(t) {
+      camera.position.set(Math.sin(t * 0.03) * 2.5, CAM_Y, CAM_Z); camera.lookAt(camera.position.x * 0.4, CAM_Y + 2.5, -40);
+      ls.forEach((l, i) => {
+        const period = l.h / l.v, { u } = cycle(t, period, l.ph * period);
+        const y = 0.8 + u * l.h, x = wrap(l.x0 * l.w + t * 0.12, l.w) - l.w / 2 + Math.sin(t * 0.25 + l.sway) * 0.7;
+        const s = l.s * smooth01(u * 14), tilt = Math.sin(t * 0.6 + l.sway) * 0.09; // grows as it is lit on the water, leaves above the view
+        for (const p of parts) for (let k = 0; k < 2; k++) {
+          const py = y + p.y * s, wobble = k ? Math.sin(t * 1.3 + l.sway) * 0.12 : 0;
+          dummy.position.set(x + wobble, k ? -py : py, l.z - (p.mesh === glow ? 0.6 : 0)); dummy.rotation.set(p.mesh === glow ? 0 : k ? Math.PI : 0, 0, tilt); dummy.scale.setScalar(s); dummy.updateMatrix(); p.mesh.setMatrixAt(i + k * N, dummy.matrix);
+        }
+      });
+      for (const p of parts) p.mesh.instanceMatrix.needsUpdate = true;
+      rs.forEach((r, i) => { dummy.position.set(r.x + Math.sin(t * 0.2 + r.ph) * 0.5, 0, r.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(r.w * (0.65 + 0.35 * Math.sin(t * 0.8 + r.ph)), 1, 1); dummy.updateMatrix(); ripples.setMatrixAt(i, dummy.matrix); });
+      ripples.instanceMatrix.needsUpdate = true;
+    },
+    setPalette(p) {
+      setSky(blend(p, 2, 0, 0.35, 0.68), new Color(p.bg)); setWater(new Color(p.bg), blend(p, 2, 0, 0.35, 0.78));
+      for (const part of parts) {
+        ls.forEach((l, i) => { for (let k = 0; k < 2; k++) part.mesh.setColorAt(i + k * N, blend(p, l.c, 0, 0.12, Math.min(0.92, l.mix + part.dim + k * 0.34))); });
+        part.mesh.instanceColor!.needsUpdate = true;
+      }
+      rs.forEach((r, i) => ripples.setColorAt(i, mixed(p, r.c, r.mix))); ripples.instanceColor!.needsUpdate = true;
+      (stars.material as MeshBasicMaterial).color.copy(mixed(p, 2, 0.35));
+    },
+    dispose() { disposeScene(scene); },
+  };
+}
+
+/** Tunnel: gliding down a bending, slowly twisting tunnel of floating panels that fades to the background colour ahead. */
+function tunnel(): SceneDef {
+  const scene = new Scene(); const camera = new PerspectiveCamera(68, 1, 0.1, 200);
+  const RINGS = 40, SIDES = 14, GAP = 2.6, R = 5.2, SPEED = 2.4, AHEAD = RINGS * GAP;
+  const panels = new InstancedMesh(new BoxGeometry(1.9, 0.1, 2), new MeshBasicMaterial(), RINGS * SIDES); panels.frustumCulled = false; scene.add(panels);
+  const beads = new InstancedMesh(new OctahedronGeometry(0.09, 0), new MeshBasicMaterial(), RINGS * SIDES); beads.frustumCulled = false; scene.add(beads);
+  const dummy = new Object3D(), c = new Color(); const pal = { cols: [new Color(), new Color(), new Color()], bg: new Color() };
+  /** the tunnel's centre at distance s along it */
+  const cx = (s: number) => Math.sin(s * 0.045) * 3.2 + Math.sin(s * 0.021 + 1) * 2.4, cy = (s: number) => Math.cos(s * 0.037) * 2.2;
+  return {
+    scene, camera,
+    update(t) {
+      const s0 = t * SPEED, first = Math.floor(s0 / GAP) - 1; // rings keep their number for life, so nothing changes colour or place when one is recycled
+      camera.position.set(cx(s0), cy(s0), 0); camera.lookAt(cx(s0 + 14), cy(s0 + 14), -14);
+      for (let r = 0; r < RINGS; r++) {
+        const n = first + r, s = n * GAP, z = s0 - s, far = smooth01(-z / (AHEAD * 0.85)), turn = n * 0.1 + t * 0.06;
+        for (let k = 0; k < SIDES; k++) {
+          const i = r * SIDES + k, h = hash01(n, k), a = (k / SIDES) * Math.PI * 2 + turn, open = h < 0.38; // gaps let the background through
+          const rad = R + Math.sin(t * 0.5 + h * 6.28) * 0.22 + h * 0.5, x = cx(s) + Math.cos(a) * rad, y = cy(s) + Math.sin(a) * rad;
+          dummy.position.set(x, y, z); dummy.rotation.set(0, 0, a + Math.PI / 2); dummy.scale.setScalar(open ? 0 : 1); dummy.updateMatrix(); panels.setMatrixAt(i, dummy.matrix);
+          dummy.rotation.set(t * 0.4 + h * 6.28, t * 0.3, 0); dummy.scale.setScalar(open ? 0.7 + h * 2 : 0); dummy.updateMatrix(); beads.setMatrixAt(i, dummy.matrix);
+          const col = pal.cols[(n % 3 + 3) % 3]!, next = pal.cols[(n % 3 + 4) % 3]!;
+          panels.setColorAt(i, c.copy(col).lerp(next, h * 0.5).lerp(pal.bg, Math.min(1, 0.3 + h * 0.35 + far)));
+          beads.setColorAt(i, c.copy(next).lerp(pal.bg, far));
+        }
+      }
+      for (const m of [panels, beads]) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; }
+    },
+    setPalette(p) { pal.cols.forEach((col, i) => col.copy(mixed(p, i, 0))); pal.bg.set(p.bg); },
     dispose() { disposeScene(scene); },
   };
 }

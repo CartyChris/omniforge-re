@@ -14,7 +14,8 @@ import { sanitizedEnv } from "./jobs.js";
 
 const run = (args: string[], o: { cwd?: string; timeoutMs?: number; env?: Record<string, string>; maxBuffer?: number } = {}) =>
   new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-    execFile("git", args, { cwd: o.cwd, timeout: o.timeoutMs ?? 120_000, maxBuffer: o.maxBuffer ?? 20_000_000, env: sanitizedEnv({ GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "echo", GIT_CONFIG_NOSYSTEM: "1", ...o.env }) }, (err, stdout, stderr) =>
+    // core.fsmonitor in a folder's own .git/config names a program git would run on every status: never from here
+    execFile("git", ["-c", "core.fsmonitor=false", ...args], { cwd: o.cwd, timeout: o.timeoutMs ?? 120_000, maxBuffer: o.maxBuffer ?? 20_000_000, env: sanitizedEnv({ GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "echo", GIT_CONFIG_NOSYSTEM: "1", ...o.env }) }, (err, stdout, stderr) =>
       resolve({ code: err ? ((err as { code?: number }).code ?? 1) : 0, stdout: String(stdout), stderr: String(stderr) }));
   });
 
@@ -23,7 +24,7 @@ export async function gitVersion(): Promise<string | null> {
   return r.code === 0 ? r.stdout.trim().replace(/^git version /, "") : null;
 }
 
-const hardening = (allowFile: boolean) => ["-c", `protocol.file.allow=${allowFile ? "always" : "never"}`, "-c", "protocol.ext.allow=never", "-c", "protocol.git.allow=never", "-c", "core.symlinks=false", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false"];
+const hardening = (allowFile: boolean) => ["-c", `protocol.file.allow=${allowFile ? "always" : "never"}`, "-c", "protocol.ext.allow=never", "-c", "protocol.git.allow=never", "-c", "protocol.http.allow=never", /* a redirect may not leave https */ "-c", "core.symlinks=false", "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false"];
 
 export interface CloneOptions { ref?: string; token?: string; depth?: number; timeoutMs?: number; allowPrivate?: boolean; /** tests only */ allowLocalPath?: boolean; maxBytes?: number }
 
@@ -112,8 +113,12 @@ export async function gitStatus(dir: string) {
   return { isRepo: true as const, branch, changes };
 }
 export async function gitDiff(dir: string, file?: string) {
-  const r = await run(["diff", "--no-color", "--no-ext-diff", "-U3", ...(file ? ["--", file] : [])], { cwd: dir, timeoutMs: 30_000, maxBuffer: 5_000_000 });
-  return r.stdout;
+  // --relative: an approved folder inside a larger repository shows only its own changes, whatever `file` says
+  const r = await run(["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--relative", "-U3", ...(file ? ["--", file] : [])], { cwd: dir, timeoutMs: 30_000, maxBuffer: 5_000_000 });
+  return r.stdout.split(/^(?=diff --git )/m).map((part) => {
+    const head = part.slice(0, part.indexOf("\n")); // diff --git a/x b/x, each path quoted when it has special characters
+    return SECRET_FILE.test(head.replace(/"/g, "")) ? `${head}\n(changes hidden: this file looks like it holds secrets)\n` : part;
+  }).join("");
 }
 export async function gitInit(dir: string) { return (await run(["init", "-b", "main"], { cwd: dir, timeoutMs: 10_000 })).code === 0; }
 export async function gitCommitAll(dir: string, message: string, author = { name: "OmniForge RE", email: "omniforge@localhost" }) {

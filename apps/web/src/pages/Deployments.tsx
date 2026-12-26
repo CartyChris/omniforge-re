@@ -55,10 +55,11 @@ export function VercelPanel({ files, fw, blocked: stop, hasToken, name, record, 
     const ok = await requestApproval({ kind: "deploy", title: `Deploy “${n}” to Vercel (${target})?`, detail: `${Object.keys(files).length} files will be uploaded to your Vercel account${teamId ? " (team)" : ""}. ${target === "production" ? "This updates the production site." : "A preview URL will be created."}` });
     if (!ok) return;
     setBusy(true); setState({ step: "Uploading files…" });
+    let made: string | undefined; // set once Vercel has created the deployment
     try {
       const o = await vcOpts();
       const d = await vercel.createDeployment(o, Object.entries(files).map(([path, data]) => ({ path, data })), { name: n, target, framework: fw.id, buildCommand: build || undefined, outputDirectory: out || fw.output || undefined, env: Object.fromEntries(env.filter((e) => e.k.trim()).map((e) => [e.k.trim(), e.v])) });
-      setState({ step: "Building…", url: d.url });
+      made = d.url; setState({ step: "Building…", url: made });
       const r = await vercel.waitForDeployment(o, d.id, (s) => setState((p) => ({ ...p!, step: s === "READY" ? "Verifying the live URL…" : `Vercel: ${s.toLowerCase()}…` })));
       if (r.readyState !== "READY") {
         const log = await vercel.buildLog(o, d.id).catch(() => []);
@@ -68,7 +69,10 @@ export function VercelPanel({ files, fw, blocked: stop, hasToken, name, record, 
       let probe: ProbeResult; try { probe = await probeUrl(r.url); } catch (e) { probe = { ok: false, status: 0, ms: 0, error: (e as Error).message }; }
       setState({ step: probe.ok ? "Live" : probe.protected ? "Protected" : "Not verified", url: r.url, probe });
       record({ provider: "vercel", url: r.url, status: probe.ok ? `live — verified HTTP ${probe.status} in ${probe.ms} ms` : probe.protected ? "built — URL is behind Vercel Deployment Protection (not publicly verifiable)" : `built, but verification failed: ${probe.error ?? `HTTP ${probe.status}`}` });
-    } catch (e) { setState({ step: "Failed", error: (e as Error).message }); record({ provider: "vercel", status: "failed", detail: (e as Error).message }); } finally { setBusy(false); }
+    } catch (e) {
+      const error = `${(e as Error).message}${made ? ". The deployment was created and may still finish: open its URL, or use Re-verify in History, before you deploy again." : ""}`;
+      setState({ step: "Failed", error, url: made }); record({ provider: "vercel", url: made, status: made ? "created, outcome unknown" : "failed", detail: error });
+    } finally { setBusy(false); }
   };
   return (
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Triangle className="size-4" />Vercel</CardTitle>{hasToken ? <Badge tone="ok" dot>connected</Badge> : <Badge>not connected</Badge>}</CardHeader>
@@ -154,7 +158,7 @@ function GitHubPanel({ files, blocked: stop, name, record }: { files: Record<str
   const push = async () => {
     setBusy(true);
     try { const r = await publishToGitHub(n, list(), { private: priv, description: "Created with OmniForge RE" }); setUrl(r.url); record({ provider: "github", url: r.url, status: `pushed ${Object.keys(files).length} files (commit ${String(r.commit?.sha ?? "").slice(0, 7)})` }); toast.success("Pushed to GitHub"); }
-    catch (e) { toast.error((e as Error).message); record({ provider: "github", status: "failed", detail: (e as Error).message }); } finally { setBusy(false); }
+    catch (e) { toast.error((e as Error).message); if (!/cancelled/i.test((e as Error).message)) record({ provider: "github", status: "failed", detail: (e as Error).message }); } finally { setBusy(false); }
   };
   return (
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><Github className="size-4" />GitHub</CardTitle>{connected ? <Badge tone="ok" dot>{settings.github.login}</Badge> : <Badge>not connected</Badge>}</CardHeader>

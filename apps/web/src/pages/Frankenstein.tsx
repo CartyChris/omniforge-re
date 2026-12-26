@@ -3,8 +3,8 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Bot, CheckCircle2, CircleAlert, CircleX, Combine, FolderPlus, Upload } from "lucide-react";
 import {
-  TARGETS, blueprint, capability, compatibility, conflicts, partsFromDevices, partsFromFiles, partsFromInvestigation, partsFromSpec, schematic, transplantPlan, viableTargets,
-  type FusionPart, type Schematic, type SensedDevice, type Spec, type Support, type TargetId,
+  TARGETS, blueprint, capability, compatibility, conflicts, findParts, partsFromDevices, partsFromFiles, partsFromInvestigation, partsFromSpec, schematic, transplantPlan, viableTargets,
+  type FusionPart, type PartSort, type Schematic, type SensedDevice, type Spec, type Support, type TargetId,
 } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { handoffToChat, lastDevices } from "@/lib/handoff";
@@ -50,13 +50,17 @@ export default function Frankenstein() {
   const [scan, setScan] = useState(() => lastDevices<SensedDevice>());
   const devices = scan?.devices ?? [];
 
-  const allParts = useMemo<FusionPart[]>(() => [
+  // sources are read on their own: typing in the spec must not re-scan every file of a large folder
+  const sourceParts = useMemo<FusionPart[]>(() => [
     ...invs.filter((i) => s.invs.includes(i.id)).flatMap(partsFromInvestigation),
     ...s.folders.flatMap((f) => partsFromFiles(f, Object.fromEntries(Object.entries(files).filter(([p]) => p.startsWith(`${f}/`))))),
     ...partsFromDevices(devices.filter((d) => s.devices.includes(d.id))),
-    ...partsFromSpec(s.spec),
-  ], [invs, files, devices, s.invs, s.folders, s.devices, s.spec]);
-  const parts = allParts.filter((p) => !s.off.includes(p.id));
+  ], [invs, files, devices, s.invs, s.folders, s.devices]);
+  const allParts = useMemo(() => [...sourceParts, ...partsFromSpec(s.spec)], [sourceParts, s.spec]);
+  const [q, setQ] = useState(""); const [sort, setSort] = useState<PartSort>("source");
+  const shown = useMemo(() => findParts(allParts, { q, sort }), [allParts, q, sort]);
+  const setShown = (on: boolean) => { const ids = shown.map((p) => p.id); setS((x) => ({ ...x, off: on ? x.off.filter((id) => !ids.includes(id)) : [...new Set([...x.off, ...ids])] })); };
+  const parts = useMemo(() => allParts.filter((p) => !s.off.includes(p.id)), [allParts, s.off]);
   const matrix = useMemo(() => compatibility(parts), [parts]);
   const viable = viableTargets(matrix);
   const target: TargetId = s.target ?? viable[0] ?? matrix.best[0] ?? "chromium";
@@ -67,7 +71,7 @@ export default function Frankenstein() {
   const base = slug(s.spec.name || "new-app", "new-app");
 
   const importDevices = async (f: File) => {
-    try { const j = JSON.parse(await f.text()); const list = (Array.isArray(j) ? j : j.devices) as SensedDevice[]; if (!Array.isArray(list) || !list.every((d) => d && typeof d.id === "string" && typeof d.kind === "string")) throw new Error("Expected a list of devices from Hardware Lab."); setScan({ at: Date.now(), devices: list }); patch({ devices: list.map((d) => d.id) }); toast.success(`Loaded ${list.length} device(s)`); }
+    try { const j = JSON.parse(await f.text()); const list = (Array.isArray(j) ? j : j?.devices) as SensedDevice[]; if (!Array.isArray(list) || !list.every((d) => d && typeof d.id === "string" && typeof d.kind === "string")) throw new Error("Expected a list of devices from Hardware Lab."); setScan({ at: Date.now(), devices: list.map((d) => ({ ...d, name: d.name || d.id })) }); patch({ devices: list.map((d) => d.id) }); toast.success(`Loaded ${list.length} device(s)`); }
     catch (e) { toast.error((e as Error).message); }
   };
   const saveToWorkspace = () => {
@@ -76,12 +80,16 @@ export default function Frankenstein() {
     mutate((p) => ({ ...p, workspace: { ...p.workspace, files: { ...p.workspace.files, [`${dir}/BLUEPRINT.md`]: bp.markdown, [`${dir}/schematic.mmd`]: sch.mermaid, [`${dir}/blueprint.json`]: JSON.stringify({ spec: s.spec, target, parts, plan, schematic: { nodes: sch.nodes, edges: sch.edges } }, null, 2) } } }));
     toast.success(`Saved to ${dir}/ in the workspace`);
   };
+  const loadExample = () => {
+    const before = s.spec; patchSpec(EXAMPLE);
+    if (before.name || before.goal || before.mustHave.some((m) => m.trim())) toast("Your spec was replaced by the example.", { duration: 15_000, action: { label: "Undo", onClick: () => patchSpec(before) } });
+  };
   const buildWithAI = () => { handoffToChat(bp.prompt, "orchestrator"); nav("/chat"); };
 
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
       <SectionTitle title="Frankenstein Builder" sub="Take features from analysed sites and repos, folders of code (Craft results included), your connected devices and your own spec. See where the combination can run, what clashes, and get a transplant plan, a schematic and a blueprint for a brand-new app — then hand it to AI to build."
-        right={<Button variant="ghost" size="sm" onClick={() => patchSpec(EXAMPLE)}>Load an example spec</Button>} />
+        right={<Button variant="ghost" size="sm" onClick={loadExample}>Load an example spec</Button>} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -120,19 +128,26 @@ export default function Frankenstein() {
       {!allParts.length ? <Card><EmptyState icon={<Combine className="size-5" />} title="Nothing to combine yet" body="Write what you want (must-haves become parts), or tick investigations, folders or devices above." /></Card> : <>
         <Card>
           <CardHeader><CardTitle>3 · Parts and where they can run</CardTitle><span className="text-xs text-muted">{parts.length} of {allParts.length} parts selected</span></CardHeader>
+          <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+            <Input className="min-w-40 flex-1" aria-label="Search parts" placeholder="Search parts, sources or needs…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <div className="w-48"><Select label="Sort parts" value={sort} onValueChange={(v) => setSort(v as PartSort)} options={[{ value: "source", label: "By source" }, { value: "name", label: "By name" }, { value: "hardest", label: "Hardest to run first" }]} /></div>
+            <Button size="sm" variant="ghost" disabled={!shown.length} onClick={() => setShown(true)}>Select {q.trim() ? "shown" : "all"}</Button>
+            <Button size="sm" variant="ghost" disabled={!shown.length} onClick={() => setShown(false)}>Clear {q.trim() ? "shown" : "all"}</Button>
+            {q.trim() && <span className="text-xs text-muted" role="status">{shown.length ? `${shown.length} of ${allParts.length} parts match` : "No part matches."}</span>}
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-[13px]" data-testid="fusion-matrix">
               <caption className="sr-only">Compatibility of each part with each target platform</caption>
               <thead><tr className="border-b border-line text-left text-xs text-muted"><th className="px-3 py-2 font-medium">Part</th>{matrix.targets.map((t) => <th key={t} scope="col" className="px-2 py-2 font-medium" title={TARGETS.find((x) => x.id === t)!.hint}>{TARGETS.find((x) => x.id === t)!.label}</th>)}</tr></thead>
               <tbody>
-                {allParts.map((p) => { const on = !s.off.includes(p.id); const row = matrix.rows.find((r) => r.part.id === p.id); return (
+                {shown.map((p) => { const on = !s.off.includes(p.id); const row = matrix.rows.find((r) => r.part.id === p.id); return (
                   <tr key={p.id} className={cn("border-b border-line align-top", !on && "opacity-50")}>
                     <th scope="row" className="px-3 py-2 text-left font-normal"><label className="flex items-start gap-2"><Checkbox className="mt-0.5" checked={on} onCheckedChange={() => toggle("off", p.id)} aria-label={`Include ${p.name}`} /><span className="min-w-0"><span className="block font-medium text-fg">{p.name}</span><span className="block text-xs text-faint">{p.kind} · {p.source.label}{p.frameworks.length ? ` · ${p.frameworks.join(", ")}` : ""}</span>
                       <span className="mt-1 flex flex-wrap gap-1">{p.needs.map((n) => <Badge key={n.anyOf.join("|")} tone="neutral" title={n.why}>{n.anyOf.map((c) => capability(c).label).join(" or ")}</Badge>)}</span></span></label></th>
                     {matrix.targets.map((t) => { const c = row?.cells[t]; if (!c) return <td key={t} className="px-2 py-2 text-xs text-faint">—</td>; const L = LEVEL[c.level]; return (
                       <td key={t} className="px-2 py-2" title={c.blockers.map((b) => `${capability(b.via).label}: ${capability(b.via).note}`).join("\n") || "Everything it needs is available"}>
                         <span className={cn("inline-flex items-center gap-1 text-xs font-medium", L.tone)}>{L.icon}<span className="text-fg">{L.label}</span></span>
-                        {c.blockers.length > 0 && <span className="mt-0.5 block text-[11px] text-faint">{c.blockers.map((b) => capability(b.via).label).join(", ")}</span>}
+                        {c.blockers.length > 0 && <span className="mt-0.5 block text-[11px] text-faint">{[...new Set(c.blockers.map((b) => capability(b.via).label))].join(", ")}</span>}
                       </td>); })}
                   </tr>); })}
               </tbody>
@@ -140,11 +155,12 @@ export default function Frankenstein() {
             </table>
           </div>
           <CardBody className="flex flex-wrap items-center gap-3 border-t border-line text-[13px]">
-            <span className="text-muted" data-testid="fusion-viable">{viable.length ? <>Every part can run on: <span className="font-medium text-fg">{viable.map((v) => TARGETS.find((x) => x.id === v)!.label).join(", ")}</span></> : "No single target runs every part as it is: the plan adds adapters."}</span>
+            <span className="text-muted" data-testid="fusion-viable">{!parts.length ? "No part is selected: tick at least one above." : viable.length ? <>Every part can run on: <span className="font-medium text-fg">{viable.map((v) => TARGETS.find((x) => x.id === v)!.label).join(", ")}</span></> : "No single target runs every part as it is: the plan adds adapters."}</span>
             <div className="ml-auto w-64"><Select label="Build for" value={target} onValueChange={(v) => patch({ target: v as TargetId })} options={TARGETS.map((t) => ({ value: t.id, label: t.label, hint: `${matrix.summary[t.id]?.yes ?? 0}/${parts.length}` }))} /></div>
           </CardBody>
         </Card>
 
+        {parts.length > 0 && <>
         {clashes.length > 0 && <Card><CardHeader><CardTitle>Clashes</CardTitle></CardHeader><CardBody><ul className="space-y-2 text-[13px]" data-testid="fusion-clashes">{clashes.map((c, i) => <li key={i} className="flex gap-2"><CircleAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden /><span><span className="font-medium">{c.kind === "framework" ? "Frameworks" : c.kind === "duplicate" ? "Same feature twice" : "Your spec"}:</span> {c.message} <span className="text-muted">{c.resolution}</span></span></li>)}</ul></CardBody></Card>}
 
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -166,6 +182,7 @@ export default function Frankenstein() {
           </CardHeader>
           <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap border-t border-line p-4 font-mono text-xs text-muted" data-testid="fusion-blueprint">{bp.markdown}</pre>
         </Card>
+        </>}
       </>}
     </div>
   );

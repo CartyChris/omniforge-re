@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Download, ExternalLink, Hammer, Loader2, Square } from "lucide-react";
 import { buildPage, MAX_CRAFT_ROUNDS, slugify, type CraftEvent, type CraftFiles, type Likeness } from "@omniforge/core";
 import { useApp } from "@/lib/store";
+import { useKept } from "@/lib/kept";
 import { exportFolder, saveExport } from "@/lib/exportWork";
 import { craftAnythingStatus, runCraft, runCraftAnything, type CraftAnythingStatus, type Study } from "@/lib/craft";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, Segmented, Textarea } from "@/components/ui/primitives";
@@ -19,19 +20,23 @@ function ScoreBar({ value, best }: { value: number; best?: boolean }) {
   return <div className="flex items-center gap-2"><div className="h-2 w-24 overflow-hidden rounded-full bg-line" role="img" aria-label={`${value}% alike`}><div className={best ? "h-full rounded-full bg-accent" : "h-full rounded-full bg-fg/40"} style={{ width: `${Math.max(2, value)}%` }} /></div><span className="tabular-nums text-fg">{value}%</span>{best && <Badge tone="ok">best</Badge>}</div>;
 }
 
+/** The loop in progress; outside the component (like its rounds, in lib/kept) so leaving the page neither hides nor orphans it. */
+let craftAbort: AbortController | null = null;
+
 export function CraftLoop({ defaultUrl }: { defaultUrl?: string }) {
   const nav = useNavigate();
   const { bridge, models } = useApp();
   const { guard, dialog } = useAuthorization();
-  const [engine, setEngine] = useState<Engine>("app");
-  const [url, setUrl] = useState(defaultUrl ?? ""); useEffect(() => { if (defaultUrl) setUrl(defaultUrl); }, [defaultUrl]);
-  const [request, setRequest] = useState("Recreate this page faithfully as a single index.html with its own CSS (no external libraries).");
-  const [rounds, setRounds] = useState(2); const [target, setTarget] = useState(92);
-  const [mode, setMode] = useState<"clean-room" | "deep">("clean-room");
-  const [rows, setRows] = useState<RoundRow[]>([]); const [phase, setPhase] = useState(""); const [study, setStudy] = useState<Study | null>(null);
-  const [result, setResult] = useState<{ best: number; score: number; reason: string; folder: string; files?: CraftFiles } | null>(null);
-  const [running, setRunning] = useState(false); const abort = useRef<AbortController | null>(null);
-  const [ca, setCa] = useState<CraftAnythingStatus | null>(null); const [lines, setLines] = useState<string[]>([]);
+  const [engine, setEngine] = useKept<Engine>("craft:engine", "app");
+  const [url, setUrl] = useKept("craft:url", defaultUrl ?? ""); const [offered, setOffered] = useKept("craft:offered", defaultUrl ?? "");
+  useEffect(() => { if (defaultUrl && defaultUrl !== offered) { setOffered(defaultUrl); setUrl(defaultUrl); } }, [defaultUrl, offered, setOffered, setUrl]);
+  const [request, setRequest] = useKept("craft:request", "Recreate this page faithfully as a single index.html with its own CSS (no external libraries).");
+  const [rounds, setRounds] = useKept("craft:rounds", 2); const [target, setTarget] = useKept("craft:target", 92);
+  const [mode, setMode] = useKept<"clean-room" | "deep">("craft:mode", "clean-room");
+  const [rows, setRows] = useKept<RoundRow[]>("craft:rows", []); const [phase, setPhase] = useKept("craft:phase", ""); const [study, setStudy] = useKept<Study | null>("craft:study", null);
+  const [result, setResult] = useKept<{ best: number; score: number; reason: string; folder: string; files?: CraftFiles } | null>("craft:result", null);
+  const [running, setRunning] = useKept("craft:running", false);
+  const [ca, setCa] = useState<CraftAnythingStatus | null>(null); const [lines, setLines] = useKept<string[]>("craft:lines", []);
   useEffect(() => { if (engine === "desktop" && bridge && !ca) craftAnythingStatus(true).then(setCa).catch((e) => toast.error((e as Error).message)); }, [engine, bridge, ca]);
 
   const bestRound = useMemo(() => rows.reduce<RoundRow | null>((b, r) => (r.likeness && (!b?.likeness || r.likeness.score > b.likeness.score) ? r : b), null), [rows]);
@@ -50,24 +55,24 @@ export function CraftLoop({ defaultUrl }: { defaultUrl?: string }) {
   const startApp = () => {
     const u = norm(); if (!u) { toast.error("Enter a website URL"); return; }
     guard(async () => {
-      const ctrl = new AbortController(); abort.current = ctrl; setRunning(true); setRows([]); setResult(null); setStudy(null); setPhase("Studying the original");
+      const ctrl = new AbortController(); craftAbort = ctrl; setRunning(true); setRows([]); setResult(null); setStudy(null); setPhase("Studying the original");
       const folder = `craft/${slugify(new URL(u).host.replace(/[.:]/g, "-"))}-${Date.now().toString(36).slice(-4)}`;
       try {
         const r = await runCraft({ url: u, request, rounds, target, folder, onEvent, signal: ctrl.signal });
-        setResult({ best: r.best?.round ?? 0, score: r.best?.score ?? 0, reason: r.stoppedBecause, folder, files: r.best?.files });
+        if (r.best) setResult({ best: r.best.round, score: r.best.score, reason: r.stoppedBecause, folder, files: r.best.files }); // nothing finished: no folder to open
         const why = { target: "reached the target", rounds: "used every round", "no-progress": "stopped improving", aborted: "stopped", failed: `failed: ${r.error ?? ""}` }[r.stoppedBecause];
-        (r.stoppedBecause === "failed" ? toast.error : toast.success)(`Craft loop ${why}. Best: round ${r.best?.round ?? "-"}, ${r.best?.score ?? 0}% alike.`);
+        (r.stoppedBecause === "failed" ? toast.error : toast.success)(`Craft loop ${why}. ${r.best ? `Best: round ${r.best.round}, ${r.best.score}% alike.` : "No round finished."}`);
       } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); }
-      finally { setRunning(false); abort.current = null; setPhase((p) => (p.startsWith("Checked") || p.startsWith("Studied") ? p : "")); }
+      finally { setRunning(false); craftAbort = null; setPhase((p) => (p.startsWith("Checked") || p.startsWith("Studied") ? p : "")); }
     });
   };
   const startDesktop = () => {
     const u = url.trim() ? norm() : "-"; if (!u) { toast.error("Enter a website URL, or leave it empty to build from the request alone"); return; }
     guard(async () => {
-      const ctrl = new AbortController(); abort.current = ctrl; setRunning(true); setLines([]);
+      const ctrl = new AbortController(); craftAbort = ctrl; setRunning(true); setLines([]);
       try { const end = await runCraftAnything({ target: u, request, rounds, mode, onLine: (l) => setLines((x) => [...x.slice(-2000), l]), signal: ctrl.signal }); (end.state === "done" ? toast.success : toast.warning)(`Craft Anything ${end.state}${end.code ? ` (exit ${end.code})` : ""}.`); }
       catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); }
-      finally { setRunning(false); abort.current = null; }
+      finally { setRunning(false); craftAbort = null; }
     });
   };
 
@@ -86,7 +91,7 @@ export function CraftLoop({ defaultUrl }: { defaultUrl?: string }) {
         </div>
         <Field label="What to make"><Textarea aria-label="Craft request" rows={2} value={request} onChange={(e) => setRequest(e.target.value)} /></Field>
         <div className="flex flex-wrap items-center gap-2">
-          {running ? <Button variant="danger" icon={<Square className="size-4" />} onClick={() => abort.current?.abort()}>Stop</Button>
+          {running ? <Button variant="danger" icon={<Square className="size-4" />} onClick={() => craftAbort?.abort()}>Stop</Button>
             : engine === "app" ? <Button variant="primary" icon={<Hammer className="size-4" />} disabled={!models.length || !url.trim()} onClick={startApp}>Run craft loop</Button>
               : <Button variant="primary" icon={<Hammer className="size-4" />} disabled={!bridge || ca?.status !== "available"} onClick={startDesktop}>Run with Craft Anything</Button>}
           {engine === "app" && !models.length && <span className="text-xs text-muted">Connect an AI model first (AI Studio → Providers, or a local model).</span>}
@@ -106,7 +111,7 @@ export function CraftLoop({ defaultUrl }: { defaultUrl?: string }) {
           <thead className="text-muted"><tr><th className="py-1 pr-3 font-medium">Round</th><th className="py-1 pr-3 font-medium">Likeness</th>{latest?.likeness?.parts.map((p) => <th key={p.id} className="py-1 pr-3 font-medium">{p.label}</th>)}</tr></thead>
           <tbody>{rows.map((r) => <tr key={r.round} className="border-t border-line">
             <td className="py-1.5 pr-3 tabular-nums">{r.round}</td>
-            <td className="py-1.5 pr-3">{r.likeness ? <ScoreBar value={r.likeness.score} best={bestRound?.round === r.round} /> : <span className="flex items-center gap-1 text-muted"><Loader2 className="size-3 animate-spin" />{r.files ? "checking" : `writing${r.text ? ` (${Math.round(r.text.length / 1000)}k chars)` : ""}`}</span>}</td>
+            <td className="py-1.5 pr-3">{r.likeness ? <ScoreBar value={r.likeness.score} best={bestRound?.round === r.round} /> : !running ? <span className="text-muted">not finished</span> : <span className="flex items-center gap-1 text-muted"><Loader2 className="size-3 animate-spin" />{r.files ? "checking" : `writing${r.text ? ` (${Math.round(r.text.length / 1000)}k chars)` : ""}`}</span>}</td>
             {latest?.likeness?.parts.map((p) => <td key={p.id} className="py-1.5 pr-3 tabular-nums text-fg">{r.likeness?.parts.find((x) => x.id === p.id)?.score ?? "–"}</td>)}
           </tr>)}</tbody>
         </table></div>}

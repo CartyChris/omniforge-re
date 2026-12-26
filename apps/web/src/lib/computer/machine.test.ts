@@ -7,7 +7,7 @@ vi.mock("@xterm/addon-fit", () => ({ FitAddon: class { fit() {} } }));
 vi.mock("idb-keyval", () => ({ get: async () => undefined, set: async () => {}, del: async () => {} }));
 vi.mock("../store", () => ({ useApp: { getState: () => ({ bridge: null }) } }));
 
-const { TermSession, boot, cancelBoot, machine, runInTerminal, useComputer } = await import("./machine");
+const { TermSession, boot, cancelBoot, execCommand, machine, runInTerminal, shutdown, useComputer } = await import("./machine");
 
 const kernel = (exec: () => Promise<unknown>) => ({ memoryMiB: 512, cmdline: "", onOutput: () => {}, exited: new Promise(() => {}), exec, stop: vi.fn(async () => {}) });
 
@@ -30,6 +30,29 @@ describe("boot", () => {
     cancelBoot(); up(k); await b;
     expect(k.stop).toHaveBeenCalledTimes(1);
     expect(useComputer.getState()).toMatchObject({ status: "off", error: null, canCancel: false });
+  });
+});
+
+describe("a running machine", () => {
+  /** exec() waits until its signal aborts (then rejects as the kernel does) or the kernel stops; "true" answers unless `deaf`. */
+  const live = (deaf = false) => {
+    let end!: (r: unknown) => void; const exited = new Promise((r) => { end = r; });
+    const wait = (signal?: AbortSignal) => new Promise((_, rej) => { signal?.addEventListener("abort", () => rej(Object.assign(new Error("kwtty: aborted"), { code: "ABORTED" }))); void exited.then(() => rej(new Error("the kernel exited"))); });
+    return { memoryMiB: 512, cmdline: "", onOutput: () => {}, exited, sync: async () => true, spawn: async () => ({ pid: 7, output: new ReadableStream(), write: async () => {}, resize: () => {} }),
+      exec: (f: string, _a: string[], o: { signal?: AbortSignal }) => (f === "true" && !deaf ? Promise.resolve({}) : wait(o.signal)), stop: async () => { const r = { kind: "stopped", code: 0, reason: "" }; end(r); return r; } };
+  };
+  it("tells Stop from a timeout", async () => {
+    sdk.createKernel = async () => live(); await boot();
+    const c = new AbortController(); const r = execCommand("sleep 9", { signal: c.signal }); c.abort();
+    await expect(r).rejects.toMatchObject({ name: "AbortError" });
+    await expect(execCommand("sleep 9", { timeoutMs: 20 })).rejects.toThrow(/had not finished/);
+    await shutdown(); await vi.waitFor(() => expect(useComputer.getState().status).toBe("off"));
+  });
+  it("powered off while it waits for the shell is Off, not a failed boot", async () => {
+    sdk.createKernel = async () => live(true); const b = boot();
+    await vi.waitFor(() => expect(useComputer.getState().phase).toBe("Waiting for the shell…"));
+    await shutdown(); await b;
+    expect(useComputer.getState()).toMatchObject({ status: "off", error: null, booted: null });
   });
 });
 
@@ -61,4 +84,11 @@ describe("runInTerminal", () => {
     await runInTerminal(sess, "cat", { timeoutMs: 5 }); sess.send("\x03");
     expect(await runInTerminal(sess, "cat", { timeoutMs: 5 })).toMatchObject({ timedOut: true });
   });
+});
+
+it("saves a terminal's text with wrapped lines whole again and without the empty screen below", () => {
+  const sess = new TermSession("t", "T", "pty", null);
+  const rows: [string, boolean][] = [["$ echo a long ", false], ["line   ", true], ["done   ", false], ["       ", false]];
+  Object.assign(sess.term, { buffer: { active: { length: rows.length, getLine: (y: number) => rows[y] && { isWrapped: rows[y][1], translateToString: (trim: boolean) => (trim ? rows[y]![0].trimEnd() : rows[y]![0]) } } } });
+  expect(sess.fullText()).toBe("$ echo a long line\ndone\n");
 });

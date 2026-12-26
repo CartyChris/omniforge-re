@@ -12,13 +12,17 @@ import { download } from "./utils";
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
 
 export async function buildBackup(o: { history?: boolean } = {}): Promise<{ bytes: Uint8Array; projects: number; runs: number; missing: string[] }> {
-  const { projects, project } = useApp.getState();
+  const { projects: listed, project } = useApp.getState();
+  // the stored list also has projects another open tab added
+  const stored = (await db.get<ProjectIndexItem[]>("projects:index")) ?? [];
+  const projects = [...listed, ...stored.filter((i) => !listed.some((l) => l.id === i.id))];
   await flushJournal();
   const files: Record<string, Uint8Array> = {};
   let n = 0; const missing: string[] = [];
   for (const i of projects) {
     const p = i.id === project?.id ? project : await db.get<Project>(`project:${i.id}`);
-    if (p) { files[`${slug(p.name)}-${p.id.slice(-6)}.omniforge.zip`] = exportProject(p); n++; } else missing.push(i.name);
+    const name = p && `${slug(p.name)}-${p.id.slice(-6)}.omniforge.zip`;
+    if (p) { files[name! in files ? `${slug(p.name)}-${slug(p.id)}.omniforge.zip` : name!] = exportProject(p); n++; } else missing.push(i.name);
   }
   let runs = 0;
   if (o.history !== false) {
@@ -57,9 +61,26 @@ export function readBackup(bytes: Uint8Array): BackupContents {
   return out;
 }
 
+/** The copy of a project in this browser; the open one can hold edits newer than the stored list. */
+const localCopy = (id: string, index: ProjectIndexItem[]) => { const open = useApp.getState().project; return open?.id === id ? open : index.find((i) => i.id === id); };
+const upToDate = (have: { updatedAt: string } | undefined, p: Project) => !!have && Date.parse(have.updatedAt) >= Date.parse(p.updatedAt);
+
+export interface BackupCheck { projects: { id: string; name: string; updatedAt: string; files: number; state: "new" | "newer" | "here" }[]; runs: number; newRuns: number; unreadable: string[] }
+
+/** What restoring this backup would do, without changing anything. */
+export async function checkBackup(bytes: Uint8Array): Promise<BackupCheck> {
+  const b = readBackup(bytes);
+  const index = (await db.get<ProjectIndexItem[]>("projects:index")) ?? [];
+  const known = new Set((await journal.list()).map((r) => r.id));
+  return {
+    projects: b.projects.map(({ project: p }) => { const have = localCopy(p.id, index); return { id: p.id, name: p.name, updatedAt: p.updatedAt, files: Object.keys(p.workspace.files).length, state: !have ? "new" : upToDate(have, p) ? "here" : "newer" }; }),
+    runs: b.runs.length, newRuns: b.runs.filter((r) => !known.has(r.run.id)).length, unreadable: b.unreadable,
+  };
+}
+
 /**
  * Restore a backup made by exportEverything (or the older project-only backup). Projects with the same id are replaced
- * only when the backup's copy is newer; recorded runs already present are kept. Everything readable is restored; if any
+ * only when the backup's copy is newer (the replaced version stays as a project of its own); recorded runs already present are kept. Everything readable is restored; if any
  * part was not, this throws with what was restored and what was not.
  */
 export async function restoreBackup(bytes: Uint8Array): Promise<{ projects: number; skipped: number; runs: number }> {
@@ -68,10 +89,7 @@ export async function restoreBackup(bytes: Uint8Array): Promise<{ projects: numb
   const problems = b.unreadable.length ? [`${b.unreadable.length} damaged or newer-version item(s) in the file: ${b.unreadable.slice(0, 5).join(", ")}${b.unreadable.length > 5 ? "…" : ""}`] : [];
   const index = (await db.get<ProjectIndexItem[]>("projects:index")) ?? [];
   for (const { project: p, bytes: v } of b.projects) {
-    // the open project can hold edits newer than the stored list
-    const open = useApp.getState().project;
-    const have = open?.id === p.id ? open : index.find((i) => i.id === p.id);
-    if (have && Date.parse(have.updatedAt) >= Date.parse(p.updatedAt)) { skipped++; continue; }
+    if (upToDate(localCopy(p.id, index), p)) { skipped++; continue; }
     try {
       await useApp.getState().importProjectFile(v);
       if (unsavedKeys().includes(`project:${p.id}`)) problems.push(`${p.name} is only kept in this tab (the browser refused to store it)`); else projects++;

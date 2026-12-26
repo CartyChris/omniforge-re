@@ -13,7 +13,8 @@ const DISMISS_KEY = "omniforge.updateDismissed";
 export function UpdateBanner({ desktop = isTauri() }: { desktop?: boolean }) {
   const [s, setS] = useState<UpdateStatus | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(() => { try { return localStorage.getItem(DISMISS_KEY); } catch { return null; } });
-  useEffect(() => { if (!desktop) return; let live = true; const t = setTimeout(() => void checkForUpdate().then((r) => { if (live) setS(r); }), 4000); return () => { live = false; clearTimeout(t); }; }, [desktop]);
+  // asked again every hour for an app that stays open for days; the answer is cached, so GitHub is contacted at most twice a day
+  useEffect(() => { if (!desktop) return; let live = true; const ask = () => void checkForUpdate().then((r) => { if (live) setS(r); }); const t = setTimeout(ask, 4000); const every = setInterval(ask, 3_600_000); return () => { live = false; clearTimeout(t); clearInterval(every); }; }, [desktop]);
   if (!desktop || !s?.newer || !s.latest || dismissed === s.latest.version) return null;
   const v = s.latest.version;
   return (

@@ -6,7 +6,7 @@
 import { finalize, guessCapabilities } from "../models.js";
 import { sseLines } from "../stream.js";
 import { ProviderError, type ChatEvent, type ChatRequest, type Message, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus, type ToolCall } from "../types.js";
-import { http } from "./shared.js";
+import { cutOff, http } from "./shared.js";
 import { temperatureAllowed } from "../steering.js";
 
 const authHeaders = (cfg: ProviderConfig): Record<string, string> => (cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {});
@@ -88,6 +88,7 @@ export class OpenAICompatProvider implements Provider {
     const res = await http(this.cfg, "chat/completions", { method: "POST", json: body, headers: authHeaders(this.cfg), signal: req.signal }, this.fetchImpl);
     const pending = new Map<number, { id: string; name: string; args: string }>();
     let finish: any = "other";
+    let started = false, ended = false; // a complete stream says so: a finish reason, the usage summary or [DONE]
     let usage: { input: number; output: number } | undefined;
     const flush = function* (): Generator<ChatEvent> {
       for (const [, c] of [...pending.entries()].sort((a, b) => a[0] - b[0])) {
@@ -98,14 +99,16 @@ export class OpenAICompatProvider implements Provider {
       pending.clear();
     };
     for await (const ev of sseLines(res, req.signal)) {
-      if (ev.data === "[DONE]") break;
+      if (ev.data === "[DONE]") { ended = true; break; }
       let j: any;
       try { j = JSON.parse(ev.data); } catch { continue; }
       if (j.error) throw new ProviderError(`${this.cfg.label}: ${j.error.message ?? JSON.stringify(j.error)}`, undefined, this.id);
+      if (j.usage && !j.choices?.length) ended = true;
       if (j.usage) usage = { input: j.usage.prompt_tokens ?? 0, output: j.usage.completion_tokens ?? 0 };
       const ch = j.choices?.[0];
       if (!ch) continue;
       const d = ch.delta ?? {};
+      if (d.content || d.tool_calls?.length || d.reasoning_content || d.reasoning) started = true;
       if (d.reasoning_content ?? d.reasoning) yield { type: "thinking", text: d.reasoning_content ?? d.reasoning };
       if (d.content) yield { type: "text", text: d.content };
       for (const tc of d.tool_calls ?? []) {
@@ -116,8 +119,10 @@ export class OpenAICompatProvider implements Provider {
         if (tc.function?.arguments) cur.args += tc.function.arguments;
         pending.set(i, cur);
       }
+      if (ch.finish_reason) ended = true;
       if (ch.finish_reason) finish = ch.finish_reason === "tool_calls" || ch.finish_reason === "function_call" ? "tool_calls" : ch.finish_reason === "length" ? "length" : ch.finish_reason === "stop" ? "stop" : "other";
     }
+    if (started && !ended) throw cutOff(this.cfg);
     yield* flush();
     if (pending.size === 0 && finish === "other") finish = "stop";
     if (usage) yield { type: "usage", ...usage };

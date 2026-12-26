@@ -93,6 +93,12 @@ export const SCENE_THEMES: ThemeDef[] = [
   // Helix: lab-dark green, bioluminescent green, cyan and violet
   { id: "biolume", label: "Biolume", mode: "dark", accent: "green", own: { accent: "#5fe8a0", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
     vars: { bg: "#06120d", surface: "#0b1a13", elevated: "#10221a", overlay: "#152a21", line: "#183026", "line-strong": "#284a3b", fg: "#e4f5ea", muted: "#9fc4ad", faint: "#89ae98", teal: "#3fd9d0", ok: "#6fe39a", warn: "#f0c674", bad: "#ff9a9a", info: "#b28cff" } },
+  // Lanterns: plum dusk, paper-lantern orange, jade and violet water
+  { id: "lantern-lake", label: "Lantern Lake", mode: "dark", accent: "orange", own: { accent: "#ff9f66", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#140b13", surface: "#1b101a", elevated: "#231622", overlay: "#2b1c2a", line: "#312031", "line-strong": "#4f3650", fg: "#fbeef0", muted: "#d0b3bf", faint: "#b79aa8", teal: "#6fd6b4", ok: "#86d9a0", warn: "#f5c86a", bad: "#ff8f9c", info: "#b79cff" } },
+  // Tunnel: blue-black, electric lime, cyan and blue
+  { id: "hyperlane", label: "Hyperlane", mode: "dark", accent: "green", own: { accent: "#b6f23c", fg: "#000000" }, fonts: { body: FONT.dejavuSans },
+    vars: { bg: "#060b14", surface: "#0b121f", elevated: "#111a2a", overlay: "#172236", line: "#1b283f", "line-strong": "#2d4062", fg: "#eaf2ff", muted: "#a3b4cf", faint: "#8b9cb8", teal: "#38e0e6", ok: "#7fe39a", warn: "#f7cf5e", bad: "#ff8f9f", info: "#6f9dff" } },
 ];
 
 /** The background each scene theme was made for (Settings offers them as one-click pairs). */
@@ -109,6 +115,8 @@ export const SCENE_PAIRS: { theme: string; background: string; label: string }[]
   { theme: "sahara", background: "dunes", label: "Dunes" },
   { theme: "polar-night", background: "snow", label: "Snow" },
   { theme: "biolume", background: "helix", label: "Helix" },
+  { theme: "lantern-lake", background: "lanterns", label: "Lanterns" },
+  { theme: "hyperlane", background: "tunnel", label: "Tunnel" },
 ];
 
 export const THEMES: ThemeDef[] = [

@@ -17,6 +17,8 @@ import TsWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker"
   },
 };
 monaco.languages.typescript.typescriptDefaults.setCompilerOptions({ target: monaco.languages.typescript.ScriptTarget.ESNext, jsx: monaco.languages.typescript.JsxEmit.ReactJSX, allowNonTsExtensions: true, moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs, noEmit: true, esModuleInterop: true, allowJs: true });
+// Models of all open files share one program: treat each as a module, or two plain scripts with the same top-level name would report each other.
+for (const d of [monaco.languages.typescript.typescriptDefaults, monaco.languages.typescript.javascriptDefaults]) d.setCompilerOptions({ ...d.getCompilerOptions(), moduleDetection: 3 });
 // We can't resolve node_modules in the browser, so "cannot find module" is noise, not a real problem.
 for (const d of [monaco.languages.typescript.typescriptDefaults, monaco.languages.typescript.javascriptDefaults]) d.setDiagnosticsOptions({ noSemanticValidation: false, noSyntaxValidation: false, diagnosticCodesToIgnore: [2307, 2792, 7016, 2875, 7026] });
 loader.config({ monaco });

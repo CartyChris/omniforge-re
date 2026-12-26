@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PageBoundary } from "@/components/layout/PageBoundary";
-import { isChunkLoadError } from "./utils";
+import { isChunkLoadError, specPath } from "./utils";
 
 const STALE = [
   "Failed to fetch dynamically imported module: https://app.test/assets/Chat-abc.js", // Chromium
@@ -29,4 +29,14 @@ describe("PageBoundary", () => {
   });
   it("copes with a thrown non-error", () => expect(shown("plain text")).toContain("plain text"));
   it("shows the page itself when nothing went wrong", () => { const b = new PageBoundary({ resetKey: "/", children: "page" }); expect(b.render()).toBe("page"); });
+});
+
+describe("specPath", () => {
+  it("names the file after the feature", () => expect(specPath("Sign in / OAuth", "a", {})).toBe("features/sign-in-oauth.md"));
+  it("never picks a file with other content, but reuses an identical one", () => {
+    expect(specPath("Search", "new", { "features/search.md": "edited by hand" })).toBe("features/search-2.md");
+    expect(specPath("Search", "new", { "features/search.md": "x", "features/search-2.md": "y" })).toBe("features/search-3.md");
+    expect(specPath("Search", "same", { "features/search.md": "same" })).toBe("features/search.md");
+  });
+  it("keeps names that are not in Latin letters, and survives names with none", () => { expect(specPath("登录", "a", {})).toBe("features/登录.md"); expect(specPath("!!!", "a", {})).toBe("features/feature.md"); });
 });

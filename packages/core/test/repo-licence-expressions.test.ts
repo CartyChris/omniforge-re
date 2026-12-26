@@ -23,6 +23,12 @@ describe("dual and combined licences", () => {
     expect(l.class).toBe("strong-copyleft");
     expect(assessRip([{ repo: "a/b", licenses: [l] }], "port").level).toBe("copyleft");
   });
+  it("a custom licence file is not overruled by the manifest, but a recognised one or the host's reading settles it", () => {
+    const files = [{ path: "LICENSE", content: "Acme Commercial Terms. Ask before use." }, { path: "package.json", content: '{"license":"MIT"}' }];
+    expect(effective(detectLicense(files)).class).toBe("unknown");
+    expect(effective(detectLicense(files, { spdx: "MIT" })).class).toBe("permissive");
+    expect(effective(detectLicense([...files, { path: "LICENSE-MIT", content: MIT }])).class).toBe("permissive");
+  });
   it("a dual permissive licence needs no attestation", () => {
     expect(assessRip([{ repo: "a/b", licenses: lic("MIT OR Apache-2.0") }], "clone").requiresAttestation).toBe(false);
   });
@@ -50,10 +56,18 @@ describe("copying several repositories", () => {
   });
 });
 
+it("keeps the repository's own ATTRIBUTION.md", async () => {
+  const ref = parseRepoRef("a/b"); const enc = new TextEncoder();
+  const s = await snapshotFromFiles(ref, [{ path: "LICENSE", data: enc.encode(MIT) }, { path: "ATTRIBUTION.md", data: enc.encode("Photos by Ann") }], { method: "upload" });
+  const p = buildClonePackage(s, assessRip([{ repo: "a/b", licenses: s.licenses }], "clone"));
+  expect(p.textFiles["ATTRIBUTION.md"]).toBe("Photos by Ann");
+  expect(p.textFiles["ATTRIBUTION.OMNIFORGE.md"]).toContain("a/b"); expect(p.notes.join()).toContain("ATTRIBUTION.OMNIFORGE.md");
+});
+
 describe("download failures say what to do", () => {
   const get = (repo: string, meta: Response, tar: Response) => fetchRepoSnapshot(parseRepoRef(repo), { fetch: (async (u: any) => (String(u).includes("api.github.com") ? meta : tar)) as never, resolver: async () => ["140.82.112.3"] });
   const ok = () => new Response(JSON.stringify({ default_branch: "main" }), { status: 200 });
-  it("empty repository", async () => { await expect(get("a/b", ok(), new Response("", { status: 404 }))).rejects.toThrow(/a\/b is empty/); });
-  it("missing branch", async () => { await expect(get("https://github.com/a/b/tree/nope", ok(), new Response("", { status: 404 }))).rejects.toThrow(/no branch, tag or commit called "nope"/); });
+  it("empty repository", async () => { await expect(get("a/b", ok(), new Response("", { status: 404 }))).rejects.toThrow(/not found: a\/b exists but is empty/); });
+  it("missing branch", async () => { await expect(get("https://github.com/a/b/tree/nope", ok(), new Response("", { status: 404 }))).rejects.toThrow(/"nope" was not found in a\/b/); });
   it("rate limit", async () => { await expect(get("a/b", new Response("API rate limit exceeded", { status: 403 }), new Response("", { status: 429 }))).rejects.toThrow(/limiting how many requests/); });
 });

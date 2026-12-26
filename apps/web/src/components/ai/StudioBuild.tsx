@@ -5,7 +5,7 @@ import { ArrowRight, Hammer, Loader2, Paperclip, Sparkles, SquareTerminal, Trian
 import { DEV_MODES, REBUILD_MODES, STACKS, buildDevPlan, buildFeatureExtractionPlan, buildRebuildPlan, type AgentTask, type DevMode, type Investigation, type RebuildMode } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { useKept } from "@/lib/kept";
-import { runTrackedPlan, usePlanRun } from "@/lib/planRun";
+import { runTrackedPlan, usePlanRun, wasCancelled } from "@/lib/planRun";
 import { BUILD_SCOPE, steeringFor } from "@/lib/steering";
 import { openLocalWorkspace, type LocalWorkspace } from "@/lib/localfs";
 import { listRoots, type RootInfo } from "@/lib/local";
@@ -48,7 +48,7 @@ export function BuildPanel() {
   const [verify, setVerify] = useKept<VerifyReport | null>("build:verify", null);
   const [custom, setCustom] = useKept<CustomSingleFileValue | null>("build:custom", null);
   const att = useComposerAttachments();
-  const [created, setCreated] = useKept("build:created", false); const local = useRef<LocalWorkspace | null>(null);
+  const [created, setCreated] = useKept("build:created", false); const local = useRef<{ root: string; ws: LocalWorkspace } | null>(null); const starting = useRef(false);
   const desktop = bridgeState === "connected" && !!bridge && bridge.conn.kind === "ui";
   useEffect(() => { if (inv && !featureId) setFeatureId(inv.features[0]?.id ?? ""); }, [inv, featureId]);
   useEffect(() => { if (desktop) void listRoots().then((r) => { const w = r.filter((x) => x.writable); setRoots(w); if (w[0] && !rootId) setRootId(w[0].id); }).catch(() => {}); }, [desktop]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -74,22 +74,27 @@ export function BuildPanel() {
   };
 
   const run = async () => {
+    if (starting.current || running) return; // the first steps below are async: a double click must not create two projects or two runs
+    starting.current = true; setLoading("Starting…");
     const ctrl = new AbortController();
     try {
       if (where === "browser" && fresh && !created) { await newProject(inv ? `${inv.name} → ${stackId}` : prompt.trim().slice(0, 40) || "New app"); setCreated(true); }
-      if (where === "local" && !local.current) { setLoading("Reading folder…"); local.current = await openLocalWorkspace(rootId); setLoading(null); }
+      if (where === "local" && local.current?.root !== rootId) { setLoading("Reading folder…"); local.current = { root: rootId, ws: await openLocalWorkspace(rootId) }; }
       const brief = kind === "dev" ? prompt : `${kind === "rebuild" ? REBUILD_MODES.find((m) => m.id === rebuildMode)?.label : "Feature extraction"} of ${inv?.name ?? "the analysed app"}`;
-      setVerify(null);
+      setVerify(null); setLoading(null);
       // attached screenshots/mock-ups go to every task model (vision models see them; others are told they exist); text files are fenced references
-      const done = await runTrackedPlan({ scope: "build", title: `Build · ${inv?.name ?? (prompt.trim().slice(0, 50) || "new app")}`, route: "/studio?tab=build", tasksKey: "build:tasks", tasks, options: { skip, local: local.current ?? undefined, brief, steering: steeringFor(BUILD_SCOPE), grounding: buildGrounding(BUILD_SCOPE, `${brief} ${tasks.map((t) => t.objective).join(" ")}`) || undefined, images: att.images, references: textParts(att.items).files } });
+      const done = await runTrackedPlan({ scope: "build", title: `Build · ${inv?.name ?? (prompt.trim().slice(0, 50) || "new app")}`, route: "/studio?tab=build", tasksKey: "build:tasks", tasks, options: { skip, local: where === "local" ? local.current?.ws : undefined, brief, steering: steeringFor(BUILD_SCOPE), grounding: buildGrounding(BUILD_SCOPE, `${brief} ${tasks.map((t) => t.objective).join(" ")}`) || undefined, images: att.images, references: textParts(att.items).files } });
       setTasks(done);
+      if (done.some(wasCancelled)) { toast.info("Stopped. Resume continues with the tasks that are not finished."); return; }
       // 1.6: check the result against the mission's done-criteria (when a mission is on) or on request
       const v = await verifyBuild(BUILD_SCOPE, done, ctrl.signal).catch((e) => { toast.error(`Verification failed: ${(e as Error).message}`); return null; });
       if (v) setVerify(v);
       const bad = done.filter((t) => t.status === "failed" || t.status === "blocked").length;
       if (bad) toast.warning(`${bad} task(s) need attention — expand them to see the failing check.`); else toast.success(where === "local" ? "Done — files were written to your folder." : "Done — the code is in your workspace.");
-    } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); } finally { setLoading(null); }
+    } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); } finally { starting.current = false; setLoading(null); }
   };
+  // finished tasks wrote to the old folder, so another folder starts the plan from the beginning
+  const pickRoot = (id: string) => { if (id === rootId) return; setRootId(id); if (!running) setTasks(tasks.map((t) => ({ ...t, status: "pending", logs: [], output: undefined, tests: undefined, files: undefined, finishedAt: undefined }))); };
   const finished = tasks.length > 0 && !running && tasks.some((t) => t.status === "done");
   const disabledReason = !models.length ? "Connect an AI model (Providers tab, or a local model) to run plans." : settings.localOnly && !models.some((m) => m.local) ? "Local-only mode is on and no local model is available." : undefined;
   const featOpts = (inv?.features ?? []).map((f) => ({ value: f.id, label: f.name, hint: f.category }));
@@ -119,7 +124,7 @@ export function BuildPanel() {
           <div className="grid gap-4 border-t border-line pt-4 md:grid-cols-2">
             <Field label="Where should the code go?" group><Segmented size="sm" value={where} onChange={(w) => { setWhere(w); setTasks([]); }} options={[{ value: "browser", label: "This project (in browser)" }, { value: "local", label: "A folder on my Mac" }]} /></Field>
             {where === "browser" ? <label className="flex items-center gap-2 self-end pb-2 text-[13px]"><input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />Create a new project for the result</label>
-              : desktop ? <Field label="Folder (approved, writable)">{roots.length ? <Select value={rootId} onValueChange={setRootId} options={roots.map((r) => ({ value: r.id, label: r.label }))} /> : <p className="text-xs text-warn">Approve a writable folder first (Analyze → On this computer).</p>}</Field>
+              : desktop ? <Field label="Folder (approved, writable)">{roots.length ? <Select value={rootId} onValueChange={pickRoot} options={roots.map((r) => ({ value: r.id, label: r.label }))} /> : <p className="text-xs text-warn">Approve a writable folder first (Analyze → On this computer).</p>}</Field>
               : <p className="self-end pb-2 text-xs text-warn">Writing to a local folder and running tests needs the desktop app.</p>}
           </div>
           {where === "browser" && <p className="flex items-start gap-2 text-xs text-muted"><TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warn" />In the browser, agents write code but can't execute it, so build/test commands aren't run (those checks are dropped from the plan, not faked). The desktop app runs them in your folder after you approve each command.</p>}

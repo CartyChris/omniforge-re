@@ -49,6 +49,10 @@ export const db = {
     if (store && !broken) { try { return await attempt((s) => iget<T>(k, s)); } catch (e) { broken = true; reportStorageProblem({ kind: "broken", message: `The browser stopped reading saved data (${(e as Error).message}). Changes now stay in this tab only — export your work.` }); } }
     return undefined;
   },
+  /** What the browser has stored, ignoring a newer value this tab only holds in memory (another tab may have written it). */
+  async stored<T>(k: string): Promise<T | undefined> { return store && !broken ? attempt((s) => iget<T>(k, s)) : undefined; },
+  /** Keep a value for this tab without touching what is stored (listed in unsavedKeys until a later save succeeds). */
+  hold(k: string, v: unknown) { mem.set(k, v); },
   async set(k: string, v: unknown) {
     if (store && !broken) {
       try { await attempt((s) => iset(k, v, s)); mem.delete(k); return; }

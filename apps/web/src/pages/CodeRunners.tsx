@@ -1,27 +1,25 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Cpu, Download, FileCode2, FolderInput, FolderOutput, Globe, MonitorSmartphone, Play, Plus, Square, Trash2, Upload, X } from "lucide-react";
-import { POLYGLOT_LANGS, ansiSegments, detectRunLanguage, isRemoteLang, polyglotLang, type GodboltCompiler, type RunImage } from "@omniforge/core";
+import { POLYGLOT_LANGS, ansiSegments, detectRunLanguage, isRemoteLang, pathClash, polyglotLang, workspacePath, type GodboltCompiler, type RunImage } from "@omniforge/core";
 import { compileToAsm, compilersFor, ConsentRequiredError, hasRemoteConsent, listRuntimes, runCode, setRemoteConsent, type RunResult } from "@/lib/runtimes";
 import { examplesFor } from "@/lib/runtimes/examples";
 import { useWorkspace } from "@/lib/workspace";
-import { Badge, Button, Card, Input, SectionTitle, Spinner, Textarea } from "@/components/ui/primitives";
+import { appendChunks, outputBuffer, type Chunk } from "@/components/runtimes/output";
+import { ConfirmDialog, type Confirmation } from "@/components/workspace/ConfirmDialog";
+import { Badge, Button, Card, Field, Input, SectionTitle, Spinner, Textarea } from "@/components/ui/primitives";
 import { Checkbox, Dialog, DialogContent, Select } from "@/components/ui/overlay";
 import { cn } from "@/lib/utils";
 
 const RunnerEditor = lazy(() => import("@/components/runtimes/RunnerEditor"));
 const STORE = "omniforge.runners.v1";
 interface LangState { files: Record<string, string>; active: string; stdin: string; args: string; compilerId?: string }
-type Chunk = { stream: "stdout" | "stderr" | "info"; text: string };
 
 const load = (): { lang: string; per: Record<string, LangState> } => { try { const v = JSON.parse(localStorage.getItem(STORE) ?? ""); if (v && typeof v.lang === "string" && v.per) return v; } catch { /* first visit / blocked */ } return { lang: "python", per: {} }; };
 const save = (v: { lang: string; per: Record<string, LangState> }) => { try { localStorage.setItem(STORE, JSON.stringify(v)); } catch { /* quota / blocked */ } };
 const fresh = (lang: string, i = 0): LangState => { const ex = examplesFor(lang)[i]; const L = polyglotLang(lang)!; const files = ex?.files ?? { [L.entry]: "" }; return { files: { ...files }, active: ex?.entry ?? Object.keys(files)[0]!, stdin: ex?.stdin ?? "", args: ex?.args ?? "" }; };
 const splitArgs = (s: string) => (s.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((a) => a.replace(/^(["'])(.*)\1$/, "$2"));
 const FG: Record<string, string> = { red: "#e5534b", "bright-red": "#ff6b6b", green: "#57ab5a", "bright-green": "#6bd968", yellow: "#c69026", "bright-yellow": "#e3b341", blue: "#539bf5", "bright-blue": "#6cb6ff", magenta: "#b083f0", "bright-magenta": "#dcbdfb", cyan: "#39c5cf", "bright-cyan": "#56d4dd", white: "#d7dce5", "bright-white": "#ffffff", black: "#768390", "bright-black": "#909dab" };
-
-/** A runaway print loop would otherwise add a line of state per chunk and freeze the page before Stop can be pressed. */
-const MAX_OUTPUT = 500_000;
 
 export default function CodeRunners() {
   const init = useMemo(load, []);
@@ -37,7 +35,7 @@ export default function CodeRunners() {
   const [chunks, setChunks] = useState<Chunk[]>([]); const [result, setResult] = useState<RunResult | null>(null);
   const [asm, setAsm] = useState<string | null>(null);
   const [consentOpen, setConsentOpen] = useState(false); const [remember, setRemember] = useState(true);
-  const [importOpen, setImportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false); const [adding, setAdding] = useState(false); const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [compilers, setCompilers] = useState<{ list: GodboltCompiler[]; def?: string } | null>(null); const [compilerErr, setCompilerErr] = useState<string>();
   const abort = useRef<AbortController | null>(null); const preview = useRef<HTMLDivElement>(null); const fileIn = useRef<HTMLInputElement>(null);
   const ws = useWorkspace({ kind: "browser" });
@@ -55,32 +53,31 @@ export default function CodeRunners() {
   const run = useCallback(async (opts: { asmOnly?: boolean; skipConsent?: boolean } = {}) => {
     if (running) return;
     if (remote && !hasRemoteConsent() && !opts.skipConsent) { setConsentOpen(true); return; }
-    abort.current = new AbortController();
+    const ctrl = new AbortController(); abort.current = ctrl; const current = () => abort.current === ctrl; // false once the language changed or the page closed
     setRunning(true); setChunks([]); setResult(null); setStatus(""); if (!opts.asmOnly) setAsm(null);
-    const pending: Chunk[] = []; let shown = 0; let cut = false;
-    const flushOut = () => { if (pending.length) { const next = pending.splice(0); setChunks((p) => [...p, ...next]); } };
-    const onOutput = (c: Chunk) => {
-      if (cut) return;
-      pending.push(c); shown += c.text.length;
-      if (shown > MAX_OUTPUT) { cut = true; pending.push({ stream: "info", text: "\nThe program printed more than 500,000 characters. The rest is not shown here.\n" }); }
-    };
+    const buffer = outputBuffer();
+    const flushOut = () => { const next = buffer.take(); if (next.length && current()) setChunks((p) => appendChunks(p, next)); };
     const painter = setInterval(flushOut, 80);
     try {
-      if (opts.asmOnly) { const a = await compileToAsm(lang, st.files, { entry: st.active, compilerId: st.compilerId, signal: abort.current.signal }); setAsm(a.ok ? a.asm : `Compilation failed:\n${a.asm}`); return; }
+      if (opts.asmOnly) { const a = await compileToAsm(lang, st.files, { entry: st.active, compilerId: st.compilerId, signal: ctrl.signal }); if (current()) setAsm(a.ok ? a.asm : `Compilation failed:\n${a.asm}`); return; }
       const r = await runCode(lang, st.files, {
-        entry: L.engine === "sqljs" ? st.active : undefined, stdin: st.stdin, args: splitArgs(st.args), signal: abort.current.signal, compilerId: st.compilerId,
+        entry: L.engine === "sqljs" ? st.active : undefined, stdin: st.stdin, args: splitArgs(st.args), signal: ctrl.signal, compilerId: st.compilerId,
         mount: lang === "jsx" ? preview.current : undefined,
-        onOutput, onStatus: setStatus,
+        onOutput: buffer.push, onStatus: (t) => { if (current()) setStatus(t); },
       });
+      if (!current()) return;
       if (r.build?.stderr && r.build.code === 0) setChunks((p) => [{ stream: "info", text: `Compiler warnings:\n${r.build!.stderr}` }, ...p]);
       setResult(r);
     } catch (e) {
-      flushOut();
+      flushOut(); if (!current()) return;
       if (e instanceof ConsentRequiredError) setConsentOpen(true);
       else setChunks((p) => [...p, { stream: "stderr", text: `${(e as Error).message}\n` }]);
       setResult(null);
-    } finally { clearInterval(painter); flushOut(); setRunning(false); setStatus(""); abort.current = null; }
+    } finally { clearInterval(painter); flushOut(); if (current()) { setRunning(false); setStatus(""); abort.current = null; } }
   }, [running, remote, lang, st, L.engine]);
+
+  // Changing language or leaving the page has no Stop button left to press, so an endless loop is ended here.
+  useEffect(() => () => { abort.current?.abort(); abort.current = null; setRunning(false); setStatus(""); }, [lang]);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); void run(); } };
@@ -89,31 +86,44 @@ export default function CodeRunners() {
 
   const allow = () => { setRemoteConsent(true); if (!remember) setTimeout(() => setRemoteConsent(false), 0); setConsentOpen(false); void run({ skipConsent: true }); };
 
-  const addFile = () => {
-    const typed = window.prompt("New file name", `util${L.exts[0]}`)?.trim(); if (!typed) return;
-    let name: string; try { name = workspacePath(typed); } catch (e) { return toast.error((e as Error).message); }
-    const clash = pathClash(Object.keys(st.files), name); if (clash) return toast.error(clash);
-    update({ files: { ...st.files, [name]: "" }, active: name });
+  /** Adds an empty file, or says why it can't. */
+  const addFile = (typed: string): string | null => {
+    let name: string; try { name = workspacePath(typed); } catch (e) { return (e as Error).message; }
+    const clash = pathClash(Object.keys(st.files), name); if (clash) return clash;
+    update({ files: { ...st.files, [name]: "" }, active: name }); return null;
   };
-  const removeFile = (p: string) => { if (Object.keys(st.files).length < 2) return; const files = { ...st.files }; delete files[p]; update({ files, active: p === st.active ? Object.keys(files)[0]! : st.active }); };
+  // Examples, opened files and closed tabs replace typed code, so each offers a way back.
+  const offerUndo = (what: string, id: string, before: LangState | undefined) => {
+    if (!before || examplesFor(id).some((_, i) => JSON.stringify(fresh(id, i).files) === JSON.stringify(before.files))) return;
+    toast(what, { action: { label: "Undo", onClick: () => setPer((p) => ({ ...p, [id]: before })) } });
+  };
+  const removeFile = (p: string) => { if (Object.keys(st.files).length < 2) return; const files = { ...st.files }; delete files[p]; update({ files, active: p === st.active ? Object.keys(files)[0]! : st.active }); offerUndo(`Removed ${p}`, lang, st); };
   const openFiles = async (list: FileList | null) => {
     if (!list?.length) return;
     const files: Record<string, string> = {};
-    for (const f of Array.from(list)) files[f.name] = await f.text();
-    loadFiles(files);
+    for (const f of Array.from(list)) {
+      if (f.size > 2_000_000) { toast.error(`${f.name} is over 2 MB`); continue; }
+      const text = await f.text(); if (text.includes("\0")) { toast.error(`${f.name} is not a text file`); continue; }
+      files[f.name] = text;
+    }
+    if (fileIn.current) fileIn.current.value = "";
+    if (Object.keys(files).length) loadFiles(files);
   };
   const loadFiles = (files: Record<string, string>) => {
     const detected = detectRunLanguage(files);
     if (!detected) { toast.error("Couldn't tell which language these files are — use a known extension"); return; }
+    offerUndo("Opened files replaced your code", detected, per[detected]);
     setLang(detected);
     setPer((p) => ({ ...p, [detected]: { ...(p[detected] ?? fresh(detected)), files, active: Object.keys(files)[0]! } }));
     setChunks([]); setResult(null); setAsm(null);
     if (fileIn.current) fileIn.current.value = "";
   };
   const saveToWorkspace = () => {
+    for (const p of Object.keys(st.files)) { const clash = ws.get(p) === undefined ? pathClash(ws.paths, p) : null; if (clash) { toast.error(clash); return; } }
     const over = Object.entries(st.files).filter(([p, c]) => { const old = ws.get(p); return old !== undefined && old !== c; }).map(([p]) => p);
-    if (over.length && !window.confirm(`Replace ${over.join(", ")} in the workspace? ${over.length > 1 ? "They have" : "It has"} different contents there.`)) return;
-    for (const [p, c] of Object.entries(st.files)) ws.set(p, c); toast.success(`${Object.keys(st.files).length} file(s) saved to the workspace`);
+    const write = () => { for (const [p, c] of Object.entries(st.files)) ws.set(p, c); toast.success(`${Object.keys(st.files).length} file(s) saved to the workspace`); };
+    if (!over.length) { write(); return; }
+    setConfirming({ title: `Replace ${over.length > 1 ? `${over.length} files` : over[0]}?`, body: `The workspace already has different contents for ${over.join(", ")}.`, action: "Replace", run: write });
   };
   const download = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([st.files[st.active] ?? ""], { type: "text/plain" })); a.download = st.active.split("/").pop()!; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 
@@ -128,7 +138,7 @@ export default function CodeRunners() {
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-line p-2" role="toolbar" aria-label="Code runner">
           <div className="w-48"><Select label="Language" value={lang} onValueChange={(v) => { setLang(v); setChunks([]); setResult(null); setAsm(null); }} options={langOptions} /></div>
-          <div className="w-44"><Select label="Example" placeholder="Examples…" value="" onValueChange={(v) => { update(fresh(lang, Number(v))); setChunks([]); setResult(null); setAsm(null); }} options={examplesFor(lang).map((e, i) => ({ value: String(i), label: e.name }))} /></div>
+          <div className="w-44"><Select label="Example" placeholder="Examples…" value="" onValueChange={(v) => { offerUndo("Example loaded in place of your code", lang, per[lang]); update(fresh(lang, Number(v))); setChunks([]); setResult(null); setAsm(null); }} options={examplesFor(lang).map((e, i) => ({ value: String(i), label: e.name }))} /></div>
           {remote && compilers && <div className="w-56"><Select label="Compiler" value={st.compilerId ?? compilers.def ?? ""} onValueChange={(v) => update({ compilerId: v })} options={compilers.list.map((c) => ({ value: c.id, label: c.name }))} /></div>}
           {running
             ? <Button variant="danger" icon={<Square className="size-4" />} onClick={() => abort.current?.abort()}>Stop</Button>
@@ -148,10 +158,10 @@ export default function CodeRunners() {
               {Object.keys(st.files).map((p) => (
                 <div key={p} className={cn("group flex shrink-0 items-center rounded-t-md", p === st.active ? "bg-overlay" : "")}>
                   <button role="tab" aria-selected={p === st.active} onClick={() => update({ active: p })} className={cn("flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-xs", p === st.active ? "text-fg" : "text-muted hover:text-fg")}><FileCode2 className="size-3.5" aria-hidden />{p}</button>
-                  {Object.keys(st.files).length > 1 && <button aria-label={`Close ${p}`} onClick={() => removeFile(p)} className="mr-1 rounded p-0.5 text-faint opacity-0 hover:text-fg group-hover:opacity-100"><X className="size-3" /></button>}
+                  {Object.keys(st.files).length > 1 && <button aria-label={`Close ${p}`} onClick={() => removeFile(p)} className="mr-1 rounded p-0.5 text-faint opacity-0 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"><X className="size-3" /></button>}
                 </div>
               ))}
-              <Button size="icon-sm" variant="ghost" aria-label="Add file" icon={<Plus className="size-3.5" />} onClick={addFile} />
+              <Button size="icon-sm" variant="ghost" aria-label="Add file" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)} />
             </div>
             <div className="h-[26rem] min-h-0 flex-1" data-testid="runner-editor">
               <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}>
@@ -204,8 +214,27 @@ export default function CodeRunners() {
         </DialogContent>
       </Dialog>
 
+      <AddFileDialog open={adding} onOpenChange={setAdding} suggestion={`util${L.exts[0]}`} onAdd={addFile} />
+      <ConfirmDialog ask={confirming} onClose={() => setConfirming(null)} />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} paths={ws.paths} get={ws.get} onImport={(files) => { loadFiles(files); setImportOpen(false); }} />
     </div>
+  );
+}
+
+/** Asks for the name in the app itself: the browser's prompt() box does not exist in the macOS app's web view. */
+function AddFileDialog({ open, onOpenChange, suggestion, onAdd }: { open: boolean; onOpenChange: (v: boolean) => void; suggestion: string; onAdd: (name: string) => string | null }) {
+  const [name, setName] = useState(""); const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (open) { setName(suggestion); setError(null); } }, [open, suggestion]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent title="Add a file" description="It is run together with your other files." className="max-w-md">
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); const problem = onAdd(name); setError(problem); if (!problem) onOpenChange(false); }}>
+          <Field label="File name"><Input autoFocus value={name} onChange={(e) => { setName(e.target.value); setError(null); }} onFocus={(e) => e.target.select()} spellCheck={false} autoCapitalize="off" className="font-mono" /></Field>
+          {error && <p role="alert" className="text-sm text-bad">{error}</p>}
+          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" variant="primary" disabled={!name.trim()}>Create file</Button></div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

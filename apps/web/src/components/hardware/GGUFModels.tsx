@@ -19,6 +19,9 @@ const FILTERS: [Filter, string][] = [["device", "Fits this device"], ["all", "Al
 /** Is the error the user cancelling (abort) rather than a failure? */
 const isAbort = (e: unknown) => (e as Error)?.name === "AbortError" || /abort|cancel/i.test((e as Error)?.message ?? "");
 
+/** The running upload or download. It outlives this page, so Cancel still works after leaving and coming back. */
+let job: AbortController | null = null;
+
 /** Any GGUF model, in the browser, on any device: upload from the device, the curated list, or anything on Hugging Face. */
 export function GGUFModels() {
   const { providers, setProviders } = useApp();
@@ -29,32 +32,32 @@ export function GGUFModels() {
   const [confirm, setConfirm] = useState<{ repo: string; file: GGUFFile; fit: GGUFFit } | null>(null);
   const [tryKey, setTry] = useState<string | null>(null);
   const { busy, progress, error, outcomes } = useGGUF();
-  const ctrl = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const hasProvider = providers.some((p) => p.kind === "gguf");
 
   const refresh = async () => { try { setInstalled(await ggufClient.installed()); setStore(await ggufClient.storage()); } catch (e) { useGGUF.setState({ error: (e as Error).message }); } };
-  useEffect(() => { void ggufClient.support().then((s) => { setSup(s); if (s.ok) void refresh(); }); }, []);
+  useEffect(() => { void ggufClient.support().then(setSup); }, []);
+  useEffect(() => { if (sup?.ok && !busy) void refresh(); }, [sup?.ok, busy]);
   const env = useMemo(() => ({ webgpu: !!sup?.webgpu, phone: !!sup?.phone }), [sup]);
 
   const afterChange = async () => { await refresh(); if (hasProvider) await refreshModels(); };
   const ensureProvider = async () => { if (!useApp.getState().providers.some((p) => p.kind === "gguf")) { setProviders([...useApp.getState().providers, newProviderConfig("gguf")]); } await refreshModels(); };
 
-  const runJob = async (label: string, job: (signal: AbortSignal) => Promise<GGUFInstalled>) => {
-    const c = new AbortController(); ctrl.current = c;
+  const runJob = async (label: string, work: (signal: AbortSignal) => Promise<GGUFInstalled>) => {
+    const c = job = new AbortController();
     useGGUF.setState({ busy: label, progress: { loaded: 0, total: 0, text: "Starting…" }, error: null });
     try {
-      const m = await job(c.signal);
+      const m = await work(c.signal);
       await ensureProvider(); await afterChange();
       toast.success(`${m.name} is on this device. Try it below or pick it in Chat.`);
     } catch (e) {
       if (isAbort(e)) toast.info("Cancelled"); else { useGGUF.setState({ error: (e as Error).message }); toast.error((e as Error).message); }
       await refresh();
-    } finally { useGGUF.setState({ busy: null }); ctrl.current = null; }
+    } finally { job = null; useGGUF.setState({ busy: null }); }
   };
 
   const onFile = (f: File | undefined) => { if (f) void runJob(`Uploading ${f.name}`, (signal) => ggufClient.upload(f, (p) => useGGUF.setState({ progress: p }), signal)); };
-  const download = (repo: string, file: GGUFFile) => { setConfirm(null); void runJob(`Downloading ${file.file.split("/").pop()}`, (signal) => ggufClient.downloadHF(repo, file.parts ?? [file.file], (p) => useGGUF.setState({ progress: p }), signal)); };
+  const download = (repo: string, file: GGUFFile) => { setConfirm(null); void runJob(`Downloading ${file.file.split("/").pop()}`, (signal) => ggufClient.downloadHF(repo, file.parts ?? [file.file], (p) => useGGUF.setState({ progress: p }), signal, file.bytes)); };
   const askDownload = (repo: string, file: GGUFFile) => setConfirm({ repo, file, fit: ggufFit(file.bytes, env) });
   const remove = async (m: GGUFInstalled) => { try { await ggufClient.remove(m.key); toast.success(`${m.name} removed`); await afterChange(); } catch (e) { toast.error((e as Error).message); } };
 
@@ -85,7 +88,7 @@ export function GGUFModels() {
         </div>
 
         {busy && <div className="space-y-1.5 rounded-lg border border-line bg-bg p-3" data-testid="gguf-progress">
-          <div className="flex items-center justify-between gap-2 text-xs"><span className="truncate font-medium">{busy}</span><span className="shrink-0 tabular-nums text-muted">{progress?.total ? `${fmtBytes(progress.loaded)} of ${fmtBytes(progress.total)}` : ""}</span><Button size="xs" variant="ghost" icon={<X className="size-3.5" />} onClick={() => ctrl.current?.abort()}>Cancel</Button></div>
+          <div className="flex items-center justify-between gap-2 text-xs"><span className="truncate font-medium">{busy}</span><span className="shrink-0 tabular-nums text-muted">{progress?.total ? `${fmtBytes(progress.loaded)} of ${fmtBytes(progress.total)}` : ""}</span><Button size="xs" variant="ghost" icon={<X className="size-3.5" />} onClick={() => job?.abort()}>Cancel</Button></div>
           <Progress value={progress?.total ? progress.loaded / progress.total : 0} /><p className="text-[11px] text-faint">{progress?.text} Keep this page open{sup?.phone ? " and the screen on" : ""}.</p>
         </div>}
         {error && !busy && <p role="alert" className="text-[13px] text-bad" data-testid="gguf-error">{error}</p>}

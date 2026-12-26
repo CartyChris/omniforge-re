@@ -175,7 +175,7 @@ export function SensorsPanel() {
   return (
     <Card data-testid="sensors-card">
       <CardHeader><CardTitle className="flex items-center gap-2"><Activity className="size-4" />Sensors</CardTitle></CardHeader>
-      <CardBody>{avail.map((n) => <div key={n} className="flex flex-wrap items-center gap-2 py-1"><Fact k={n} v={read[n] ?? "—"} className="min-w-0 flex-1" />{on[n] && <Badge tone={on[n] === "live" ? "ok" : "neutral"} dot={on[n] === "live"}>{on[n] === "live" ? "live" : "ended"}</Badge>}{on[n] === "live" ? <Button size="xs" variant="ghost" aria-label={`Stop ${n}`} onClick={() => stop(n)}>Stop</Button> : <Button size="xs" variant="ghost" aria-label={`Read ${n}`} onClick={() => start(n)}>Read</Button>}</div>)}
+      <CardBody>{avail.map((n) => <div key={n} className="flex flex-wrap items-center gap-2 py-1"><Fact k={n} v={read[n] ?? "—"} className="min-w-0 flex-1 basis-full sm:basis-0" />{on[n] && <Badge tone={on[n] === "live" ? "ok" : "neutral"} dot={on[n] === "live"}>{on[n] === "live" ? "live" : "ended"}</Badge>}{on[n] === "live" ? <Button size="xs" variant="ghost" aria-label={`Stop ${n}`} onClick={() => stop(n)}>Stop</Button> : <Button size="xs" variant="ghost" aria-label={`Read ${n}`} onClick={() => start(n)}>Read</Button>}</div>)}
         <p className="mt-1 text-xs text-faint">{SENSORS.length - avail.length} other sensor type(s) are not supported in this browser.</p></CardBody>
     </Card>
   );

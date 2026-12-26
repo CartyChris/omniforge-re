@@ -5,7 +5,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Box, Play, RefreshCw, Square } from "lucide-react";
+import { Box, Play, RefreshCw, Square, SquareTerminal } from "lucide-react";
+import { parseContainerLimits } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { readSSE } from "@/lib/bridge";
 import { canUseHostTerminal, type ContainerStatus, type StartedContainer } from "@/lib/hostterm";
@@ -27,10 +28,11 @@ export function ContainerSandbox({ root, className }: { root?: string; className
   if (loadErr) return <EmptyState className={className} icon={<Box className="size-5" />} title="Could not check container runtimes" body={loadErr} action={<Button onClick={load}>Retry</Button>} />;
   if (!st) return <div className="grid h-full place-items-center"><Spinner /></div>;
 
+  const limits = parseContainerLimits(cpus, mem);
   const start = async () => {
-    if (!bridge || !st.active) return; setBusy(true); setLog([]);
+    if (!bridge || !st.active || busy || limits.problem) return; setBusy(true); setLog([]);
     try {
-      const res = await bridge.raw("POST", "/bridge/containers/start", { engine: st.active.id, preset, network, cpus: Number(cpus) || undefined, memoryMb: Number(mem) || undefined, root: mount ? root : undefined });
+      const res = await bridge.raw("POST", "/bridge/containers/start", { engine: st.active.id, preset, network, cpus: limits.cpus, memoryMb: limits.memoryMb, root: mount ? root : undefined });
       let started: StartedContainer | null = null; let error: string | null = null;
       await readSSE(res, (ev, d) => { if (ev === "log") setLog((l) => [...l, d.text].slice(-200)); else if (ev === "started") started = d; else if (ev === "error") error = d.message; });
       if (error) throw new Error(error);
@@ -38,7 +40,12 @@ export function ContainerSandbox({ root, className }: { root?: string; className
       setRunning(started);
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
   };
-  const stop = async () => { if (!bridge || !running) return; try { await bridge.post(`/bridge/containers/${running.id}/stop`, { engine: running.engine }); } catch (e) { toast.error((e as Error).message); } setRunning(null); void load(); };
+  const stop = async (c: { id: string; engine: string }) => {
+    if (!bridge || busy) return; setBusy(true);
+    try { await bridge.post(`/bridge/containers/${c.id}/stop`, { engine: c.engine }); }
+    catch (e) { toast.error(`The container was not stopped: ${(e as Error).message}`); }
+    finally { setBusy(false); setRunning(null); void load(); } // one that is still running stays listed
+  };
 
   if (!st.active) {
     return (
@@ -52,13 +59,22 @@ export function ContainerSandbox({ root, className }: { root?: string; className
   }
   if (running) return (
     <div className={cn("flex h-full min-h-0 flex-col", className)} data-testid="container-sandbox">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-1.5 text-xs"><Badge tone="ok" dot>{st.active.label}</Badge><span className="font-mono">{running.image}</span><span className="text-faint">{running.network ? "network on" : "network off"}{running.mount ? " · folder at /work" : ""}</span><Button size="xs" variant="secondary" className="ml-auto" icon={<Square className="size-3.5" />} onClick={stop}>Stop &amp; remove</Button></div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-2 py-1.5 text-xs"><Badge tone="ok" dot>{st.active.label}</Badge><span className="min-w-0 truncate font-mono">{running.image}</span><span className="text-faint">{running.network === undefined ? running.name : running.network ? "network on" : "network off"}{running.mount ? " · folder at /work" : ""}</span><Button size="xs" variant="secondary" className="ml-auto" loading={busy} icon={<Square className="size-3.5" />} onClick={() => void stop(running)}>Stop &amp; remove</Button></div>
       <HostTerminal className="min-h-0 flex-1" container={{ id: running.id, engine: running.engine }} autoStart label="Container shell" />
     </div>
   );
   return (
     <div className={cn("h-full space-y-3 overflow-y-auto p-3 text-[13px]", className)} data-testid="container-sandbox">
       <div className="flex items-center gap-2"><Badge tone="ok" dot>{st.active.label}{st.active.version ? ` ${st.active.version}` : ""}</Badge><span className="text-muted">Disposable: removed when stopped.</span></div>
+      {st.containers.length > 0 && <section aria-label="Running containers" className="space-y-1.5 rounded-md border border-line p-2">
+        <p className="text-xs text-muted">Still running from before:</p>
+        <ul className="space-y-1">{st.containers.map((c) => <li key={c.id} className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="min-w-0 truncate font-mono">{c.image}</span><span className="text-faint">{c.status}</span>
+          <span className="ml-auto flex gap-1">
+            <Button size="xs" variant="secondary" disabled={busy} icon={<SquareTerminal className="size-3.5" />} aria-label={`Open a shell in ${c.name}`} onClick={() => setRunning({ id: c.id, name: c.name, image: c.image, engine: st.active!.id })}>Open shell</Button>
+            <Button size="xs" variant="ghost" disabled={busy} icon={<Square className="size-3.5" />} aria-label={`Stop and remove ${c.name}`} onClick={() => void stop({ id: c.id, engine: st.active!.id })}>Stop &amp; remove</Button>
+          </span></li>)}</ul>
+      </section>}
       <label className="block space-y-1"><span className="text-xs text-muted">Image</span>
         <select aria-label="Container image" className="h-8 w-full rounded-md border border-line bg-bg px-2 text-[13px]" value={preset} onChange={(e) => setPreset(e.target.value)}>{st.presets.map((p) => <option key={p.id} value={p.id}>{p.label} — {p.description}</option>)}</select>
       </label>
@@ -66,8 +82,9 @@ export function ContainerSandbox({ root, className }: { root?: string; className
         <label className="flex items-center gap-2"><input type="checkbox" checked={network} disabled={!st.active.networkOff} onChange={(e) => setNetwork(e.target.checked)} aria-label="Network access" />Network access</label>
         <label className={cn("flex items-center gap-2", !root && "opacity-50")} title={root ? undefined : "Choose a writable folder in the workspace first"}><input type="checkbox" checked={mount && !!root} disabled={!root} onChange={(e) => setMount(e.target.checked)} aria-label="Mount the workspace folder at /work" />Mount the workspace folder at /work (read-write)</label>
       </div>
-      <div className="flex gap-3"><label className="space-y-1"><span className="text-xs text-muted">CPUs</span><Input className="h-8 w-24" inputMode="decimal" aria-label="CPUs" value={cpus} onChange={(e) => setCpus(e.target.value)} /></label><label className="space-y-1"><span className="text-xs text-muted">Memory (MB)</span><Input className="h-8 w-28" inputMode="numeric" aria-label="Memory (MB)" value={mem} onChange={(e) => setMem(e.target.value)} /></label></div>
-      <Button variant="primary" size="sm" loading={busy} icon={<Play className="size-3.5" />} onClick={start}>Start container</Button>
+      <div className="flex flex-wrap gap-3"><label className="space-y-1"><span className="text-xs text-muted">CPUs</span><Input className="h-8 w-24" inputMode="decimal" aria-label="CPUs" aria-invalid={!!limits.problem} aria-describedby="container-limits" value={cpus} onChange={(e) => setCpus(e.target.value)} /></label><label className="space-y-1"><span className="text-xs text-muted">Memory (MB)</span><Input className="h-8 w-28" inputMode="numeric" aria-label="Memory (MB)" aria-invalid={!!limits.problem} aria-describedby="container-limits" value={mem} onChange={(e) => setMem(e.target.value)} /></label></div>
+      <p id="container-limits" role="status" className={cn("text-xs text-bad", !limits.problem && "sr-only")}>{limits.problem ?? ""}</p>
+      <Button variant="primary" size="sm" loading={busy} disabled={!!limits.problem} icon={<Play className="size-3.5" />} onClick={start}>Start container</Button>
       {st.presets.find((p) => p.id === preset)?.dockerfile && <p className="text-xs text-muted">Built once on first use (needs the network for that build).</p>}
       {log.length > 0 && <pre className="max-h-48 overflow-auto rounded-md bg-bg p-2 font-mono text-[11px] text-muted">{log.join("\n")}</pre>}
     </div>

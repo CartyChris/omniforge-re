@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import * as T from "../src/devtools/tools";
-import { extractStrings } from "../src/binary/analysis";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { binaryHashesAsync, entropy, extractStrings } from "../src/binary/analysis";
+import { parseElf } from "../src/binary/elf";
+import { parseMachO } from "../src/binary/macho";
 import { parsePe } from "../src/binary/pe";
 
 const val = <V>(r: T.Result<V>): V => { if (!r.ok) throw new Error(r.error); return r.value; };
@@ -32,6 +36,11 @@ describe("dev tools: edge cases", () => {
     expect(val(T.parseTime("1700000000000000")).iso).toBe("2023-11-14T22:13:20.000Z");
     expect(val(T.parseTime("1700000000000000000")).iso).toBe("2023-11-14T22:13:20.000Z");
     expect(val(T.parseTime("-1")).iso).toBe("1969-12-31T23:59:59.000Z");
+  });
+  it("keeps big integers when turning JSON into YAML", () => { expect(val(T.jsonToYaml('{"id":12345678901234567890}'))).toBe("id: 12345678901234567890\n"); });
+  it("reads CSS colours with decimals, percentages, negative hues and out-of-range values", () => {
+    expect(T.toHex(val(T.parseColor("rgb(100% 0% 49.8%)")))).toBe("#ff007f"); expect(T.toHex(val(T.parseColor("rgb(12.4, 300, -5)")))).toBe("#0cff00");
+    expect(T.toHex(val(T.parseColor("hsl(-120, 150%, 50%)")))).toBe("#0000ff"); expect(val(T.parseColor("rgba(0,0,0,7)")).a).toBe(1); expect(T.parseColor("rgb(. 1 1)").ok).toBe(false);
   });
   it("splits identifiers in any alphabet", () => {
     expect(T.caseStyles("CaféMünchen größeWert").snake).toBe("café_münchen_größe_wert");
@@ -69,5 +78,23 @@ describe("binary: hostile and 64-bit input", () => {
     const wide = [..."Wide"].flatMap((c) => [c.charCodeAt(0), 0]); const ascii = [..."text\0"].map((c) => c.charCodeAt(0));
     const s = extractStrings(Uint8Array.from([0xff, 0xff, ...wide, 0xff, 0xff, ...ascii, ...ascii, ...ascii]), { limit: 2 });
     expect(s.map((x) => [x.encoding, x.text])).toEqual([["utf16le", "Wide"], ["ascii", "text"]]);
+  });
+  const load = (n: string) => new Uint8Array(readFileSync(new URL(`./fixtures/binary/${n}`, import.meta.url)));
+  it("hashes in steps exactly as node's crypto does, and stops when aborted", async () => {
+    const b = Uint8Array.from({ length: 1000 }, (_, i) => (i * 7) & 255), want = (a: string) => createHash(a).update(b).digest("hex"); let pauses = 0;
+    expect(await binaryHashesAsync(b, undefined, { step: 77, pause: async () => { pauses++; } })).toEqual({ sha256: want("sha256"), sha1: want("sha1"), md5: want("md5"), imphash: undefined });
+    expect(pauses).toBe(13); expect((await binaryHashesAsync(new Uint8Array(0)))!.md5).toBe("d41d8cd98f00b204e9800998ecf8427e");
+    const c = new AbortController(); c.abort(); expect(await binaryHashesAsync(b, undefined, { signal: c.signal })).toBeUndefined();
+    expect(entropy(Uint8Array.from({ length: 512 }, (_, i) => i & 255))).toBe(8); expect(entropy(new Uint8Array(9))).toBe(0);
+  });
+  it("reads the same symbols from an ELF whose symbol tables claim 1-byte entries", () => {
+    const b = load("hello-x86_64.elf"), dv = new DataView(b.buffer), shoff = Number(dv.getBigUint64(40, true)), n = dv.getUint16(60, true); let hit = 0;
+    for (let i = 0; i < n; i++) { const h = shoff + i * 64, t = dv.getUint32(h + 4, true); if (t === 2 || t === 11) { hit++; dv.setBigUint64(h + 56, 1n, true); } }
+    expect(hit).toBe(2); expect(parseElf(b).symbols).toEqual(parseElf(load("hello-x86_64.elf")).symbols);
+  });
+  it("cut at any length, a real file either parses or fails with a clear error", () => {
+    for (const [f, parse] of [["hello-x86_64.elf", parseElf], ["hello-x64.exe", parsePe], ["hello-universal.macho", parseMachO]] as const) {
+      const b = load(f); for (let i = 0; i < 60; i++) { try { parse(b.slice(0, Math.floor((b.length * i) / 60))); } catch (e) { expect((e as Error).name, `${f} ${i}`).toBe("BinaryParseError"); } }
+    }
   });
 });

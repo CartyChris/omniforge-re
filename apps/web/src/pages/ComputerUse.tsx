@@ -10,7 +10,7 @@ import { useKept } from "@/lib/kept";
 import { cn } from "@/lib/utils";
 import { useComputer } from "@/lib/computer/machine";
 import { DISTROS } from "@/lib/computer/distros";
-import { fitWindow, resizeWindow } from "@/lib/computer/windows";
+import { fitWindow, moveWindow, resizeWindow, type WinRect } from "@/lib/computer/windows";
 import { AboutApp, FilesApp, MachineApp, OperatorApp, RecipesApp, ScreenApp, SystemApp, TerminalApp } from "@/components/computer/apps";
 
 type AppId = "machine" | "terminal" | "screen" | "files" | "system" | "operator" | "recipes" | "about";
@@ -46,37 +46,36 @@ export default function ComputerUse() {
   const open = (id: AppId) => setWins((w) => { const z = Math.max(...Object.values(w).map((x) => x.z)) + 1; return { ...w, [id]: { ...w[id], open: true, z } }; });
   const close = (id: AppId) => setWins((w) => ({ ...w, [id]: { ...w[id], open: false } }));
 
-  // a smaller browser window (or a size kept from a bigger one) must not leave a window out of reach
+  // windows are shown fitted to the desktop, so one placed on a bigger screen is never out of reach
+  const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
-    const d = desk.current; if (!d || narrow) return;
-    const fit = () => { const size = { width: d.clientWidth, height: d.clientHeight }; setWins((w) => { let changed = false; const next = { ...w }; for (const id of Object.keys(w) as AppId[]) { const f = fitWindow(w[id], size); if (f !== w[id]) { next[id] = f; changed = true; } } return changed ? next : w; }); };
-    fit(); const ro = new ResizeObserver(fit); ro.observe(d);
+    const d = desk.current; if (!d) return;
+    const f = () => setSize({ width: d.clientWidth, height: d.clientHeight });
+    f(); const ro = new ResizeObserver(f); ro.observe(d);
     return () => ro.disconnect();
-  }, [narrow, setWins]);
+  }, [narrow]);
+  const shown = (r: Win): WinRect => { const { x, y, w, h } = fitWindow(r, size); return { x, y, w, h }; };
 
   // drag the title bar to move, the corner to resize; kept inside the desktop
   const drag = (id: AppId, mode: "move" | "resize") => (e: React.PointerEvent) => {
     if (narrow || e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
     e.preventDefault(); top(id);
-    const d = desk.current!.getBoundingClientRect(); const start = { ...wins[id] }; const sx = e.clientX; const sy = e.clientY;
+    const change = mode === "move" ? moveWindow : resizeWindow;
+    const start = shown(wins[id]); const sx = e.clientX; const sy = e.clientY;
     const el = e.currentTarget as HTMLElement; el.setPointerCapture(e.pointerId);
     const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - sx; const dy = ev.clientY - sy;
-      setWins((w) => {
-        const cur = w[id];
-        if (mode === "move") return { ...w, [id]: { ...cur, x: Math.max(0, Math.min(d.width - 80, start.x + dx)), y: Math.max(0, Math.min(d.height - 40, start.y + dy)) } };
-        return { ...w, [id]: { ...cur, ...resizeWindow({ x: start.x, y: start.y, w: start.w, h: start.h }, dx, dy, d) } };
-      });
+      if (ev.pointerId !== e.pointerId) return; // a second finger
+      setWins((w) => ({ ...w, [id]: { ...w[id], ...change(start, ev.clientX - sx, ev.clientY - sy, size) } }));
     };
-    const onUp = () => { el.removeEventListener("pointermove", onMove); el.removeEventListener("pointerup", onUp); el.removeEventListener("pointercancel", onUp); };
+    const onUp = (ev: PointerEvent) => { if (ev.pointerId !== e.pointerId) return; el.removeEventListener("pointermove", onMove); el.removeEventListener("pointerup", onUp); el.removeEventListener("pointercancel", onUp); };
     el.addEventListener("pointermove", onMove); el.addEventListener("pointerup", onUp); el.addEventListener("pointercancel", onUp);
   };
   const nudge = (id: AppId, mode: "move" | "resize") => (e: React.KeyboardEvent) => {
     const step = e.shiftKey ? 40 : 10; const k = e.key;
     const dx = k === "ArrowLeft" ? -step : k === "ArrowRight" ? step : 0; const dy = k === "ArrowUp" ? -step : k === "ArrowDown" ? step : 0;
     if (!dx && !dy) return; e.preventDefault();
-    const d = desk.current!; const size = { width: d.clientWidth, height: d.clientHeight };
-    setWins((w) => ({ ...w, [id]: mode === "move" ? fitWindow({ ...w[id], x: w[id].x + dx, y: w[id].y + dy }, size) : resizeWindow(w[id], dx, dy, size) }));
+    const change = mode === "move" ? moveWindow : resizeWindow;
+    setWins((w) => ({ ...w, [id]: { ...w[id], ...change(shown(w[id]), dx, dy, size) } }));
   };
 
   const openApps = APPS.filter((a) => wins[a.id]?.open);
@@ -113,10 +112,10 @@ export default function ComputerUse() {
         <div ref={desk} data-testid="desktop" className="relative h-[calc(100dvh-13rem)] min-h-[640px] overflow-hidden rounded-xl border border-line bg-[radial-gradient(ellipse_at_top,var(--color-overlay),transparent_70%)]">
           {!openApps.length && <p className="absolute inset-0 grid place-items-center text-[13px] text-muted">Open an app from the bar above.</p>}
           {openApps.map((a) => {
-            const w = wins[a.id];
+            const w = wins[a.id]; const r = shown(w);
             return (
               <section key={a.id} role="dialog" aria-label={a.title} onPointerDownCapture={() => top(a.id)}
-                style={{ left: w.x, top: w.y, width: w.w, height: w.h, zIndex: w.z }}
+                style={{ left: r.x, top: r.y, width: r.w, height: r.h, zIndex: w.z }}
                 className="absolute flex max-h-full max-w-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl">
                 <header onPointerDown={drag(a.id, "move")} className="flex shrink-0 cursor-move touch-none select-none items-center gap-2 border-b border-line bg-elevated px-3 py-1.5">
                   <a.icon className="size-4 text-muted" />
@@ -127,7 +126,7 @@ export default function ComputerUse() {
                   <button aria-label={`Close ${a.title}`} onClick={() => close(a.id)} className="rounded p-1 text-faint hover:text-fg"><X className="size-3.5" /></button>
                 </header>
                 <div className="min-h-0 flex-1 overflow-auto"><a.C /></div>
-                <div aria-hidden onPointerDown={drag(a.id, "resize")} className="absolute bottom-0 right-0 size-4 cursor-se-resize touch-none bg-[linear-gradient(135deg,transparent_50%,var(--color-line-strong)_50%)]" />
+                <div aria-hidden onPointerDown={drag(a.id, "resize")} className="absolute bottom-0 right-0 size-4 cursor-se-resize pointer-coarse:size-8 touch-none bg-[linear-gradient(135deg,transparent_50%,var(--color-line-strong)_50%)]" />
               </section>
             );
           })}

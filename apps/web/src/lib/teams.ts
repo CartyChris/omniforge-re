@@ -18,7 +18,7 @@ interface S {
   /** edits not saved yet, by team id: they survive leaving the page or switching team */
   edits: Record<string, TeamSpec>;
   /** what the shown run was started with, and members that finished in the run it retries */
-  last?: { team: TeamSpec; goal: string; tasks: TeamTask[]; maxTokens?: number }; earlier: AgentRun[];
+  last?: { team: TeamSpec; goal: string; tasks: TeamTask[]; maxTokens?: number; projectId?: string }; earlier: AgentRun[];
   edit(t: TeamSpec): void; select(id: string): void; save(t: TeamSpec): void; remove(id: string): void; addFromTemplate(id: string): void;
   launch(o: { team: TeamSpec; goal: string; tasks?: TeamTask[]; maxTokens?: number; rootId?: string; earlier?: AgentRun[]; signal?: AbortSignal; onUpdate?: (s: TeamRunState) => void }): Promise<TeamRunState>;
 }
@@ -70,7 +70,7 @@ export const useTeams = create<S>((set, get) => ({
       });
       ctl = { ...inner, stop(id) { if (id) stopped.add(id); else halted = true; inner.stop(id); withdraw(); } };
       o.signal?.addEventListener("abort", () => { halted = true; withdraw(); }, { once: true });
-      set({ ctl, run: { ...ctl.state }, last: { team: o.team, goal: o.goal, tasks, maxTokens: o.maxTokens }, earlier: o.earlier ?? [] });
+      set({ ctl, run: { ...ctl.state }, last: { team: o.team, goal: o.goal, tasks, maxTokens: o.maxTokens, projectId: st.project?.id }, earlier: o.earlier ?? [] });
     } finally { set({ starting: false }); }
     const r = await ctl.done;
     await fs.flush();
@@ -87,10 +87,14 @@ export function teamsHost(): TeamsHost {
   return {
     models: () => useApp.getState().models,
     agents: () => team().agents,
-    saveAgent(a) { const t = team(); useTeams.getState().save({ ...t, agents: t.agents.some((x) => x.id === a.id) ? t.agents.map((x) => (x.id === a.id ? a : x)) : [...t.agents, a] }); },
+    saveAgent(a) {
+      const put = (t: TeamSpec): TeamSpec => ({ ...t, agents: t.agents.some((x) => x.id === a.id) ? t.agents.map((x) => (x.id === a.id ? a : x)) : [...t.agents, a] });
+      const typing = useTeams.getState().edits[ORCH_TEAM]; // the user's unsaved edits to this team stay
+      useTeams.getState().save(put(team())); if (typing) useTeams.getState().edit(put(typing));
+    },
     async run(o) {
       const writers = o.agents.filter((a) => a.scope.length); const juice = o.agents.some((a) => a.tools.includes("design_with_juice"));
-      const ok = await requestApproval({ kind: "write", title: `Run ${o.tasks.length} agent task(s)?`, detail: `${o.agents.map((a) => `${a.name} (${a.model ?? "auto"}) writes ${a.scope.join(", ") || "nothing"}`).join("; ")}. ${writers.length ? "They write into this project's Code Workspace, only inside their scopes. " : ""}This uses your connected models' credits.${juice ? " Juice-1 designs are asked for separately." : ""}` });
+      const ok = await requestApproval({ kind: "write", title: `Run ${o.tasks.length} agent task(s)?`, detail: `${o.agents.map((a) => `${a.name} (${a.model ?? "auto"}) writes ${a.scope.join(", ") || "nothing"}`).join("; ")}. ${writers.length ? "They write into this project's Code Workspace, only inside their scopes. " : ""}This uses your connected models' credits.${juice ? " Juice-1 designs are asked for separately." : ""}` }, o.signal);
       if (!ok) return "The user declined the team run. Nothing was run.";
       return useTeams.getState().launch({ team: { ...team(), agents: o.agents }, goal: o.goal, tasks: o.tasks, signal: o.signal, onUpdate: o.onUpdate });
     },

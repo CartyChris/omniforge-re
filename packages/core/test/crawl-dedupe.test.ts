@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { investigate } from "../src/crawl/investigate";
 import { parseRobots } from "../src/crawl/robots";
 import { pageKey, parseSitemap } from "../src/crawl/sitemap";
-import { findingMarkdown } from "../src/report/report";
+import { findingMarkdown, mermaidSitemap } from "../src/report/report";
 
 const html = (title: string, links: string[] = []) => `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main><h1>${title}</h1>${links.map((l) => `<a href="${l}">x</a>`).join(" ")}</main></body></html>`;
 const HOME = ["/about", "/about/", "/about?utm_source=news&amp;utm_medium=mail", "/about#team", "/about/?gclid=abc", "/docs", "/list?page=2", "/list?page=3"];
@@ -36,6 +36,10 @@ describe("page identity", () => {
     const inv = await investigate({ targets: [base + "/"], allowPrivate: true, config: { delayMs: 0, concurrency: 1, followSitemaps: false } });
     expect(inv.pages.map((p) => p.url.replace(base, "")).sort()).toEqual(["/", "/about", "/docs/", "/list?page=2", "/list?page=3"]);
     expect(hits.filter((h) => h.startsWith("/about"))).toEqual(["/about"]);
+    // links that spell a page another way still draw an arrow to it: /docs was linked, /docs/ is the page
+    const id = (path: string) => inv.pages.find((p) => p.url === base + path)!.id;
+    expect(inv.graph.edges.some((e) => e.type === "links" && e.source === id("/") && e.target === id("/docs/"))).toBe(true);
+    expect(mermaidSitemap(inv).match(/-->/g)).toHaveLength(4);
   });
 });
 

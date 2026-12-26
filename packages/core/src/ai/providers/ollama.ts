@@ -2,7 +2,7 @@
 import { finalize, parseParamsB } from "../models.js";
 import { ndjson } from "../stream.js";
 import { ProviderError, type Capability, type ChatEvent, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus } from "../types.js";
-import { http } from "./shared.js";
+import { cutOff, http } from "./shared.js";
 import { mergeManual } from "./openai.js";
 
 export function toOllamaMessages(req: ChatRequest) {
@@ -86,11 +86,12 @@ export class OllamaProvider implements Provider {
     if (req.json) body.format = typeof req.json === "object" ? req.json : "json";
     if (req.reasoning) body.think = req.reasoning === "off" ? false : req.reasoning;
     const res = await http(this.cfg, "api/chat", { method: "POST", json: body, headers: this.auth(), signal: req.signal }, this.fetchImpl);
-    let sawTool = false;
+    let sawTool = false, started = false;
     let n = 0;
     for await (const j of ndjson(res, req.signal)) {
       if (j.error) throw new ProviderError(`${this.cfg.label}: ${j.error}`, undefined, this.id);
       const msg = j.message;
+      if (msg?.content || msg?.thinking || msg?.tool_calls?.length) started = true;
       if (msg?.thinking) yield { type: "thinking", text: msg.thinking };
       if (msg?.content) yield { type: "text", text: msg.content };
       for (const tc of msg?.tool_calls ?? []) {
@@ -104,6 +105,7 @@ export class OllamaProvider implements Provider {
         return;
       }
     }
+    if (started) throw cutOff(this.cfg);
     yield { type: "done", finish: "other" };
   }
 

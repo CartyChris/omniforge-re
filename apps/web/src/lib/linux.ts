@@ -61,6 +61,8 @@ export async function discardSavedMachine() { await idbDel(SAVED_KEY); useLinux.
 let emu: V86Like | null = null; let transcript = new SerialTranscript(); let booting: Promise<void> | null = null;
 /** Raised by every boot and power-off, so a boot that was stopped half way notices and gives up quietly. */
 let bootId = 0;
+/** v86 ignores destroy() until its files are loaded and the CPU runs, so an earlier power-off is carried out when it starts. */
+let vmStarted = false; let stopping: Promise<void> | null = null;
 const listeners = new Set<(chunk: string) => void>();
 let pending: { files: Record<string, string>; run?: string } | null = null;
 let demux = new BridgeDemux(); let decoder = new SerialDecoder();
@@ -114,8 +116,8 @@ export function send(text: string) { if (text.length > 1024) void sendPaced(text
 
 async function sendPaced(text: string) {
   // the guest's tty has no flow control: feed it in small slices so nothing is dropped (~200 KB/s)
-  const bytes = toSerialBytes(text);
-  for (let i = 0; i < bytes.length; i += 1024) { sendBytes(bytes.slice(i, i + 1024)); if (i + 1024 < bytes.length) await new Promise((r) => setTimeout(r, 5)); }
+  const bytes = toSerialBytes(text); const v = emu;
+  for (let i = 0; i < bytes.length && emu === v; i += 1024) { sendBytes(bytes.slice(i, i + 1024)); if (i + 1024 < bytes.length) await new Promise((r) => setTimeout(r, 5)); }
 }
 
 async function handleBridge(r: BridgeRequest) {
@@ -151,7 +153,7 @@ async function setupGuest(mode: LinuxNetworkMode, check: () => void) {
   for (const w of Object.keys(GUEST_WRAPPERS)) files[w] = guestWrapperScript(w);
   let hostfs = false;
   try {
-    for (const [n, c] of Object.entries(files)) await emu!.create_file(`/.omni-bin-${n}`, new TextEncoder().encode(c));
+    for (const [n, c] of Object.entries(files)) { check(); await emu!.create_file(`/.omni-bin-${n}`, new TextEncoder().encode(c)); }
     const r = await run("grep -q ' /mnt/host 9p' /proc/mounts && for f in /mnt/host/.omni-bin-*; do mv \"$f\" /usr/local/bin/${f#/mnt/host/.omni-bin-} ; done && chmod 755 /usr/local/bin/*", 20_000);
     hostfs = r.code === 0;
   } catch { hostfs = false; }
@@ -202,7 +204,8 @@ export function boot(screen: HTMLElement | null): Promise<void> {
       memory_size: memoryMb * 1024 * 1024, vga_memory_size: 2 * 1024 * 1024, autostart: true, disable_keyboard: true, disable_mouse: true, disable_speaker: true, // no audio: its worklet would need blob: scripts
       ...(screen ? { screen: { container: screen } } : {}),
     } as never) as unknown as V86Like;
-    emu = v;
+    emu = v; vmStarted = false;
+    v.add_listener("emulator-started", (() => { if (emu === v) vmStarted = true; else void v.destroy().catch(() => {}); }) as never);
     useLinux.setState({ net: { mode, state: mode === "off" ? "off" : "unknown" }, settings: { ...settings, memoryMb, network: mode } });
     let buf = ""; let loggedIn = !!saved;
     v.add_listener("serial0-output-byte", ((b: number) => {
@@ -235,9 +238,9 @@ async function waitFor(ok: () => boolean, ms: number, why: string) {
 /** Run one command and capture its output and exit code. */
 export async function run(cmd: string, timeoutMs = 60_000): Promise<{ output: string; code: number }> {
   if (!emu || useLinux.getState().status !== "ready") throw new Error("The Linux sandbox isn't running");
-  const id = uid("r").replace(/\W/g, ""); const from = transcript.mark();
+  const id = uid("r").replace(/\W/g, ""); const from = transcript.mark(); const v = emu;
   sendRaw(markedCommand(cmd, id));
-  await waitFor(() => readMarked(transcript.since(from - 64), id) !== undefined, timeoutMs, `\`${cmd}\` didn't finish in ${Math.round(timeoutMs / 1000)} s`);
+  await waitFor(() => { if (emu !== v) throw new Error("The Linux sandbox was powered off before the command finished"); return readMarked(transcript.since(from - 64), id) !== undefined; }, timeoutMs, `\`${cmd}\` didn't finish in ${Math.round(timeoutMs / 1000)} s`);
   return readMarked(transcript.since(from - 64), id)!;
 }
 
@@ -250,30 +253,30 @@ export async function sendFiles(files: Record<string, string | Uint8Array>, onPr
   const limit = hostfs ? maxUploadBytes(settings.memoryMb) : MAX_UPLOAD_BYTES;
   const written: string[] = []; const dests = vmPaths(Object.keys(files));
   try {
-  for (const [path, content] of Object.entries(files)) {
-    const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
-    if (bytes.length > limit) throw new Error(`${path} is ${(bytes.length / 1048576).toFixed(1)} MB — the limit is ${Math.round(limit / 1048576)} MB${hostfs ? ` with ${settings.memoryMb} MB of RAM (raise the VM's memory for bigger files)` : ""}`);
-    const dest = dests.get(path)!; const mode = /\.(?:sh|bash)$/.test(path) ? "755" : "644";
-    if (!hostfs) { sendRaw(uploadScript(dest, bytes, mode)); written.push(dest); continue; }
-    const tmp = `/.up-${uid("u").replace(/\W/g, "")}`;
-    const progress = (done: number) => { const t: Transfer = { name: path, done, total: bytes.length, dir: "up" }; useLinux.setState({ transfer: t }); onProgress?.(t); };
-    progress(0);
-    const want = await sha256Hex(bytes);
-    await emu.create_file(tmp, bytes);
-    const src = `/mnt/host${tmp}`; const dir = dest.slice(0, dest.lastIndexOf("/")) || "/";
-    const r0 = await run(`mkdir -p ${shQuote(dir)} && : > ${shQuote(dest)}`, 30_000);
-    if (r0.code !== 0) throw new Error(`Couldn't create ${dest}: ${r0.output.trim()}`);
-    const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
-    for (let i = 0; i < chunks; i++) {
-      const r = await run(`dd if=${src} of=${shQuote(dest)} bs=4194304 skip=${i} seek=${i} count=1 conv=notrunc 2>&1 >/dev/null | grep -v records`, 120_000);
-      if (r.output.trim()) throw new Error(`Copy into the VM failed: ${r.output.trim()}`);
-      progress(Math.min(bytes.length, (i + 1) * CHUNK));
+    for (const [path, content] of Object.entries(files)) {
+      const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+      if (bytes.length > limit) throw new Error(`${path} is ${(bytes.length / 1048576).toFixed(1)} MB — the limit is ${Math.round(limit / 1048576)} MB${hostfs ? ` with ${settings.memoryMb} MB of RAM (raise the VM's memory for bigger files)` : ""}`);
+      const dest = dests.get(path)!; const mode = /\.(?:sh|bash)$/.test(path) ? "755" : "644";
+      if (!hostfs) { await sendPaced(uploadScript(dest, bytes, mode)); written.push(dest); continue; }
+      const tmp = `/.up-${uid("u").replace(/\W/g, "")}`;
+      const progress = (done: number) => { const t: Transfer = { name: path, done, total: bytes.length, dir: "up" }; useLinux.setState({ transfer: t }); onProgress?.(t); };
+      progress(0);
+      const want = await sha256Hex(bytes);
+      await emu.create_file(tmp, bytes);
+      const src = `/mnt/host${tmp}`; const dir = dest.slice(0, dest.lastIndexOf("/")) || "/";
+      const r0 = await run(`mkdir -p ${shQuote(dir)} && : > ${shQuote(dest)}`, 30_000);
+      if (r0.code !== 0) throw new Error(`Couldn't create ${dest}: ${r0.output.trim()}`);
+      const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
+      for (let i = 0; i < chunks; i++) {
+        const r = await run(`dd if=${src} of=${shQuote(dest)} bs=4194304 skip=${i} seek=${i} count=1 conv=notrunc 2>&1 >/dev/null | grep -v records`, 120_000);
+        if (r.output.trim()) throw new Error(`Copy into the VM failed: ${r.output.trim()}`);
+        progress(Math.min(bytes.length, (i + 1) * CHUNK));
+      }
+      const h = await run(`chmod ${mode} ${shQuote(dest)}; rm -f ${src}; sha256sum ${shQuote(dest)}`, 120_000);
+      const got = /^([0-9a-f]{64})/m.exec(h.output)?.[1];
+      if (got !== want) throw new Error(`${path} arrived corrupted in the VM (sha256 ${got ?? "missing"} ≠ ${want})`);
+      written.push(dest);
     }
-    const h = await run(`chmod ${mode} ${shQuote(dest)}; rm -f ${src}; sha256sum ${shQuote(dest)}`, 120_000);
-    const got = /^([0-9a-f]{64})/m.exec(h.output)?.[1];
-    if (got !== want) throw new Error(`${path} arrived corrupted in the VM (sha256 ${got ?? "missing"} ≠ ${want})`);
-    written.push(dest);
-  }
   } finally { useLinux.setState({ transfer: undefined }); }
   if (written.length && !hostfs) await run("true"); // the shell has processed every upload once this returns
   return written;
@@ -317,7 +320,9 @@ export async function restoreSnapshot(state: ArrayBuffer) {
   if (!emu) throw new Error("Boot the sandbox first, then restore a snapshot into it");
   await emu.restore_state(state); useLinux.setState({ status: "ready" }); push("\r\n[snapshot restored]\r\n"); sendRaw("\n");
 }
-export async function shutdown(opts: { save?: boolean } = {}) {
+/** Power off (or stop a boot half way). A second call while the machine is being saved joins the first. */
+export function shutdown(opts: { save?: boolean } = {}): Promise<void> { return (stopping ??= powerOff(opts).finally(() => { stopping = null; })); }
+async function powerOff(opts: { save?: boolean }) {
   const v = emu; const { settings, status, net } = useLinux.getState();
   let saved = false;
   if (v && status === "ready" && (opts.save ?? settings.autosave)) {
@@ -329,6 +334,6 @@ export async function shutdown(opts: { save?: boolean } = {}) {
   }
   bootId++; booting = null; emu = null; pending = null;
   useLinux.setState({ status: "off", bootMs: undefined, startedAt: undefined, net: { mode: "off", state: "off" }, hasSavedMachine: saved || useLinux.getState().hasSavedMachine, transfer: undefined });
-  await v?.destroy().catch(() => {});
+  if (vmStarted) await v?.destroy().catch(() => {});
   push(saved ? "\r\n[machine saved — it resumes on the next boot]\r\n" : "\r\n[sandbox powered off]\r\n");
 }

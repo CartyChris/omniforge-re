@@ -52,7 +52,7 @@ function RunCard({ r }: { r: AgentRun }) {
   return (
     <Card data-testid={`run-${r.agentId}`}>
       <CardHeader><CardTitle>{r.agentName}</CardTitle><Badge tone={STATUS_TONE[r.status]} dot>{r.status}</Badge></CardHeader>
-      <CardBody className="space-y-2 text-xs">
+      <CardBody className="space-y-2 text-xs [overflow-wrap:anywhere]">
         <p className="text-muted">{r.objective.slice(0, 200)}</p>
         <p>Step {r.step}/{r.maxSteps}{r.current ? ` · ${r.current}` : ""} · {r.model ?? "—"} · {(r.tokens.input + r.tokens.output).toLocaleString("en")} tokens{r.costUsd !== undefined ? ` · $${r.costUsd.toFixed(4)}` : ""}<Elapsed r={r} /></p>
         {!!r.files.length && <p>Files: <span className="font-mono">{r.files.join(", ")}</span></p>}
@@ -138,7 +138,8 @@ export default function AgentTeams() {
     catch (e) { toast.error((e as Error).message); }
   };
   const board = run ? [...earlier, ...run.agents] : [];
-  const canRetry = !!last && !!run && !running && run.agents.some((a) => a.status !== "done");
+  const projectId = useApp((s) => s.project?.id); // a retry writes into the open project, so only offer it in the one the run belongs to
+  const canRetry = !!last && last.projectId === projectId && !!run && !running && run.agents.some((a) => a.status !== "done");
   const retry = async () => {
     if (!last || !run) return;
     const team = teams.some((x) => x.id === last.team.id) ? edits[last.team.id] ?? teams.find((x) => x.id === last.team.id)! : last.team; // the model may have been changed since
@@ -159,7 +160,7 @@ export default function AgentTeams() {
               <Field label="Team name" className="min-w-48 flex-1"><Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
               <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setDraft({ ...draft, agents: [...draft.agents, newAgentSpec()] })}>Add agent</Button>
               <Button size="sm" icon={<Save className="size-4" />} onClick={() => { useTeams.getState().save(draft); toast.success("Team saved"); }}>Save team</Button>
-              <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => useTeams.getState().remove(draft.id)}>Delete team</Button>
+              <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => { const gone = draft; useTeams.getState().remove(gone.id); toast(`Deleted ${gone.name || "the team"}`, { action: { label: "Undo", onClick: () => { useTeams.getState().save(gone); useTeams.getState().select(gone.id); } } }); }}>Delete team</Button>
             </div>
             {[...v.errors, ...v.warnings].map((w) => <p key={w} className={v.errors.includes(w) ? "text-xs text-bad" : "text-xs text-warn"}>{w}</p>)}
             {draft.agents.map((a, i) => <AgentEditor key={a.id} a={a} onChange={(n) => setDraft({ ...draft, agents: draft.agents.map((x, j) => (j === i ? n : x)) })} onRemove={() => setDraft({ ...draft, agents: draft.agents.filter((_, j) => j !== i) })} />)}

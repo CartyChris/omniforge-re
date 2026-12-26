@@ -4,7 +4,7 @@
  */
 import type { CommandRunner, WorkspaceFS } from "@omniforge/core";
 import { useApp } from "./store";
-import { readSSE } from "./bridge";
+import { BridgeError, readSSE } from "./bridge";
 import { listTree } from "./local";
 
 export interface LocalWorkspace { rootId: string; fs: WorkspaceFS & { flush(): Promise<void>; pending(): number; readonly: Set<string> }; runner: CommandRunner; skipped: string[] }
@@ -36,7 +36,7 @@ export async function openLocalWorkspace(rootId: string, onProgress?: (n: number
     readonly,
     async flush() {
       for (const [p, c] of [...writes]) { await bridge.post("/bridge/fs/write", { root: rootId, path: p, content: c }); writes.delete(p); }
-      for (const p of [...deletes]) { await bridge.post("/bridge/fs/delete", { root: rootId, path: p }).catch(() => {}); deletes.delete(p); }
+      for (const p of [...deletes]) { await bridge.post("/bridge/fs/delete", { root: rootId, path: p }).catch((e) => { if (!(e instanceof BridgeError && e.status === 404)) throw e; }); deletes.delete(p); }
     },
   };
   const runner: CommandRunner = {

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Ban, CheckCircle2, ChevronDown, CircleDashed, CircleX, Loader2, Lock, Pencil, Play, SkipForward, Square, Undo2 } from "lucide-react";
 import { ROLES, type AgentTask } from "@omniforge/core";
 import { cn } from "@/lib/utils";
+import { wasCancelled } from "@/lib/planRun";
 import { exportTasks } from "@/lib/exportWork";
 import { ExportMenu } from "@/components/ui/ExportMenu";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Progress, Textarea } from "@/components/ui/primitives";
@@ -19,15 +20,15 @@ export function TaskRunner({ tasks, setTasks, running, onRun, onStop, skip, setS
   tasks: AgentTask[]; setTasks: (t: AgentTask[]) => void; running: boolean; onRun: () => void; onStop: () => void; skip: Set<string>; setSkip: (s: Set<string>) => void; title?: string; disabledReason?: string; runLabel?: string;
 }) {
   const [open, setOpen] = useState<string | null>(null); const [edit, setEdit] = useState<string | null>(null);
-  const done = tasks.filter((t) => t.status === "done" || t.status === "skipped").length;
+  const done = tasks.filter((t) => t.status === "done" || (t.status === "skipped" && !wasCancelled(t))).length;
   const failed = tasks.filter((t) => t.status === "failed" || t.status === "blocked").length;
   const patch = (id: string, p: Partial<AgentTask>) => setTasks(tasks.map((t) => (t.id === id ? { ...t, ...p } : t)));
   return (
     <Card>
       <CardHeader>
-        <div className="flex min-w-0 items-center gap-3"><CardTitle>{title}</CardTitle><span className="text-xs text-muted">{done}/{tasks.length} done{failed ? ` · ${failed} need attention` : ""}</span></div>
+        <div className="flex min-w-0 items-center gap-3"><CardTitle>{title}</CardTitle><span role="status" className="text-xs text-muted">{done}/{tasks.length} done{failed ? ` · ${failed} need attention` : ""}</span></div>
         <div className="flex items-center gap-1.5">{tasks.length > 0 && <ExportMenu what="this plan" options={[{ label: "Markdown", hint: "tasks, status, acceptance, tests and outputs", build: () => exportTasks(tasks, "md", title.split(" — ")[0]) }, { label: "JSON", hint: "machine-readable task list", build: () => exportTasks(tasks, "json", title.split(" — ")[0]) }]} />}
-        {running ? <Button size="sm" variant="danger" icon={<Square className="size-3.5" />} onClick={onStop}>Stop</Button> : <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRun} disabled={!!disabledReason || tasks.length === 0} title={disabledReason}>{tasks.some((t) => t.status === "failed" || t.status === "blocked") ? "Resume" : runLabel}</Button>}</div>
+        {running ? <Button size="sm" variant="danger" icon={<Square className="size-3.5" />} onClick={onStop}>Stop</Button> : <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} onClick={onRun} disabled={!!disabledReason || tasks.length === 0} title={disabledReason}>{tasks.some((t) => t.status === "failed" || t.status === "blocked" || wasCancelled(t)) ? "Resume" : runLabel}</Button>}</div>
       </CardHeader>
       {(running || done > 0) && <div className="px-4 pt-3"><Progress value={tasks.length ? done / tasks.length : 0} tone={failed ? "warn" : "accent"} /></div>}
       {disabledReason && !running && <p className="px-4 pt-3 text-xs text-warn">{disabledReason}</p>}
@@ -47,7 +48,7 @@ export function TaskRunner({ tasks, setTasks, running, onRun, onStop, skip, setS
                 <div className="flex shrink-0 items-center gap-0.5">
                   {!running && t.status === "pending" && <><Button size="icon-sm" variant="ghost" aria-label="Edit objective" title="Edit objective" onClick={() => setEdit(edit === t.id ? null : t.id)}><Pencil className="size-3.5" /></Button><Button size="icon-sm" variant="ghost" aria-label={skipped ? "Include" : "Skip"} title={skipped ? "Include this task" : "Skip this task"} onClick={() => { const n = new Set(skip); skipped ? n.delete(t.id) : n.add(t.id); setSkip(n); }}>{skipped ? <Undo2 className="size-3.5" /> : <Ban className="size-3.5" />}</Button></>}
                   {(t.status === "failed" || t.status === "blocked") && !running && <Button size="icon-sm" variant="ghost" aria-label="Retry task" title="Reset to run again" onClick={() => patch(t.id, { status: "pending", logs: [], output: undefined, tests: undefined })}><Undo2 className="size-3.5" /></Button>}
-                  <Button size="icon-sm" variant="ghost" aria-label="Details" onClick={() => setOpen(isOpen ? null : t.id)}><ChevronDown className={cn("size-4 transition", isOpen && "rotate-180")} /></Button>
+                  <Button size="icon-sm" variant="ghost" aria-label="Details" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : t.id)}><ChevronDown className={cn("size-4 transition", isOpen && "rotate-180")} /></Button>
                 </div>
               </div>
               {isOpen && (

@@ -131,7 +131,9 @@ const RESTRICT: LicenseClass[] = ["public-domain", "permissive", "weak-copyleft"
 export function effective(licenses: LicenseInfo[]): LicenseInfo {
   // A repo that has a recognised licence file beats a bare metadata hint; otherwise take the most restrictive.
   const recognised = licenses.filter((l) => l.class !== "unknown" && l.class !== "none");
-  const pool = recognised.length ? recognised : licenses;
+  // …unless the repo's own licence file is a text we do not know and only a manifest says otherwise: "MIT" in package.json does not settle what a custom LICENSE says.
+  const custom = recognised.some((l) => LICENSE_FILE.test(l.source) || l.source === "repository host metadata") ? [] : licenses.filter((l) => l.class === "unknown" && !l.source.includes("/") && LICENSE_FILE.test(l.source));
+  const pool = recognised.length ? [...recognised, ...custom] : licenses;
   return [...pool].sort((a, b) => RESTRICT.indexOf(b.class) - RESTRICT.indexOf(a.class))[0]!;
 }
 

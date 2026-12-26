@@ -40,7 +40,7 @@ export interface Booted {
   restored: boolean; persistent: boolean; diskNote?: string; network: boolean;
 }
 export interface SnapshotMeta { savedAt: number; bytes: number; distro: DistroId; memoryMiB: number; persist: boolean; network: boolean; sessions: number }
-export interface SupportState { ok: boolean; problems: string[]; jspi: boolean; memory64: boolean; userAgent: string }
+export interface SupportState { ok: boolean; problems: string[]; jspi: boolean; memory64: boolean; userAgent: string; /** the runtime itself did not load (offline?): says nothing about the browser, worth another try */ loadFailed?: boolean }
 
 interface ComputerState {
   status: MachineStatus; phase: string; error: string | null;
@@ -102,19 +102,20 @@ if (typeof window !== "undefined") {
 
 /** Can this browser run the kernel? (JSPI, WebAssembly, BigInt.) Loads the SDK, not the kernel. */
 export async function checkSupport(): Promise<SupportState> {
-  let r: SupportReport;
+  let r: SupportReport; let loadFailed = false;
   try { r = await (await loadSdk()).checkSupport(); }
-  catch (e) { r = { ok: false, wasm: false, bigint: false, jspi: false, memory64: false, problems: [`The Linux runtime could not be loaded: ${(e as Error).message}`] }; }
-  const support: SupportState = { ok: r.ok, problems: r.problems, jspi: r.jspi, memory64: r.memory64, userAgent: navigator.userAgent };
+  catch (e) { loadFailed = true; r = { ok: false, wasm: false, bigint: false, jspi: false, memory64: false, problems: [`The Linux runtime could not be loaded: ${(e as Error).message}`] }; }
+  const support: SupportState = { ok: r.ok, problems: r.problems, jspi: r.jspi, memory64: r.memory64, userAgent: navigator.userAgent, ...(loadFailed && { loadFailed }) };
   set({ support });
   return support;
 }
 
 /** Where the Debian image is read from here: the desktop engine's proxy, or this deployment's /api proxy. */
 export function debianUrl(): string {
+  const v = `?v=${DISTROS.debian.sha256}`; // names one exact image, so the browser may keep its pieces
   const b = useApp.getState().bridge;
-  if (b && (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) return `${b.conn.url}/bridge/unkernel/debian`;
-  return new URL(DISTROS.debian.path!, location.href.split("#")[0]).toString();
+  if (b && (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) return `${b.conn.url}/bridge/unkernel/debian${v}`;
+  return new URL(DISTROS.debian.path! + v, location.href.split("#")[0]).toString();
 }
 
 /** Is the Debian proxy answering byte ranges of the pinned image here? Checked with one small range request. */
@@ -277,7 +278,7 @@ async function distroFor(sdk: Sdk, id: DistroId): Promise<CreateKernelOptions["d
 
 interface Prepared { opts: CreateKernelOptions; persistent: boolean; diskNote?: string; network: boolean }
 
-async function prepare(sdk: Sdk, o: BootOptions, restoring: boolean): Promise<Prepared> {
+async function prepare(sdk: Sdk, o: BootOptions, restoring: boolean, signal?: AbortSignal): Promise<Prepared> {
   let persistent = false; let diskNote: string | undefined; const disks: DiskSpec[] = [];
   if (o.persist && typeof indexedDB !== "undefined") {
     const held = await holdDiskLock();
@@ -288,14 +289,15 @@ async function prepare(sdk: Sdk, o: BootOptions, restoring: boolean): Promise<Pr
   const wisp = o.wisp.trim();
   if (wisp && !/^wss?:\/\//i.test(wisp)) throw new Error("The Wisp relay must be a ws:// or wss:// URL.");
   const net: NetSpec | undefined = wisp ? { kind: "net", backend: { kind: "wisp", servers: wisp }, mac: MAC } : undefined;
-  const distro = await distroFor(sdk, o.distro);
+  const distro = await (signal ? orCancelled(distroFor(sdk, o.distro), signal) : distroFor(sdk, o.distro));
   const opts: CreateKernelOptions = {
     distro, disks, net, memoryMiB: o.memoryMiB, display: { ...DISPLAY }, consoleSize: { cols: 100, rows: 30 },
-    log: hostLog,
+    log: hostLog, signal,
     onDisplay: (mode) => set({ display: mode }),
     onInput: (state) => set({ input: { ...state } }),
     onDiskError: (_i, e) => hostLog(`[host] disk save failed: ${(e as Error)?.message ?? String(e)}`),
     onProgress: (p) => {
+      if (signal?.aborted) return;
       if (p.stage === "download") set({ phase: `Downloading the kernel${p.total ? ` ${Math.round((p.loaded / p.total) * 100)}%` : ""} (${(p.loaded / 1048576).toFixed(1)} MB)` });
       else if (p.stage === "compile") set({ phase: "Compiling the kernel…" });
       else if (p.stage === "compiled") set({ phase: `Compiled in ${(p.ms / 1000).toFixed(1)} s` });
@@ -333,6 +335,7 @@ function attachConsole(k: KernelInstance) {
 
 /** Clean up after a boot or resume that failed: a kernel left running would keep writing the disk the next boot opens, so it is stopped before the disk lock is released. */
 async function stopFailed(k: KernelInstance | null) {
+  if (k && vm !== k && useComputer.getState().status === "off") return; // it ended by itself: its exit handler has cleaned up
   if (k) { if (vm === k) vm = null; await Promise.race([k.stop({ reason: "boot failed" }).catch(() => {}), new Promise((r) => setTimeout(r, 10_000))]); }
   teardown();
 }
@@ -340,7 +343,7 @@ async function stopFailed(k: KernelInstance | null) {
 let bootAbort: AbortController | null = null;
 /** Give up a boot that is still running: the machine goes back to Off (a kernel that comes up late is stopped). */
 export function cancelBoot() { if (!bootAbort) return; set({ canCancel: false, phase: "Cancelling…" }); bootAbort.abort(new DOMException("The boot was cancelled.", "AbortError")); }
-/** Wait for `p`, but not after a cancel. */
+/** Wait for `p`, but not after `signal` aborts. */
 const orCancelled = <T,>(p: Promise<T>, signal: AbortSignal): Promise<T> => new Promise<T>((resolve, reject) => {
   const stop = () => reject(signal.reason as Error);
   if (signal.aborted) { p.catch(() => {}); stop(); return; }
@@ -360,10 +363,9 @@ export async function boot(): Promise<void> {
     const sdk = await orCancelled(loadSdk(), ctl.signal);
     const support = useComputer.getState().support ?? await checkSupport();
     if (!support.ok) throw new Error(`This browser cannot run the kernel: ${support.problems.join("; ")}`);
-    if (useComputer.getState().snapshot && o.persist) { await discardSnapshot(); hostLog("[host] a fresh boot discards the suspended machine (its disk will change)"); }
-    const p = await prepare(sdk, o, false);
     ctl.signal.throwIfAborted();
-    // the disk stays locked until this kernel is up or has failed: a cancel is honoured as soon as it can be stopped
+    if (useComputer.getState().snapshot && o.persist) { await discardSnapshot(); hostLog("[host] a fresh boot discards the suspended machine (its disk will change)"); }
+    const p = await prepare(sdk, o, false, ctl.signal);
     k = await sdk.createKernel({ ...p.opts, worker: false });
     ctl.signal.throwIfAborted();
     const bootMs = performance.now() - t0;
@@ -375,9 +377,9 @@ export async function boot(): Promise<void> {
     await openTerminal();
   } catch (e) {
     const now = useComputer.getState();
-    if (k && vm !== k && now.status === "off" && !now.error) return; // powered off while it waited for the shell: already cleaned up
+    const poweredOff = !!k && (now.status === "stopping" || (now.status === "off" && !now.error)); // while it waited for the shell
     await stopFailed(k);
-    if (ctl.signal.aborted) { set({ status: "off", phase: "", booted: null, error: null }); return; }
+    if (ctl.signal.aborted || poweredOff) { set({ status: "off", phase: "", booted: null, error: null }); return; }
     set({ status: "error", phase: "", booted: null, error: now.error ?? (e as Error).message });
     throw e;
   } finally { if (bootAbort === ctl) { bootAbort = null; set({ canCancel: false }); } }
@@ -465,28 +467,38 @@ export async function resetDisk(): Promise<void> {
 /* ------------------------------------------------------------------ running things */
 
 const need = () => { if (!vm) throw new Error("The machine is not running: boot it first."); return vm; };
+const stopped = () => new DOMException("Aborted", "AbortError");
 const any = (...s: (AbortSignal | undefined)[]) => AbortSignal.any(s.filter((x): x is AbortSignal => !!x));
 
 /** Run a command on pipes (not in a terminal): its stdout, stderr and exit code. */
 export async function execCommand(command: string, o: { user?: string; input?: string | Uint8Array; timeoutMs?: number; signal?: AbortSignal } = {}) {
   const k = need(); const t0 = performance.now();
-  const r = await k.exec("sh", ["-c", command], { user: o.user, input: o.input, signal: any(o.signal, AbortSignal.timeout(o.timeoutMs ?? 120_000)) });
+  const timeoutMs = o.timeoutMs ?? 120_000; const limit = AbortSignal.timeout(timeoutMs);
+  const r = await k.exec("sh", ["-c", command], { user: o.user, input: o.input, signal: any(o.signal, limit) }).catch((e: Error) => {
+    if (o.signal?.aborted) throw stopped(); // the kernel's own error for an abort does not say which of the two it was
+    throw limit.aborted ? new Error(`Stopped after ${Math.round(timeoutMs / 1000)} s: the command had not finished.`) : e;
+  });
   return { stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode, ms: performance.now() - t0 };
 }
 
 export async function guestFetch(url: string, signal?: AbortSignal) {
   const k = need(); const t0 = performance.now();
-  const res = await k.fetch(url, { signal: any(signal, AbortSignal.timeout(30_000)) });
-  return { status: res.status, body: await res.text(), ms: performance.now() - t0 };
+  try {
+    const res = await k.fetch(url, { signal: any(signal, AbortSignal.timeout(30_000)) });
+    return { status: res.status, body: await res.text(), ms: performance.now() - t0 };
+  } catch (e) { throw signal?.aborted ? stopped() : e; }
 }
 
-export async function guestConnect(port: number, data: string) {
-  const k = need(); const t0 = performance.now();
+export async function guestConnect(port: number, data: string, signal?: AbortSignal) {
+  const k = need(); const t0 = performance.now(); const limit = AbortSignal.timeout(30_000);
+  try { return { reply: await orCancelled(exchange(k, port, data), any(signal, limit)), ms: performance.now() - t0 }; }
+  catch (e) { throw signal?.aborted ? stopped() : limit.aborted ? new Error("no reply within 30 s") : e; }
+}
+async function exchange(k: KernelInstance, port: number, data: string): Promise<string> {
   const sock = await k.connect(port);
   const reply = new Response(sock.readable).text();
   await new Response(data).body!.pipeTo(sock.writable); // then EOF (a half-close)
-  const text = await Promise.race([reply, new Promise<string>((_, rej) => setTimeout(() => rej(new Error("no reply within 30 s")), 30_000))]);
-  return { reply: text, ms: performance.now() - t0 };
+  return reply;
 }
 
 export const AI_TITLE = "AI operator";
@@ -502,6 +514,7 @@ export async function aiSession(): Promise<TermSession> {
  */
 export async function runInTerminal(sess: TermSession, command: string, o: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<{ output: string; exitCode: number | null; timedOut: boolean; ms: number }> {
   if (!command.trim()) throw new Error("Empty command.");
+  if (o.signal?.aborted) throw stopped();
   if (sess.unfinished?.ended()) { sess.unfinished.stop(); sess.unfinished = null; }
   // typed now, it would become the input of the program that is still running
   if (sess.unfinished) throw new Error("The previous command is still running in this terminal. Press ctrl+c to stop it, or answer it with type_text, before running another command.");
@@ -515,7 +528,7 @@ export async function runInTerminal(sess: TermSession, command: string, o: { tim
     for (;;) {
       const r = hasEndMarker(w.text, nonce) ? parseMarked(w.text, nonce) : null;
       if (r?.state === "done") return { output: clipMiddleText(r.output), exitCode: r.exitCode, timedOut: false, ms: performance.now() - t0 };
-      if (o.signal?.aborted) { sess.send("\x03"); throw new DOMException("Aborted", "AbortError"); } // Stop also stops what it started
+      if (o.signal?.aborted) { sess.send("\x03"); throw stopped(); } // Stop also stops what it started
       const left = deadline - performance.now();
       const alive = useComputer.getState().sessions.find((m) => m.id === sess.id)?.alive;
       if (left <= 0 || !alive) {

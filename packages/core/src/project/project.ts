@@ -74,6 +74,27 @@ export function deletesBeforeWrites(edits: ReadonlyMap<string, string | null>): 
   return [...edits].filter(([p, c]) => c === null && written.has(p.toLowerCase())).map(([p]) => p);
 }
 
+export interface TextMatch { path: string; line: number; text: string }
+
+/** Plain, case-insensitive text search over workspace files, one result per line, capped so one common letter can't flood the page. */
+export function searchFiles(paths: readonly string[], get: (p: string) => string | undefined, query: string, limit = 200): { matches: TextMatch[]; more: boolean } {
+  const q = query.toLowerCase(); const matches: TextMatch[] = [];
+  if (!q.trim()) return { matches, more: false };
+  for (const path of paths) {
+    const content = get(path);
+    if (!content || !content.toLowerCase().includes(q)) continue;
+    const lines = content.split(/\r\n|\r|\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const at = lines[i]!.toLowerCase().indexOf(q);
+      if (at < 0) continue;
+      if (matches.length >= limit) return { matches, more: true };
+      const from = Math.max(0, at - 40); // keep the match in view on long (minified) lines
+      matches.push({ path, line: i + 1, text: `${from ? "…" : ""}${lines[i]!.slice(from, from + 160).trim()}` });
+    }
+  }
+  return { matches, more: false };
+}
+
 export function deleteFile(p: Project, path: string): Project {
   const files = { ...p.workspace.files };
   delete files[path];

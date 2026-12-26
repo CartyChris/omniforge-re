@@ -37,7 +37,7 @@ export function ProviderDialog({ open, onOpenChange, editing, initialPreset }: {
   const run = async () => {
     setBusy(true); setTest(null);
     try {
-      const k = key.trim() || (await vault.get(keyName(cfg.id))); // a locked vault says so, instead of testing without the key
+      const k = key.trim() || (await vault.get(keyName(cfg.id)).catch((e) => { if (p?.needsKey) throw e; return undefined; })); // needs a key and the vault is locked: say so instead of testing without it
       const r = await testProvider(cfg, k);
       setTest({ ok: r.ok, text: r.ok ? `Connected${r.version ? ` (v${r.version})` : ""} · ${r.models ?? 0} models · ${r.latencyMs} ms` : r.error ?? "Failed" });
     } catch (e) { setTest({ ok: false, text: (e as Error).message }); } finally { setBusy(false); }

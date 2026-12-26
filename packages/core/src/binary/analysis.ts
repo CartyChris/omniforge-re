@@ -113,6 +113,16 @@ export interface BinaryHashes { sha256: string; sha1: string; md5: string; impha
 export function binaryHashes(bytes: Uint8Array, info?: BinaryInfo): BinaryHashes {
   return { sha256: hexs(sha256(bytes)), sha1: hexs(sha1(bytes)), md5: hexs(md5(bytes)), imphash: info?.format === "pe" ? imphash(info) : undefined };
 }
+/** Same result as binaryHashes, but hashed in 4 MB steps with `pause` awaited between them, so a page stays usable on a very large file. Undefined when aborted. */
+export async function binaryHashesAsync(bytes: Uint8Array, info?: BinaryInfo, o: { signal?: AbortSignal; pause?: () => Promise<void>; step?: number } = {}): Promise<BinaryHashes | undefined> {
+  const step = o.step ?? 4 * 1024 * 1024, pause = o.pause ?? (() => new Promise<void>((r) => setTimeout(r, 0)));
+  const a = sha256.create(), b = sha1.create(), c = md5.create();
+  for (let i = 0; i < bytes.length; i += step) {
+    const part = bytes.subarray(i, i + step); for (const h of [a, b, c]) h.update(part);
+    await pause(); if (o.signal?.aborted) return undefined;
+  }
+  return { sha256: hexs(a.digest()), sha1: hexs(b.digest()), md5: hexs(c.digest()), imphash: info?.format === "pe" ? imphash(info) : undefined };
+}
 /** Mandiant's import hash: md5 of "dll.function" pairs (lower-case, extension dropped) in import-table order. */
 export function imphash(info: BinaryInfo): string | undefined {
   const parts = info.imports.filter((i) => i.kind !== "delay").map((i) => `${(i.library ?? "").toLowerCase().replace(/\.(dll|ocx|sys)$/, "")}.${i.name.toLowerCase()}`);

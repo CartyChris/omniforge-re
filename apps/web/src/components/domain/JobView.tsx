@@ -31,6 +31,7 @@ export function JobView({ job }: { job: LiveJob }) {
           {running && <Button size="sm" variant="danger" onClick={() => cancelJob(job.id)} icon={<X className="size-3.5" />}>Cancel</Button>}
           {!running && job.kind === "web" && job.status !== "done" && <Button size="sm" variant="secondary" icon={<RotateCcw className="size-3.5" />} onClick={() => void analyzeWebsites(job.targets)}>Retry</Button>}
           {job.status === "done" && job.investigationId && <Link to={`/investigations/${job.investigationId}`}><Button size="sm" variant="primary" icon={<ArrowRight className="size-3.5" />}>Open results</Button></Link>}
+          {(job.status === "cancelled" || job.status === "error") && job.investigationId && job.pages.length > 0 && <Link to={`/investigations/${job.investigationId}?tab=pages`}><Button size="sm" variant="secondary" icon={<ArrowRight className="size-3.5" />}>See pages found</Button></Link>}
           {!running && <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={() => dismissJob(job.id)}><X className="size-4" /></Button>}
         </div>
       </CardHeader>

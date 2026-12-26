@@ -261,5 +261,36 @@ loss back and fails that test.
   - Chat back on `useState("")`: the draft is gone after a reload.
   - The artifact keeping only the last 40 messages: 60 saved messages do not come back.
 
+## 1.10: a pass over every area
+Fifteen areas were reviewed in parallel, one owner per set of files, then merged, typechecked and tested together. Each area's
+tests were checked with mutants: undoing a fix had to turn its test red.
+- **Saved work:** two tabs open on one project used to overwrite each other. The other tab's version is now kept as its own
+  project and the user is told. If there is no room for both, the stored one is not overwritten. Import keeps the version it
+  replaces. Projects missing from the list but still stored come back. A dropped database connection (Safari after sleep)
+  reconnects. History has "Check a backup", which lists what a file holds and changes nothing until Restore.
+- **Keys and integrations:** saving two keys at once no longer drops one. GitHub rate limits are no longer reported as a bad
+  token. GGUF downloads check free space, can be cancelled, and delete a file that is not a GGUF.
+- **Chat and teams:** a dropped connection keeps the partial answer and offers Continue; Jump to latest; regenerate resends
+  attachments. Stopping a run or plan withdraws its open approval, so it cannot be allowed afterwards. Teams can retry only the
+  unfinished tasks.
+- **Shell:** a page that crashes, or whose file is gone after an update, shows an error with Reload and the rest of the app
+  keeps working. New project, delete and similar questions are asked in the app: they used the browser's own dialog boxes,
+  which the macOS app's web view may not show.
+- **Workspace:** search inside files, jump to the line, undo kept per file, unsafe or clashing names refused.
+- **Analysis:** a deeply nested script on an analysed site crashed the server process (stack overflow in the native parser);
+  it is now rejected first. Hostile CSS, HTML, scripts and robots.txt no longer stall a run. When robots.txt answers with a
+  server error, the site's pages are not fetched (RFC 9309), and the default sitemap is only read if robots.txt allows it.
+- **Local engine:** `GET //` or a bad Host header no longer stops it. Every redirect hop is checked for private addresses, in
+  IPv6-embedded forms too. A link to `.env` is masked like `.env` itself. Git's fsmonitor hook is never run.
+- **Backgrounds:** two new scenes, at most about 60 fps (30 when unfocused, still after a minute), and recovery from a lost GPU
+  context in the web app and the artifact.
+- **Artifact:** clearing the chat mid-answer no longer puts the old answer in the new chat; failed answers show why and Try
+  again; the key still works when storage is blocked. `chat.test.mjs` covers this and now runs in CI.
+- **Tests:** the contrast proofs in `glass.test.ts` blocked the test runner for over 60 s, which made it exit 1 with every
+  test green. They now look up 8-bit colours in a table and give the runner a turn between tests.
+- **Still open:** the hosted Debian route has no rate limit; `git clone` checks the address before connecting, so a DNS answer
+  that changes in between is not caught; a folder's own git clean filters can run; very large exports are built in memory; very
+  large binaries still block the page while they are parsed; a restore keeps what it could read rather than undoing everything.
+
 ## Known gaps / not done
 See FEATURES.md rows marked N or P. Blocked by environment: Vercel deploy to the user's account (connector bound to another team); Apple signing (no certificate); live cloud-model and OSV.dev calls (no keys / egress).

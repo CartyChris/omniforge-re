@@ -7,6 +7,7 @@ import { strToU8, zipSync } from "fflate";
 import type { Evidence, EvidenceKind, Finding, Investigation } from "../schema.js";
 import { formatBytes } from "../util/index.js";
 import { safeEntryPath } from "../analyze/archive.js";
+import { pageKey } from "../crawl/sitemap.js";
 
 export interface ReportSection {
   n: number;
@@ -32,11 +33,12 @@ const path = (u: string) => { try { const x = new URL(u); return (x.pathname || 
 export function mermaidSitemap(inv: Investigation, limit = 60): string {
   const pages = inv.pages.filter((p) => p.status < 400).slice(0, limit);
   const idx = new Map(pages.map((p, i) => [p.url, `P${i}`]));
+  const byKey = new Map(pages.map((p, i) => [pageKey(p.url), `P${i}`]));
   const lines = ["graph TD"];
   for (const p of pages) lines.push(`  ${idx.get(p.url)}["${path(p.url).replace(/"/g, "'").slice(0, 40)}"]`);
   const seen = new Set<string>();
   for (const p of pages) for (const l of p.links) {
-    const t = idx.get(l.split("#")[0]!);
+    const t = idx.get(l.split("#")[0]!) ?? byKey.get(pageKey(l));
     const k = `${idx.get(p.url)}>${t}`;
     if (t && t !== idx.get(p.url) && !seen.has(k)) { seen.add(k); lines.push(`  ${idx.get(p.url)} --> ${t}`); }
   }

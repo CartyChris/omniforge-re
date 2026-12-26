@@ -24,7 +24,7 @@ export function DialogContent({ title, description, children, className, side }:
         side === "right" ? "inset-y-0 right-0 w-full max-w-lg rounded-l-2xl" : side === "bottom" ? "inset-x-0 bottom-0 max-h-[88dvh] rounded-t-2xl safe-b" : "left-1/2 top-1/2 max-h-[88dvh] w-[calc(100vw-2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 rounded-2xl", className)}>
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div className="min-w-0"><DialogP.Title className="text-base font-semibold tracking-tight">{title}</DialogP.Title>{description ? <DialogP.Description className="mt-1 text-[13px] text-muted">{description}</DialogP.Description> : <DialogP.Description className="sr-only">{title}</DialogP.Description>}</div>
-          <DialogP.Close className="rounded-md p-1 text-muted transition hover:bg-overlay hover:text-fg" aria-label="Close"><X className="size-4" /></DialogP.Close>
+          <DialogP.Close className="shrink-0 rounded-md p-1 pointer-coarse:-m-2.5 pointer-coarse:p-3.5 text-muted transition hover:bg-overlay hover:text-fg" aria-label="Close"><X className="size-4" /></DialogP.Close>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
       </DialogP.Content>

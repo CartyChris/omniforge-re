@@ -44,10 +44,11 @@ export async function unkernelDebianHandler(req: Request, o: DistroProxyOptions 
   const exposed = { "access-control-expose-headers": "content-range, content-length, etag, last-modified, accept-ranges" };
   if (req.method !== "GET" && req.method !== "HEAD") return fail(405, "Use GET with a Range header", { allow: "GET, HEAD" });
   if (o.sameOrigin && crossSite(req)) return fail(403, "This download only serves this app's own pages");
-  // ?v=<image sha256> names one exact image, so its ranges may be cached for good; without it the URL outlives a version change
+  // ?v=<image sha256> names one exact image, so the browser may keep its ranges for good (private: a shared cache that ignores Range would hand one
+  // range to another request); without it the URL outlives a version change
   const v = new URL(req.url).searchParams.get("v");
   if (v !== null && v !== DISTROS.debian.sha256) return fail(404, "That version of the image is not served here");
-  const cache: Record<string, string> = v ? { "cache-control": "public, max-age=31536000, immutable", vary: "Range" } : { "cache-control": "no-store" };
+  const cache: Record<string, string> = v ? { "cache-control": "private, max-age=31536000, immutable", vary: "Range" } : { "cache-control": "no-store" };
   if (req.method === "HEAD") return new Response(null, { status: 200, headers: { "accept-ranges": "bytes", "content-length": String(size), "content-type": "application/octet-stream", ...cache, ...exposed } });
   const range = parseRange(req.headers.get("range"), size);
   if (!range) return fail(416, "Send one byte range (Range: bytes=START-END); the whole 78 MB image is not served in one response", { "content-range": `bytes */${size}`, ...exposed });
@@ -72,7 +73,7 @@ export async function unkernelDebianHandler(req: Request, o: DistroProxyOptions 
   const cr = res.headers.get("content-range") ?? "";
   const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(cr);
   if (!m || Number(m[1]) !== range[0] || Number(m[2]) !== range[1] || Number(m[3]) !== size) { await res.body?.cancel().catch(() => {}); return fail(502, `The release file is not the pinned image (Content-Range "${cr}", expected size ${size})`); }
-  const h = new Headers({ "content-type": "application/octet-stream", "content-range": cr, "content-length": String(range[1] - range[0] + 1), "accept-ranges": "bytes", ...cache, ...exposed }); // unversioned: no shared caching: a CDN that ignores Range would hand one range to another request
+  const h = new Headers({ "content-type": "application/octet-stream", "content-range": cr, "content-length": String(range[1] - range[0] + 1), "accept-ranges": "bytes", ...cache, ...exposed }); // never shared caching: a CDN that ignores Range would hand one range to another request
   for (const k of ["etag", "last-modified"]) { const v = res.headers.get(k); if (v) h.set(k, v); }
   return new Response(res.body, { status: 206, headers: h });
 }

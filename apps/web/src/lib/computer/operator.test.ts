@@ -3,10 +3,11 @@ import type { ModelInfo } from "@omniforge/core";
 
 // The operator's tool runner talks to the machine module; here the machine is a stand-in so the routing is tested alone.
 const calls: string[] = [];
+const state = { on: true };
 vi.mock("./machine", () => {
   const sess = { send: (d: string) => calls.push(`send:${JSON.stringify(d)}`), screenText: () => "$ screen" };
   return {
-    machine: () => ({}),
+    machine: () => (state.on ? {} : null),
     aiSession: async () => sess,
     runInTerminal: async (_s: unknown, cmd: string) => { calls.push(`run:${cmd}`); return cmd === "sleep 999" ? { output: "", exitCode: null, timedOut: true, ms: 1 } : { output: "hi", exitCode: cmd === "false" ? 1 : 0, timedOut: false, ms: 1 }; },
     pressGuestKey: async (k: string) => { calls.push(`evdev:${k}`); return k !== "nope"; },
@@ -17,9 +18,18 @@ vi.mock("./machine", () => {
     useComputer: { getState: () => ({ input: { keyboard: true }, booted: { distro: "base", network: false } }) },
   };
 });
-vi.mock("../ai", () => ({ loadProviders: vi.fn() }));
+type Turn = Partial<{ text: string; calls: { id: string; name: string; args: Record<string, unknown> }[]; finish: string; during: () => void }>;
+let turns: Turn[] = []; const asked: { messages: { role: string; content: unknown }[] }[] = [];
+vi.mock("../ai", () => ({ loadProviders: async () => ({ providers: [{ id: "p", chat: async function* (r: { messages: [] }) {
+  asked.push({ messages: [...r.messages] }); const t = turns.shift() ?? {}; t.during?.();
+  if (t.text) yield { type: "text", text: t.text };
+  for (const call of t.calls ?? []) yield { type: "tool_call", call };
+  yield { type: "done", finish: t.finish ?? "stop" };
+} }] }) }));
 
-const { OPERATOR_TOOLS, operatorModels, runOperatorTool } = await import("./operator");
+const { LAST_OPERATOR_KEY, OPERATOR_TOOLS, operatorModels, runOperatorTool, startOperator } = await import("./operator");
+const { getKept, setKept } = await import("../kept");
+const { stopRun } = await import("../runs");
 
 describe("operator tools", () => {
   it("declares the six tools with JSON schemas", () => {
@@ -51,5 +61,36 @@ describe("operator tools", () => {
     const all = [m("a", "p", ["chat", "tools"]), m("b", "p", ["chat"]), m("c", "cli:claude", ["chat", "tools"]), m("d", "o", ["chat", "tools"], true)];
     expect(operatorModels(all, false).map((x) => x.id)).toEqual(["a", "d"]);
     expect(operatorModels(all, true).map((x) => x.id)).toEqual(["d"]);
+  });
+});
+
+describe("operator loop", () => {
+  const model = { id: "m", provider: "p", capabilities: ["chat", "tools"], local: false, capabilitySource: "manual" } as ModelInfo;
+  const cmd = (command: string, id = "c1") => ({ id, name: "run_command", args: { command } });
+  const run = async (t: Turn[], maxSteps?: number, started?: (id: string) => void) => {
+    turns = t; asked.length = 0; calls.length = 0; state.on = true; setKept(LAST_OPERATOR_KEY, null);
+    const id = startOperator({ goal: "g", model, maxSteps }); started?.(id);
+    await vi.waitFor(() => expect(getKept(LAST_OPERATOR_KEY)).toBeTruthy());
+    return getKept(LAST_OPERATOR_KEY) as { status: string; detail?: string; steps: unknown[]; text: string };
+  };
+  it("reports an empty reply as an error, not as finished work", async () => {
+    expect(await run([{}])).toMatchObject({ status: "error", detail: expect.stringMatching(/empty reply/) });
+    expect(await run([{ text: "done: 42" }])).toMatchObject({ status: "done", text: "done: 42" });
+  });
+  it("tells the model its arguments were not JSON and runs nothing", async () => {
+    await run([{ calls: [{ id: "c", name: "run_command", args: { _raw: '{"command": "rm -' } }] }, { text: "ok" }]);
+    expect(calls).toEqual([]);
+    expect(asked[1]!.messages.at(-1)!.content).toMatch(/not valid JSON/);
+  });
+  it("Stop prevents the calls that were still waiting", async () => {
+    let id = "";
+    const r = await run([{ calls: [cmd("one"), cmd("two", "c2")], during: () => queueMicrotask(() => stopRun(id)) }], undefined, (x) => { id = x; });
+    expect(r.status).toBe("stopped"); expect(calls).not.toContain("run:two");
+  });
+  it("stops at the step limit and when the machine is powered off", async () => {
+    expect(await run([{ calls: [cmd("one"), cmd("two", "c2")] }, { calls: [cmd("three")] }], 1)).toMatchObject({ status: "stopped", detail: "Stopped at the step limit (1 tool calls)." });
+    expect(calls).toEqual(["run:one"]);
+    expect(await run([{ calls: [cmd("one")], during: () => { state.on = false; } }])).toMatchObject({ status: "error", detail: expect.stringMatching(/powered off/) });
+    expect(calls).toEqual([]);
   });
 });

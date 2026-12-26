@@ -96,6 +96,6 @@ export function htmlToMarkdown(html: string, pageUrl: string, o: MarkdownOptions
   }
 
   const root = $.root().get(0) as unknown as N; for (const c of root.children ?? []) block(c, 0);
-  const text = out.join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim() + (truncated ? "\n\n… [page text truncated]" : "");
+  const text = out.join("").replace(/(?<![ \t])[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim() + (truncated ? "\n\n… [page text truncated]" : "");
   return { text, truncated };
 }

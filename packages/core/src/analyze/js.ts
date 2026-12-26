@@ -124,7 +124,7 @@ export function analyzeJs(code: string, opts: { maxAstBytes?: number } = {}): Js
         }
         return found;
       };
-      walkSimple(ast, {
+      try { walkSimple(ast, {
         ImportDeclaration(n: any) {
           imports.add(n.source.value);
         },
@@ -206,7 +206,10 @@ export function analyzeJs(code: string, opts: { maxAstBytes?: number } = {}): Js
             if (v && (looksLikeRoute(v) || /^[a-z][\w-]*(?:\/:\w+)*$/i.test(v))) routes.add(v.startsWith("/") ? v : `/${v}`);
           }
         },
-      });
+      }); } catch (e) { // nested too deeply to walk: add what a plain text scan finds
+        res.method = "lexical";
+        res.parseError = (e as Error).message;
+      }
     } else res.method = "lexical";
   } else {
     res.method = "lexical";
@@ -234,6 +237,7 @@ export function analyzeJs(code: string, opts: { maxAstBytes?: number } = {}): Js
   return res;
 }
 
+const indent = (depth: number) => "\n" + "  ".repeat(Math.min(depth, 60)); // capped: thousands of nested braces would make the output explode
 /** Light-touch beautifier for minified JS: line-breaks after ; { } — readable, not semantic. */
 export function prettyJs(code: string, max = 400_000): string {
   const src = code.length > max ? code.slice(0, max) : code;
@@ -254,11 +258,11 @@ export function prettyJs(code: string, max = 400_000): string {
     if (ch === '"' || ch === "'" || ch === "`") inStr = ch;
     else if (ch === "{") {
       depth++;
-      out += "\n" + "  ".repeat(depth);
+      out += indent(depth);
     } else if (ch === "}") {
       depth = Math.max(0, depth - 1);
-      out += "\n" + "  ".repeat(depth);
-    } else if (ch === ";" && src[i + 1] !== "\n") out += "\n" + "  ".repeat(depth);
+      out += indent(depth);
+    } else if (ch === ";" && src[i + 1] !== "\n") out += indent(depth);
   }
   return out.replace(/\n\s*\n/g, "\n");
 }

@@ -8,7 +8,7 @@
  */
 import dns from "node:dns";
 import { Agent, fetch as undiciFetch } from "undici";
-import { privateIpReason } from "@omniforge/core";
+import { BlockedUrlError, privateIpReason, validateUrlResolved } from "@omniforge/core";
 
 export function createGuardedAgent(o: { allowPrivate?: boolean } = {}) {
   return new Agent({
@@ -42,11 +42,32 @@ export interface NodeNet {
   allowPrivate: boolean;
 }
 
+/**
+ * Follow redirects by hand, checking every hop. The agent's lookup hook cannot do it alone: a socket to an IP literal never calls lookup,
+ * so "302 → http://169.254.169.254/" would connect. The first URL is the caller's to validate (as every handler does).
+ */
+async function followChecked(f: typeof fetch, input: string, init: RequestInit): Promise<Response> {
+  let url = String(input); let cur: RequestInit = { ...init, redirect: "manual" };
+  for (let hop = 0; ; hop++) {
+    const res = await f(url, cur); const loc = [301, 302, 303, 307, 308].includes(res.status) ? res.headers.get("location") : null;
+    if (!loc) return res;
+    await res.body?.cancel().catch(() => {});
+    if (hop >= 5) throw new BlockedUrlError("Too many redirects (>5)", "invalid");
+    const next = await validateUrlResolved(new URL(loc, url).toString(), { resolver: nodeResolver });
+    const headers = new Headers(cur.headers);
+    if (next.origin !== new URL(url).origin) for (const h of ["authorization", "cookie", "proxy-authorization", "x-api-key"]) headers.delete(h);
+    const method = (cur.method ?? "GET").toUpperCase();
+    if (method !== "HEAD" && (res.status === 303 || (method === "POST" && res.status < 303))) { headers.delete("content-type"); headers.delete("content-length"); cur = { ...cur, method: "GET", body: undefined }; }
+    cur = { ...cur, headers }; url = next.toString();
+  }
+}
+
 /** fetch + dispatcher + resolver wired together for core's investigate()/safeFetch(). */
 export function nodeNet(o: { allowPrivate?: boolean } = {}): NodeNet {
   const dispatcher = createGuardedAgent(o);
+  const direct = ((input: string, init?: RequestInit) => undiciFetch(input as never, { ...(init as object), dispatcher } as never)) as unknown as typeof fetch;
   return {
-    fetch: ((input: string, init?: RequestInit) => undiciFetch(input as never, { ...(init as object), dispatcher } as never)) as unknown as typeof fetch,
+    fetch: o.allowPrivate ? direct : (((input: string, init: RequestInit = {}) => ((init.redirect ?? "follow") === "follow" ? followChecked(direct, input, init) : direct(input, init))) as typeof fetch),
     dispatcher,
     resolver: nodeResolver,
     allowPrivate: !!o.allowPrivate,

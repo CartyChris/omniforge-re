@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { toast } from "sonner";
-import { createProject, exportProject as coreExport, importProject as coreImport, projectStats, upsertInvestigation, type CrawlConfig, type Investigation, type LogEntry, type ModelInfo, type Project, type ProviderConfig, type TaskKind, DEFAULT_CRAWL } from "@omniforge/core";
-import { db, ls } from "./storage";
+import { createProject, exportProject as coreExport, importProject as coreImport, projectStats, uid, upsertInvestigation, type CrawlConfig, type Investigation, type LogEntry, type ModelInfo, type Project, type ProviderConfig, type TaskKind, DEFAULT_CRAWL } from "@omniforge/core";
+import { db, ls, unsavedKeys } from "./storage";
 import { applyTheme, resolveTheme, themeVars } from "./themes";
 import { applyGlass } from "./glass";
 import { Bridge, desktopLog, isTauri, probe, tauriBridge, type BridgeConn } from "./bridge";
@@ -10,7 +10,7 @@ import { appLog } from "./log";
 import { audit } from "./audit";
 import { journal, recordWorkspaceChange, withActor } from "./trace";
 import { applyRecovered, reconcileFinished, recoverInterrupted, recoverStored } from "./recovery";
-import { onRunFinished } from "./runs";
+import { onRunFinished, useRuns } from "./runs";
 
 export interface ProjectIndexItem { id: string; name: string; updatedAt: string; stats: ReturnType<typeof projectStats>; localOnly: boolean }
 export interface LivePage { id: string; url: string; status: number; title: string; depth: number; via: string }
@@ -87,16 +87,67 @@ interface State {
 
 /** Put an item first in the stored project list, keeping projects another open tab added. */
 const putIndex = (item: ProjectIndexItem) => db.update<ProjectIndexItem[]>("projects:index", (cur) => [item, ...(cur ?? useApp.getState().projects).filter((i) => i.id !== item.id)]);
+/**
+ * Which save of a project is the latest, across tabs: "<updatedAt>|<tab>" in localStorage (readable at once, so a save made
+ * while the page closes is never delayed). `seen` is the save this tab's copy is based on; when they differ, another tab wrote.
+ */
+const latestKey = (id: string) => `omniforge.saved:${id}`;
+const seen = new Map<string, string | null>();
+const markSaved = (p: Project) => { ls.setRaw(latestKey(p.id), `${p.updatedAt}|${journal.tab}`); seen.set(p.id, ls.raw(latestKey(p.id))); };
+const changedElsewhere = (id: string) => { const latest = ls.raw(latestKey(id)); return !!latest && seen.has(id) && latest !== seen.get(id); };
+const indexItem = (p: Project): ProjectIndexItem => ({ id: p.id, name: p.name, updatedAt: p.updatedAt, stats: projectStats(p), localOnly: p.localOnly });
+
+/** Store a version of a project that is about to be replaced as a project of its own. Throws when it could not be stored: then it must not be replaced. */
+async function keepCopy(p: Project, why: string, id = uid("prj")): Promise<void> {
+  const copy: Project = { ...p, id, name: `${p.name.slice(0, 90)} (${why})` };
+  await db.set(`project:${id}`, copy);
+  if (unsavedKeys().includes(`project:${id}`)) { await db.del(`project:${id}`); throw new Error(`There is no room to keep the other version of "${p.name}", so it was not replaced. Export everything, then free space.`); }
+  markSaved(copy);
+  useApp.setState({ projects: await putIndex(indexItem(copy)) });
+}
+/** other tab's save → the copy this tab keeps of it, so two tabs saving in turn refresh one copy instead of adding many */
+const tabCopies = new Map<string, { id: string; mark: string | null }>();
+async function keepOtherTabs(id: string) {
+  const other = await db.stored<Project>(`project:${id}`); if (!other) return;
+  const key = `${id}|${ls.raw(latestKey(id))?.split("|")[1] ?? ""}`;
+  let copy = tabCopies.get(key);
+  if (!copy || ls.raw(latestKey(copy.id)) !== copy.mark) copy = { id: uid("prj"), mark: null }; // a copy the user has edited is theirs
+  await keepCopy(other, "from another tab", copy.id);
+  tabCopies.set(key, { id: copy.id, mark: ls.raw(latestKey(copy.id)) });
+  toast.warning(`"${other.name}" was also changed in another tab. Both versions are kept: the other one is in your projects as "${other.name.slice(0, 90)} (from another tab)".`, { id: `two-tabs-${id}` });
+}
+
 /** projects deleted in this tab: a save still on its way must not bring them back */
 const deleted = new Set<string>();
 let saving: Promise<unknown> = Promise.resolve();
+/** the last save asked for, per project, until it is on its way */
+const newest = new Map<string, Project>();
 const saveProject = async (p: Project) => {
   if (deleted.has(p.id)) return;
+  newest.set(p.id, p);
+  if (changedElsewhere(p.id)) {
+    try { await keepOtherTabs(p.id); } catch (e) { if (newest.get(p.id) === p) db.hold(`project:${p.id}`, p); throw e; } // no room for both: this tab keeps its version, the other stays stored
+    if (newest.get(p.id) !== p) return; // a later save overtook this one
+  }
+  newest.delete(p.id); markSaved(p);
   await db.set(`project:${p.id}`, p);
   if (deleted.has(p.id)) { await db.del(`project:${p.id}`); return; }
-  const projects = await putIndex({ id: p.id, name: p.name, updatedAt: p.updatedAt, stats: projectStats(p), localOnly: p.localOnly });
-  useApp.setState({ projects });
+  useApp.setState({ projects: await putIndex(indexItem(p)) });
 };
+/** Read a project and note which save it is. */
+async function loadProject(id: string): Promise<Project | null> {
+  const latest = ls.raw(latestKey(id)); const p = await db.get<Project>(`project:${id}`);
+  if (p && !unsavedKeys().includes(`project:${id}`)) seen.set(id, latest);
+  return p ?? null;
+}
+/** Coming back to a tab: if another tab saved this project since, show that version instead of the old one. */
+async function adoptNewer() {
+  await saveNow();
+  const cur = useApp.getState().project;
+  if (!cur || !changedElsewhere(cur.id) || unsavedKeys().includes(`project:${cur.id}`) || Object.keys(useRuns.getState().runs).length) return;
+  const latest = ls.raw(latestKey(cur.id)); const p = await db.get<Project>(`project:${cur.id}`);
+  if (p && useApp.getState().project === cur) { seen.set(cur.id, latest); useApp.setState({ project: p }); }
+}
 const persistProject = debounce((p: Project) => { saving = saveProject(p).catch((e) => appLog.push("error", "storage", (e as Error).message)); }, 500);
 /** Save the open project's latest edits now. The delayed save holds one project, so call this before switching to another. */
 const saveNow = async () => { persistProject.flush(); await saving; };
@@ -115,9 +166,17 @@ export const useApp = create<State>((set, get) => ({
     let projects = (await db.get<ProjectIndexItem[]>("projects:index")) ?? [];
     let project: Project | null = null;
     const activeId = ls.raw("omniforge.activeProject");
-    const id = projects.find((p) => p.id === activeId)?.id ?? projects[0]?.id;
-    if (id) project = (await db.get<Project>(`project:${id}`)) ?? null;
-    if (!project) { project = createProject("My workspace"); await db.set(`project:${project.id}`, project); projects = [{ id: project.id, name: project.name, updatedAt: project.updatedAt, stats: projectStats(project), localOnly: false }, ...projects]; await db.set("projects:index", projects); }
+    // a project that is stored but missing from the list (two tabs once overwrote each other's list) comes back
+    const lost: ProjectIndexItem[] = [];
+    for (const k of await db.keys()) {
+      if (!k.startsWith("project:") || projects.some((i) => `project:${i.id}` === k)) continue;
+      const p = await db.get<Project>(k);
+      try { if (p && k === `project:${p.id}`) lost.push(indexItem(p)); } catch (e) { appLog.push("warn", "recovery", `${k}: ${(e as Error).message}`); }
+    }
+    if (lost.length) projects = await db.update<ProjectIndexItem[]>("projects:index", (cur) => [...(cur ?? []), ...lost.filter((l) => !cur?.some((i) => i.id === l.id))]);
+    // the last open project, or the first one that can be read
+    for (const id of [...projects.filter((p) => p.id === activeId), ...projects.filter((p) => p.id !== activeId)].map((p) => p.id)) if ((project = await loadProject(id))) break;
+    if (!project) { project = createProject("My workspace"); markSaved(project); await db.set(`project:${project.id}`, project); projects = await putIndex(indexItem(project)); }
     // crash/refresh recovery: anything that was still "running" is now "interrupted" (resumable), never lost
     if (project.investigations.some((i) => (i as Investigation).status === "running")) {
       project = { ...project, investigations: project.investigations.map((i) => ((i as Investigation).status === "running" ? ({ ...(i as Investigation), status: "interrupted", finishedAt: new Date().toISOString() } as unknown as typeof i) : i)) };
@@ -170,19 +229,22 @@ export const useApp = create<State>((set, get) => ({
   async newProject(name) {
     await saveNow();
     const p = createProject(name, { localOnly: get().settings.localOnly });
-    await db.set(`project:${p.id}`, p);
-    const item: ProjectIndexItem = { id: p.id, name: p.name, updatedAt: p.updatedAt, stats: projectStats(p), localOnly: p.localOnly };
-    const projects = await putIndex(item);
+    markSaved(p); await db.set(`project:${p.id}`, p);
+    const projects = await putIndex(indexItem(p));
     ls.setRaw("omniforge.activeProject", p.id); set({ projects, project: p });
     return p;
   },
-  async openProject(id) { await saveNow(); const p = await db.get<Project>(`project:${id}`); if (p) { ls.setRaw("omniforge.activeProject", id); set({ project: p }); } },
+  async openProject(id) { await saveNow(); const p = await loadProject(id); if (p) { ls.setRaw("omniforge.activeProject", id); set({ project: p }); } },
   async deleteProject(id) {
     void audit("project deleted", get().projects.find((p) => p.id === id)?.name ?? id);
     await saveNow(); deleted.add(id);
     await db.del(`project:${id}`);
     let projects = await db.update<ProjectIndexItem[]>("projects:index", (cur) => (cur ?? get().projects).filter((p) => p.id !== id));
-    if (get().project?.id === id) { if (projects[0]) await get().openProject(projects[0].id); else { const n = await get().newProject("My workspace"); projects = get().projects; void n; } }
+    seen.delete(id); try { localStorage.removeItem(latestKey(id)); } catch { /* storage blocked */ }
+    if (get().project?.id === id) {
+      for (const i of projects) { await get().openProject(i.id); if (get().project?.id === i.id) break; }
+      if (get().project?.id === id) { await get().newProject("My workspace"); projects = get().projects; } // never leave a deleted project open: its edits would not be saved
+    }
     set({ projects });
   },
   mutate(fn) {
@@ -197,18 +259,20 @@ export const useApp = create<State>((set, get) => ({
     await saveNow();
     const cur = await db.get<Project>(`project:${id}`); if (!cur) throw new Error("That project no longer exists.");
     const next = { ...fn(cur), updatedAt: new Date().toISOString() };
-    await db.set(`project:${id}`, next);
+    if (unsavedKeys().includes(`project:${id}`) && changedElsewhere(id)) await keepOtherTabs(id);
+    markSaved(next); await db.set(`project:${id}`, next);
     if (next.workspace.files !== cur.workspace.files) { try { withActor(runId, () => recordWorkspaceChange(id, cur.workspace.files, next.workspace.files)); } catch { /* tracing must never block an edit */ } }
-    const item: ProjectIndexItem = { id, name: next.name, updatedAt: next.updatedAt, stats: projectStats(next), localOnly: next.localOnly };
-    const projects = await putIndex(item); set({ projects });
+    set({ projects: await putIndex(indexItem(next)) });
   },
   async importProjectFile(bytes) {
     const p = coreImport(bytes);
     void audit("project imported", p.name);
     await saveNow(); deleted.delete(p.id);
-    await db.set(`project:${p.id}`, p);
-    const item: ProjectIndexItem = { id: p.id, name: p.name, updatedAt: p.updatedAt, stats: projectStats(p), localOnly: p.localOnly };
-    const projects = await putIndex(item);
+    // importing over a project that differs (often an older export) must not lose the version that is here
+    const here = await db.get<Project>(`project:${p.id}`);
+    if (here && here.updatedAt !== p.updatedAt) await keepCopy(here, "before import");
+    markSaved(p); await db.set(`project:${p.id}`, p);
+    const projects = await putIndex(indexItem(p));
     ls.setRaw("omniforge.activeProject", p.id); set({ projects, project: p });
   },
   exportActive() { const p = get().project; if (p) void audit("project exported", p.name); return p ? coreExport(p) : null; },
@@ -261,7 +325,7 @@ export const useApp = create<State>((set, get) => ({
 
 // a finished AI run is saved at once, not after the usual short delay, so a reload right after an answer cannot lose it
 onRunFinished(() => persistProject.flush());
-if (typeof window !== "undefined") { const flush = () => persistProject.flush(); window.addEventListener("pagehide", flush); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); }); }
+if (typeof window !== "undefined") { const flush = () => persistProject.flush(); window.addEventListener("pagehide", flush); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); else void adoptNewer(); }); }
 
 export const CELEBRATE_EVENT = "omniforge:celebrate";
 export const useBridge = () => useApp((s) => s.bridge);

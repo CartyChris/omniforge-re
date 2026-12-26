@@ -29,7 +29,8 @@ export function parseMachO(bytes: Uint8Array): BinaryInfo {
   const r = new Reader(bytes, false); const is64 = r.u32(0) === 0xcafebabf; const n = r.u32(4);
   const slices: NonNullable<BinaryInfo["slices"]> = []; const warnings: string[] = [];
   for (let i = 0; i < n; i++) {
-    const b = 8 + i * (is64 ? 32 : 20); const cpu = r.u32(b);
+    const b = 8 + i * (is64 ? 32 : 20); if (!r.has(b, is64 ? 32 : 20)) { warnings.push("Universal header is truncated"); break; }
+    const cpu = r.u32(b);
     const offset = is64 ? r.u64(b + 8) : r.u32(b + 8), size = is64 ? r.u64(b + 16) : r.u32(b + 12);
     try { const info = parseThin(bytes.subarray(offset, offset + size), offset); slices.push({ arch: info.arch, offset, size, info }); }
     catch (e) { warnings.push(`Slice ${i} (${CPU[cpu]?.[0] ?? hex(cpu)}) could not be parsed: ${(e as Error).message}`); }
@@ -130,7 +131,8 @@ function parseThin(bytes: Uint8Array, fileOffset: number): BinaryInfo {
     try { let p = funcStarts.off, addr = text.addr; const end = p + funcStarts.size; while (p < end && functionStarts.length < 200_000) { const [d, n] = r.uleb(p); p += n; if (!d) break; addr += d; functionStarts.push(addr); } }
     catch { warnings.push("LC_FUNCTION_STARTS is malformed"); }
   }
-  for (const a of functionStarts) if (!symbols.some((s) => s.addr === a)) symbols.push({ name: `func_${a.toString(16)}`, addr: a, kind: "function", source: "function-starts", section: sections.find((s) => a >= s.addr && a < s.addr + s.size)?.name });
+  const named = new Set(symbols.map((s) => s.addr)); // large apps have hundreds of thousands of both
+  for (const a of functionStarts) if (!named.has(a)) symbols.push({ name: `func_${a.toString(16)}`, addr: a, kind: "function", source: "function-starts", section: sections.find((s) => a >= s.addr && a < s.addr + s.size)?.name });
 
   const entry = entryoff !== undefined && text ? text.addr + entryoff : threadPc;
   const headers: HeaderField[] = [

@@ -3,14 +3,14 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Binary, Bot, Download, FileUp, FolderInput, Search, Server, Sparkles } from "lucide-react";
 import {
-  binaryHashes, binaryReportMarkdown, binaryToInvestigation, buildBinaryReport, buildFunctionPrompt, entropy, entropyWindows, extractStrings, functionListing, hex, permString, sectionEntropy,
-  wasmCallGraph, type AiKind, type AiNote, type DeepResult, type DiscoveredFunction, type WatFunction,
+  binaryHashesAsync, binaryReportMarkdown, binaryToInvestigation, buildBinaryReport, buildFunctionPrompt, entropy, entropyWindows, extractStrings, functionListing, hex, permString, sectionEntropy,
+  wasmCallGraph, type AiKind, type AiNote, type BinaryHashes, type DeepResult, type DiscoveredFunction, type WatFunction,
 } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { ask } from "@/lib/ai";
 import { analyse, binreStatus, deepAnalyse, takePendingBinary, type Analysis, type BinreTool, type LabFile } from "@/lib/binary";
 import { cn } from "@/lib/utils";
-import { Badge, Button, Card, CardBody, EmptyState, Input, SectionTitle, Spinner, Stat } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardBody, CopyButton, EmptyState, Input, SectionTitle, Spinner, Stat } from "@/components/ui/primitives";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlay";
 import { FlowGraph, type FlowEdge, type FlowNode } from "@/components/binary/FlowGraph";
 
@@ -32,22 +32,22 @@ export default function BinaryLab() {
   const [deep, setDeep] = useState<DeepResult | undefined>();
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const seq = useRef(0); // a newer file wins over one still being read or analysed
   const load = useCallback(async (f: LabFile, sl = 0) => {
-    setBusy(true); setError(null); setA(null); setFile(f); setAi([]); setDeep(undefined); setSlice(sl);
-    try { setA(await analyse(f, sl)); setTab("overview"); }
-    catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
+    const id = ++seq.current; setBusy(true); setError(null); setA(null); setFile(f); setAi([]); setDeep(undefined); setSlice(sl);
+    try { await new Promise((r) => setTimeout(r, 30)); const next = await analyse(f, sl); if (id === seq.current) { setA(next); setTab("overview"); } } // the pause lets "Analysing…" paint first
+    catch (e) { if (id === seq.current) setError((e as Error).message); }
+    finally { if (id === seq.current) setBusy(false); }
   }, []);
   useEffect(() => { const p = takePendingBinary(); if (p) void load(p); }, [load]);
 
   const onFiles = async (files: FileList | null) => {
     const f = files?.[0]; if (!f) return;
     if (f.size > MAX_FILE) { setError(`${f.name} is ${fmtBytes(f.size)}; the in-browser lab handles up to ${fmtBytes(MAX_FILE)}.`); return; }
-    await load({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+    const id = ++seq.current; setBusy(true); setError(null);
+    try { const bytes = new Uint8Array(await f.arrayBuffer()); if (id === seq.current) await load({ name: f.name, bytes }); }
+    catch (e) { if (id === seq.current) { setBusy(false); setError(`${f.name} could not be read: ${(e as Error).message}`); } }
   };
-
-  const fat = useMemo(() => (file ? (() => { try { return a && file ? (a.info.fileOffset ? true : false) : false; } catch { return false; } })() : false), [a, file]);
-  void fat;
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-4 p-4 sm:p-6">
@@ -76,7 +76,7 @@ function Lab({ file, a, tab, setTab, ai, setAi, deep, setDeep, slice, onSlice }:
   const nav = useNavigate();
   const saveInvestigation = useApp((s) => s.saveInvestigation);
   const project = useApp((s) => s.project);
-  const slices = useMemo(() => { try { return file.bytes.length && a.info.fileOffset !== undefined ? (parseSlices(file)) : []; } catch { return []; } }, [file, a]);
+  const slices = a.slices ?? [];
   const report = () => buildBinaryReport({ name: file.name, bytes: file.bytes, info, program: a.program, wat: a.wat, deep, ai });
   const tabs = [
     { id: "overview", label: "Overview" }, { id: "sections", label: "Sections", count: info.sections.length }, { id: "symbols", label: "Imports & symbols", count: info.imports.length + info.exports.length + info.symbols.length },
@@ -87,7 +87,7 @@ function Lab({ file, a, tab, setTab, ai, setAi, deep, setDeep, slice, onSlice }:
   ];
   return (
     <div className="flex flex-col gap-3">
-      {slices.length > 1 && <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">Universal binary — slice:</span>{slices.map((s, i) => <Button key={i} size="sm" variant={i === slice ? "primary" : "secondary"} onClick={() => onSlice(i)}>{s}</Button>)}</div>}
+      {slices.length > 1 && <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted">Universal binary — slice:</span>{slices.map((s, i) => <Button key={i} size="sm" aria-pressed={i === slice} variant={i === slice ? "primary" : "secondary"} onClick={() => onSlice(i)}>{s}</Button>)}</div>}
       {a.disasmError && <div className="rounded-xl border border-warn/30 bg-warn/10 p-3 text-[13px] text-warn">{a.disasmError}</div>}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>{tabs.map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}{t.count !== undefined && <Badge className="ml-1.5">{t.count}</Badge>}</TabsTrigger>)}</TabsList>
@@ -116,20 +116,12 @@ function Lab({ file, a, tab, setTab, ai, setAi, deep, setDeep, slice, onSlice }:
   );
 }
 
-function parseSlices(file: LabFile): string[] {
-  // a universal Mach-O lists its slices; re-parse the outer container cheaply (headers only)
-  const b = file.bytes; if (b.length < 8) return [];
-  const m = (b[0]! << 24) | (b[1]! << 16) | (b[2]! << 8) | b[3]!;
-  if (m !== (0xcafebabe | 0) && m !== (0xcafebabf | 0)) return [];
-  // the core parser already produced the slice list; reuse it for labels
-  return (globalThis as { __ofSlices?: string[] }).__ofSlices ?? [];
-}
-
 /* ---------------- overview ---------------- */
 
 function Overview({ file, a }: { file: LabFile; a: Analysis }) {
   const { info } = a;
-  const h = useMemo(() => binaryHashes(file.bytes, info), [file, info]);
+  const [h, setH] = useState<BinaryHashes | null>(null);
+  useEffect(() => { const c = new AbortController(); setH(null); void binaryHashesAsync(file.bytes, info, { signal: c.signal }).then((r) => { if (r && !c.signal.aborted) setH(r); }); return () => c.abort(); }, [file, info]);
   const ent = useMemo(() => entropy(file.bytes), [file]);
   const win = useMemo(() => entropyWindows(file.bytes, Math.max(256, Math.ceil(file.bytes.length / 160))), [file]);
   return (
@@ -150,7 +142,7 @@ function Overview({ file, a }: { file: LabFile; a: Analysis }) {
         <Card><CardBody>
           <SectionTitle title="Hashes" />
           <table className="w-full text-[12px]"><tbody>
-            {([["SHA-256", h.sha256], ["SHA-1", h.sha1], ["MD5", h.md5], ...(h.imphash ? [["Imphash", h.imphash]] : [])] as [string, string][]).map(([k, v]) => <tr key={k} className="border-t border-line"><td className="py-1 pr-3 text-muted">{k}</td><td className="break-all py-1 font-mono" data-testid={`hash-${k.toLowerCase()}`}>{v}</td></tr>)}
+            {([["SHA-256", h?.sha256 ?? ""], ["SHA-1", h?.sha1 ?? ""], ["MD5", h?.md5 ?? ""], ...(h?.imphash ? [["Imphash", h.imphash]] : [])] as [string, string][]).map(([k, v]) => <tr key={k} className="border-t border-line"><td className="py-1 pr-3 text-muted">{k}</td><td className="break-all py-1 font-mono" data-testid={`hash-${k.toLowerCase()}`}>{v || <span className="text-faint">calculating…</span>}</td><td className="w-8 text-right">{v && <CopyButton text={v} label="" />}</td></tr>)}
           </tbody></table>
         </CardBody></Card>
         <Card><CardBody>
@@ -172,14 +164,15 @@ function Overview({ file, a }: { file: LabFile; a: Analysis }) {
 /* ---------------- sections ---------------- */
 
 function Sections({ file, a }: { file: LabFile; a: Analysis }) {
-  const se = useMemo(() => sectionEntropy(file.bytes, a.info), [file, a]);
+  // sectionEntropy keeps the order of the sections that have file bytes; match by position, since names can repeat
+  const se = useMemo(() => { const e = sectionEntropy(file.bytes, a.info); let k = 0; return a.info.sections.map((s) => (s.fileSize > 0 ? e[k++] : undefined)); }, [file, a]);
   return (
     <Card><CardBody className="overflow-x-auto">
       <table className="w-full text-[12px]" data-testid="sections">
         <thead className="text-left text-muted"><tr><th className="py-1 pr-3">Name</th><th className="pr-3">Address</th><th className="pr-3">Size</th><th className="pr-3">File offset</th><th className="pr-3">Perms</th><th className="pr-3">Type</th><th>Entropy</th></tr></thead>
-        <tbody>{a.info.sections.map((s, i) => { const e = se.find((x) => x.name === s.name); return (
+        <tbody>{a.info.sections.map((s, i) => { const e = se[i]; return (
           <tr key={i} className="border-t border-line font-mono" data-testid="section-row">
-            <td className="py-1 pr-3">{s.segment ? `${s.segment},` : ""}{s.name}</td><td className="pr-3">{hex(s.addr)}</td><td className="pr-3">{s.size}</td><td className="pr-3">{hex(s.offset)}</td>
+            <td className="py-1 pr-3">{s.name}</td><td className="pr-3">{hex(s.addr)}</td><td className="pr-3">{s.size}</td><td className="pr-3">{hex(s.offset)}</td>
             <td className={cn("pr-3", s.perms.x && "text-accent", s.perms.w && s.perms.x && "text-bad")}>{permString(s.perms)}</td><td className="pr-3 text-muted">{s.type ?? ""}</td>
             <td>{e ? <span className={cn(e.entropy >= 7.2 && "text-bad")} title={e.hint}>{e.entropy.toFixed(2)}{e.hint ? " ⚠" : ""}</span> : "—"}</td>
           </tr>); })}</tbody>

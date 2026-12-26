@@ -1,5 +1,5 @@
 /**
- * App backgrounds: plain (the default, today's look), two CSS ones and fifteen animated 3D ones (three.js, loaded only when chosen).
+ * App backgrounds: plain (the default, today's look), two CSS ones and seventeen animated 3D ones (three.js, loaded only when chosen).
  * Every background sits behind the app under a scrim of the theme's own background colour. The scrim is what keeps text readable:
  * `safeReveal` works out how much of the background may show through before any text colour on the page background would fall
  * below its CONTRAST minimum, and the intensity slider only ranges within that.
@@ -7,7 +7,7 @@
 import { CONTRAST, contrastRatio, hexToHsl, hslToHex, parseColor, relLuminance } from "./themes";
 
 export type BackgroundKind = "none" | "gradient" | "grid" | "aurora" | "particles" | "starfield" | "waves" | "galaxy" | "clouds" | "beach" | "mountains" | "cyber"
-  | "nebula" | "rain" | "underwater" | "dunes" | "snow" | "helix";
+  | "nebula" | "rain" | "underwater" | "dunes" | "snow" | "helix" | "lanterns" | "tunnel";
 export type ThreeKind = Exclude<BackgroundKind, "none" | "gradient" | "grid">;
 export type RendererKind = "webgpu" | "webgl" | "css";
 
@@ -30,6 +30,8 @@ export const BACKGROUNDS: { id: BackgroundKind; label: string; three: boolean; h
   { id: "dunes", label: "Dunes", three: true, hint: "Rolling sand ridges under a big low sun, grains blowing in the wind (3D)" },
   { id: "snow", label: "Snow", three: true, hint: "Snowflakes falling at every depth over wooded hills under a moon (3D)" },
   { id: "helix", label: "Helix", three: true, hint: "Turning DNA double helices at three depths (3D)" },
+  { id: "lanterns", label: "Lanterns", three: true, hint: "Paper lanterns rising from a still lake, mirrored in the water (3D)" },
+  { id: "tunnel", label: "Tunnel", three: true, hint: "Gliding down a bending tunnel of floating panels (3D)" },
 ];
 export const isThreeKind = (k: string | undefined): k is ThreeKind => BACKGROUNDS.some((b) => b.id === k && b.three);
 export const backgroundKind = (k: string | undefined): BackgroundKind => (BACKGROUNDS.some((b) => b.id === k) ? (k as BackgroundKind) : "none");

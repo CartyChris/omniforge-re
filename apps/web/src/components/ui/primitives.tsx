@@ -66,7 +66,13 @@ export function Stat({ label, value, sub, tone, icon }: { label: string; value: 
   return <div className="flex min-w-0 flex-col gap-1"><div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-faint">{icon}{label}</div><div className={cn("truncate text-2xl font-semibold tabular-nums tracking-tight", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "bad" && "text-bad", tone === "accent" && "text-accent")}>{value}</div>{sub && <div className="truncate text-xs text-muted">{sub}</div>}</div>;
 }
 export function Segmented<T extends string>({ value, onChange, options, className, size = "md" }: { value: T; onChange: (v: T) => void; options: { value: T; label: React.ReactNode; title?: string }[]; className?: string; size?: "sm" | "md" }) {
-  return <div role="radiogroup" className={cn("inline-flex rounded-lg border border-line bg-bg p-0.5", className)}>{options.map((o) => <button key={o.value} role="radio" aria-checked={value === o.value} title={o.title} onClick={() => onChange(o.value)} className={cn("rounded-md font-medium transition", size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-[13px]", value === o.value ? "bg-overlay text-fg shadow-sm" : "text-muted hover:text-fg")}>{o.label}</button>)}</div>;
+  // arrow keys move and choose, as in any radio group
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0; if (!step) return;
+    const btns = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")]; const at = btns.indexOf(e.target as HTMLButtonElement); if (at < 0) return;
+    e.preventDefault(); const i = (at + step + btns.length) % btns.length; btns[i]!.focus(); onChange(options[i]!.value);
+  };
+  return <div role="radiogroup" onKeyDown={onKey} className={cn("inline-flex rounded-lg border border-line bg-bg p-0.5", className)}>{options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.title} onClick={() => onChange(o.value)} className={cn("rounded-md font-medium transition", size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-[13px]", value === o.value ? "bg-overlay text-fg shadow-sm" : "text-muted hover:text-fg")}>{o.label}</button>)}</div>;
 }
 export function CopyButton({ text, label = "Copy", className }: { text: string; label?: string; className?: string }) {
   const [done, setDone] = React.useState(false);

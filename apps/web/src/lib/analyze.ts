@@ -1,7 +1,7 @@
 /** Analysis orchestration: websites, uploads, repositories, local folders/packages, REA. */
 import { toast } from "sonner";
 import { parseRepoRef, parseRepoList, snapshotFromFiles, uid, type CrawlConfig, type Investigation, type RepoSnapshot, type InputFile, type RepoRef, type Assessment } from "@omniforge/core";
-import { useApp } from "./store";
+import { useApp, type LivePage } from "./store";
 import { BridgeError, readNDJSON, readSSE } from "./bridge";
 
 export type InputKind = "website" | "repo" | "mixed" | "empty" | "invalid";
@@ -39,6 +39,27 @@ export function friendlyError(e: unknown): string {
 
 /* ------------------------------ websites ------------------------------ */
 
+/**
+ * A run that stops before the end only ever sent each page's address, status and title. Keep those, and say that is all
+ * there is, instead of leaving an empty investigation. An empty hash marks a page whose content was not kept.
+ */
+export function stoppedEarly(inv: Investigation, pages: (LivePage & { from?: string })[], status: "cancelled" | "error"): Investigation {
+  return {
+    ...inv, status, finishedAt: new Date().toISOString(),
+    pages: pages.map((p) => ({
+      id: p.id, url: p.url, status: p.status, title: p.title, depth: p.depth, discoveredVia: p.via as Investigation["pages"][number]["discoveredVia"], discoveredFrom: p.from,
+      contentType: "", bytes: 0, hash: "", ms: 0, links: [], scripts: [], styles: [], images: [], forms: [], headings: [], landmarks: [], meta: {},
+      interactive: { buttons: 0, inputs: 0, dialogs: 0, links: 0 }, a11y: { imagesWithoutAlt: 0, inputsWithoutLabel: 0, hasLang: false, hasMain: false },
+    })),
+    limitations: [`${status === "cancelled" ? "Cancelled" : "Stopped by an error"} before it finished. Only the address, status and title of the ${pages.length} page(s) listed were kept: no content, sizes, evidence or findings. Re-run to complete it.`, ...inv.limitations],
+  };
+}
+const keepPartial = (id: string, jobId: string, status: "cancelled" | "error") => {
+  const st = useApp.getState();
+  const inv = (st.project?.investigations as unknown as Investigation[] | undefined)?.find((i) => i.id === id);
+  if (inv?.status === "running") st.patchInvestigation(id, stoppedEarly(inv, st.jobs[jobId]?.pages ?? [], status));
+};
+
 export async function analyzeWebsites(targets: string[], config: Partial<CrawlConfig> = {}, o: { name?: string; resume?: Investigation } = {}): Promise<string> {
   const app = useApp.getState();
   const jobId = uid("job");
@@ -53,6 +74,7 @@ export async function analyzeWebsites(targets: string[], config: Partial<CrawlCo
     try {
       const res = await fetch(ep.url, ep.init({ targets, config: cfg, name: o.name }, abort.signal));
       if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error ?? `HTTP ${res.status}`); }
+      let failure: string | undefined; // readSSE ignores what its callback throws, so the reason is raised after it returns
       await readSSE(res, (ev, d) => {
         const st = useApp.getState();
         if (ev === "update") {
@@ -68,20 +90,21 @@ export async function analyzeWebsites(targets: string[], config: Partial<CrawlCo
           st.saveInvestigation(d as Investigation);
           st.patchJob(jobId, { status: "done", progress: 1, endedAt: Date.now(), investigationId: d.id, stage: "Done", counts: { pages: d.pages.length, assets: d.assets.length, evidence: d.evidence.length } });
           toast.success(`Analysis complete: ${d.pages.length} pages, ${d.technologies.length} technologies`);
-        } else if (ev === "error") throw new Error(d.message);
+        } else if (ev === "error") failure = String(d?.message ?? "The analysis failed");
       }, abort.signal);
+      if (failure) throw new Error(failure);
       // thrown so the saved investigation is marked failed too, instead of showing "running" for ever
       if (useApp.getState().jobs[jobId]?.status === "running") throw new Error("The connection ended before the analysis finished.");
     } catch (e) {
       const st = useApp.getState();
       if ((e as Error).name === "AbortError") {
-        if (stubId) st.mutate((p) => ({ ...p, investigations: p.investigations.map((i) => ((i as Investigation).id === stubId ? ({ ...(i as Investigation), status: "cancelled" } as unknown as typeof i) : i)) }));
+        if (stubId) keepPartial(stubId, jobId, "cancelled");
         return;
       }
       const msg = friendlyError(e);
       st.patchJob(jobId, { status: "error", error: msg, endedAt: Date.now() });
       st.logJob(jobId, msg, "error");
-      if (stubId) st.mutate((p) => ({ ...p, investigations: p.investigations.map((i) => ((i as Investigation).id === stubId ? ({ ...(i as Investigation), status: "error" } as unknown as typeof i) : i)) }));
+      if (stubId) keepPartial(stubId, jobId, "error");
     }
   })();
   return jobId;
@@ -89,8 +112,21 @@ export async function analyzeWebsites(targets: string[], config: Partial<CrawlCo
 
 /* ------------------------------ uploads ------------------------------ */
 
-let worker: Worker | null = null;
-const getWorker = () => (worker ??= new Worker(new URL("./analysis.worker.ts", import.meta.url), { type: "module" }));
+/** Run one file analysis in its own worker, so Cancel (or a crash, for example out of memory) ends it without touching another one. */
+function analyzeInWorker(msg: { name: string; kind: string; origin: string; files: { path: string; data: ArrayBuffer }[] }, onProgress: (message: string) => void, signal: AbortSignal): Promise<Investigation> {
+  const w = new Worker(new URL("./analysis.worker.ts", import.meta.url), { type: "module" });
+  return new Promise<Investigation>((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+    if (signal.aborted) reject(new DOMException("Aborted", "AbortError"));
+    w.onmessage = (e: MessageEvent) => {
+      if (e.data.type === "progress") onProgress(e.data.message);
+      else if (e.data.type === "done") resolve(e.data.inv);
+      else if (e.data.type === "error") reject(new Error(e.data.message));
+    };
+    w.onerror = (e) => reject(new Error(`The analysis stopped unexpectedly${e.message ? `: ${e.message}` : ""}. Try fewer or smaller files.`));
+    w.postMessage({ id: "files", ...msg }, msg.files.map((f) => f.data));
+  }).finally(() => w.terminate());
+}
 
 export interface PickedFile { path: string; file: File }
 
@@ -120,35 +156,28 @@ export async function collectFiles(items: DataTransferItemList | FileList | File
   return out;
 }
 
+const MAX_FILES = 40_000;
 export async function analyzeFiles(picked: PickedFile[], name?: string): Promise<string> {
   const app = useApp.getState();
   const jobId = uid("job");
   const label = name ?? (picked.length === 1 ? picked[0]!.path : `${picked.length} files`);
-  app.startJob({ id: jobId, kind: "source", label, targets: picked.slice(0, 5).map((p) => p.path) });
+  const abort = new AbortController();
+  app.startJob({ id: jobId, kind: "source", label, targets: picked.slice(0, 5).map((p) => p.path), abort });
   app.patchJob(jobId, { stage: "Reading files", progress: 0.1 });
   (async () => {
     try {
       const total = picked.reduce((n, p) => n + p.file.size, 0);
       if (total > 600_000_000) throw new Error("That is more than 600 MB. Analyse a smaller folder, or use the desktop companion for large trees.");
       const files: { path: string; data: ArrayBuffer }[] = [];
-      for (const p of picked.slice(0, 40_000)) files.push({ path: p.path, data: await p.file.arrayBuffer() });
-      const id = uid("w");
+      for (const p of picked.slice(0, MAX_FILES)) { if (abort.signal.aborted) return; files.push({ path: p.path, data: await p.file.arrayBuffer() }); }
       const kind = picked.length === 1 ? "archive" : "folder";
-      const w = getWorker();
-      const inv = await new Promise<Investigation>((resolve, reject) => {
-        const onMsg = (e: MessageEvent) => {
-          if (e.data.id !== id) return;
-          if (e.data.type === "progress") { useApp.getState().logJob(jobId, e.data.message); useApp.getState().patchJob(jobId, { stage: e.data.message, progress: 0.5 }); }
-          else if (e.data.type === "done") { w.removeEventListener("message", onMsg); resolve(e.data.inv); }
-          else if (e.data.type === "error") { w.removeEventListener("message", onMsg); reject(new Error(e.data.message)); }
-        };
-        w.addEventListener("message", onMsg);
-        w.postMessage({ id, name: label, kind, origin: label, files }, files.map((f) => f.data));
-      });
+      const inv = await analyzeInWorker({ name: label, kind, origin: label, files }, (message) => { useApp.getState().logJob(jobId, message); useApp.getState().patchJob(jobId, { stage: message, progress: 0.5 }); }, abort.signal);
+      if (picked.length > MAX_FILES) inv.limitations.unshift(`Only the first ${MAX_FILES.toLocaleString("en")} of ${picked.length.toLocaleString("en")} files were analysed.`);
       useApp.getState().saveInvestigation(inv);
       useApp.getState().patchJob(jobId, { status: "done", progress: 1, endedAt: Date.now(), investigationId: inv.id, stage: "Done", counts: { pages: 0, assets: inv.files.length, evidence: inv.evidence.length } });
       toast.success(`Analysed ${inv.files.length} files · ${inv.technologies.length} technologies`);
     } catch (e) {
+      if (abort.signal.aborted) return; // Cancel already marked the job
       useApp.getState().patchJob(jobId, { status: "error", error: (e as Error).message, endedAt: Date.now() });
     }
   })();
@@ -202,26 +231,30 @@ export async function crawlPage(url: string, signal?: AbortSignal): Promise<Inve
 
 export async function analyzeLocalFolder(rootId: string, label: string): Promise<string> {
   const app = useApp.getState(); const jobId = uid("job");
-  app.startJob({ id: jobId, kind: "folder", label, targets: [label] });
+  const abort = new AbortController();
+  app.startJob({ id: jobId, kind: "folder", label, targets: [label], abort });
   app.patchJob(jobId, { stage: "Reading folder", progress: 0.3 });
   try {
-    const inv = await app.bridge!.post<Investigation>("/bridge/analyze-folder", { root: rootId });
+    const inv = await app.bridge!.post<Investigation>("/bridge/analyze-folder", { root: rootId }, abort.signal);
+    if (abort.signal.aborted) return jobId;
     useApp.getState().saveInvestigation(inv);
     useApp.getState().patchJob(jobId, { status: "done", progress: 1, investigationId: inv.id, endedAt: Date.now(), counts: { pages: 0, assets: inv.files.length, evidence: inv.evidence.length } });
-  } catch (e) { useApp.getState().patchJob(jobId, { status: "error", error: (e as Error).message, endedAt: Date.now() }); }
+  } catch (e) { if (!abort.signal.aborted) useApp.getState().patchJob(jobId, { status: "error", error: (e as Error).message, endedAt: Date.now() }); }
   return jobId;
 }
 
 export async function inspectLocalPackage(rootId: string, rel: string, label: string): Promise<{ jobId: string; report?: any }> {
   const app = useApp.getState(); const jobId = uid("job");
-  app.startJob({ id: jobId, kind: "package", label, targets: [label] });
+  const abort = new AbortController();
+  app.startJob({ id: jobId, kind: "package", label, targets: [label], abort });
   app.patchJob(jobId, { stage: "Inspecting package", progress: 0.3 });
   try {
-    const r = await app.bridge!.post<{ report: any; investigation: Investigation | null }>("/bridge/inspect-package", { root: rootId, path: rel });
+    const r = await app.bridge!.post<{ report: any; investigation: Investigation | null }>("/bridge/inspect-package", { root: rootId, path: rel }, abort.signal);
+    if (abort.signal.aborted) return { jobId };
     if (r.investigation) useApp.getState().saveInvestigation(r.investigation);
     useApp.getState().patchJob(jobId, { status: "done", progress: 1, investigationId: r.investigation?.id, endedAt: Date.now(), counts: { pages: 0, assets: r.report.files?.length ?? 0, evidence: 0 } });
     return { jobId, report: r.report };
-  } catch (e) { useApp.getState().patchJob(jobId, { status: "error", error: (e as Error).message, endedAt: Date.now() }); return { jobId }; }
+  } catch (e) { if (!abort.signal.aborted) useApp.getState().patchJob(jobId, { status: "error", error: (e as Error).message, endedAt: Date.now() }); return { jobId }; }
 }
 
 export { parseRepoList, BridgeError };

@@ -29,6 +29,7 @@ export default function Workspace() {
   const [roots, setRoots] = useState<RootInfo[]>([]); const [src, setSrc] = useState<Source>({ kind: "browser" });
   useEffect(() => { if (desktop) void listRoots().then((r) => setRoots(r.filter((x) => x.writable))).catch(() => {}); }, [desktop]);
   const ws = useWorkspace(src);
+  const scope = ws.rootId ?? project?.id ?? "workspace";
   const [open, setOpen] = useState<string[]>(() => project?.workspace.open ?? []); const [active, setActive] = useState<string | undefined>(project?.workspace.active);
   const [panel, setPanel] = useState<PanelId>("preview"); const [mobile, setMobile] = useState<"files" | "editor" | "panel">("editor");
   const [markers, setMarkers] = useState<Marker[]>([]); const [compare, setCompare] = useState<string | null>(null); const [devUrl, setDevUrl] = useState<string>();
@@ -41,8 +42,9 @@ export default function Workspace() {
   useEffect(() => { if (src.kind === "local") { setOpen([]); setActive(undefined); setDevUrl(undefined); } else { setOpen(project?.workspace.open ?? []); setActive(project?.workspace.active); } }, [srcKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (src.kind === "browser") useApp.getState().mutate((p) => (p.workspace.active === active && JSON.stringify(p.workspace.open) === JSON.stringify(open) ? p : { ...p, workspace: { ...p.workspace, open, active } })); }, [open, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openFile = useCallback((p: string) => { setOpen((o) => (o.includes(p) ? o : [...o, p])); setActive(p); setCompare(null); setMobile("editor"); }, []);
-  const closeFile = useCallback((p: string) => { setOpen((o) => { const n = o.filter((x) => x !== p); setActive((a) => (a === p ? n[n.length - 1] : a)); return n; }); }, []);
+  const [jump, setJump] = useState<{ path: string; line: number } | null>(null)
+  const openFile = useCallback((p: string, line?: number) => { setJump(line ? { path: p, line } : null); setOpen((o) => (o.includes(p) ? o : [...o, p])); setActive(p); setCompare(null); setMobile("editor"); }, []);
+  const closeFile = useCallback((p: string) => { setOpen((o) => { const n = o.filter((x) => x !== p); setActive((a) => (a === p ? n[n.length - 1] : a)); return n; }); void import("@/components/workspace/Editor").then((m) => m.forgetFile(scope, p)).catch(() => {}); }, [scope]);
   const snap = compare ? project?.snapshots.find((s) => s.id === compare) : undefined;
   const current = active ? ws.get(active) : undefined;
   const fileMarkers = useMemo(() => markers.filter((m) => m.path === active), [markers, active]);
@@ -77,7 +79,7 @@ export default function Workspace() {
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/60 px-3 py-2">
         <CodeXml className="size-4 text-muted" />
         <div className="w-48 max-w-full"><Select label="Workspace source" value={src.kind === "local" ? `local:${src.rootId}` : "browser"} onValueChange={(v) => { if (v === "browser") setSrc({ kind: "browser" }); else { const r = roots.find((x) => `local:${x.id}` === v); if (r) setSrc({ kind: "local", rootId: r.id, label: r.label }); } }} options={[{ value: "browser", label: `${project?.name ?? "Project"} (browser)` }, ...roots.map((r) => ({ value: `local:${r.id}`, label: `${r.label} (on this Mac)` }))]} /></div>
-        <span className={cn("flex items-center gap-1.5 text-xs", ws.status === "error" ? "text-bad" : "text-muted")}>{ws.status === "saving" ? <><Loader2 className="size-3.5 animate-spin" />Saving…</> : ws.status === "error" ? <><CircleAlert className="size-3.5" />{ws.error ?? "Save failed"}</> : <><CheckCircle2 className="size-3.5 text-ok" />{ws.kind === "local" ? "Saved to disk" : "Saved"}</>}</span>
+        <span className={cn("flex items-center gap-1.5 text-xs", ws.status === "error" ? "text-bad" : "text-muted")}>{ws.status === "saving" ? <><Loader2 className="size-3.5 animate-spin" />Saving…</> : ws.status === "error" ? <><CircleAlert className="size-3.5" />{ws.error ?? "Save failed"}<button className="underline" onClick={() => void ws.flush()}>Try again</button></> : <><CheckCircle2 className="size-3.5 text-ok" />{ws.kind === "local" ? "Saved to disk" : "Saved"}</>}</span>
         {src.kind === "local" && <Badge tone="warn" title="Edits are written to the real folder">live folder</Badge>}
         <div className="ml-auto flex items-center gap-1.5">
           <Button size="sm" variant="ghost" aria-label="Download ZIP" icon={<Download className="size-4" />} disabled={!ws.paths.length} onClick={() => { download(`${ws.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.zip`, zipPackage(new Map(ws.paths.map((p) => [p, new TextEncoder().encode(ws.get(p) ?? "")]))), "application/zip"); }}><span className="hidden sm:inline">ZIP</span></Button>
@@ -107,9 +109,13 @@ export default function Workspace() {
               <p className="truncate text-faint">“{proposal.instruction}” — you can still edit the right-hand side before accepting.</p>
             </div>
           )}
+          {proposal && proposal.path !== active && (
+            <div role="status" className="flex flex-wrap items-center gap-2 border-b border-accent/30 bg-accent-soft px-3 py-1.5 text-xs"><Sparkles className="size-3.5 text-accent" /><span className="min-w-0 flex-1 truncate">An AI edit to {proposal.path} is waiting for you.</span>
+              {ws.get(proposal.path) !== undefined && <Button size="xs" variant="secondary" onClick={() => openFile(proposal.path)}>Review</Button>}<Button size="xs" variant="ghost" onClick={reject}>Discard</Button></div>
+          )}
           <div ref={editorRef} className="min-h-0 flex-1 bg-bg">
             {ws.loading ? <div className="grid h-full place-items-center"><div className="flex items-center gap-2 text-sm text-muted"><Spinner />Reading folder…</div></div>
-              : active && current !== undefined ? <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}>{proposal && proposal.path === active ? <LazyDiff path={`proposal:${active}`} original={proposal.original} modified={proposal.content} onChange={(v) => setProposal((p) => (p ? { ...p, content: v } : p))} /> : snap && snap.files[active] !== undefined ? <LazyDiff path={active} original={snap.files[active]!} modified={current} onChange={(v) => ws.set(active, v)} /> : <LazyEditor path={active} value={current} readOnly={ws.readonly.has(active)} onChange={(v) => ws.set(active, v)} onMarkers={(m) => setMarkers((all) => [...all.filter((x) => x.path !== active), ...m])} />}</Suspense>
+              : active && current !== undefined ? <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}>{proposal && proposal.path === active ? <LazyDiff path={`proposal:${active}`} original={proposal.original} modified={proposal.content} onChange={(v) => setProposal((p) => (p ? { ...p, content: v } : p))} /> : snap && snap.files[active] !== undefined ? <LazyDiff path={active} original={snap.files[active]!} modified={current} onChange={(v) => ws.set(active, v)} /> : <LazyEditor scope={scope} jump={jump} onJumped={() => setJump(null)} path={active} value={current} readOnly={ws.readonly.has(active)} onChange={(v) => ws.set(active, v)} onMarkers={(m) => setMarkers((all) => [...all.filter((x) => x.path !== active), ...m])} />}</Suspense>
               : isEmpty ? <EmptyState icon={<FolderGit2 className="size-5" />} title="This workspace is empty" body="Create a file, upload some, rip a GitHub repo, or have AI Studio build an app — the files land here." action={<div className="flex gap-2"><Button variant="primary" onClick={() => nav("/studio")}>Build with AI</Button><Button variant="secondary" onClick={() => nav("/repo-rip")}>Rip a repo</Button></div>} />
               : <EmptyState icon={<CodeXml className="size-5" />} title="Pick a file" body="Choose one from the tree. Edits save automatically." />}
           </div>
@@ -124,7 +130,7 @@ export default function Workspace() {
             {panel === "terminal" && <div className="flex h-full flex-col">{ws.rootId && <TestsBar ws={ws} runner={runner} />}<div className="min-h-0 flex-1"><TerminalPanel runner={runner} rootId={ws.rootId} disabled={ws.rootId ? undefined : "Switch the workspace to a folder on your Mac to run installs, builds and tests. Commands only run in folders you approved."} /></div></div>}
             {panel === "verify" && <VerifyPanel rootId={ws.rootId} devUrl={devUrl} />}
             {panel === "git" && <GitPanel rootId={ws.rootId} />}
-            {panel === "problems" && <ProblemsPanel markers={markers.filter((m) => open.includes(m.path))} onJump={(m) => openFile(m.path)} />}
+            {panel === "problems" && <ProblemsPanel markers={markers.filter((m) => open.includes(m.path))} onJump={(m) => openFile(m.path, m.line)} />}
             {panel === "history" && <HistoryPanel ws={ws} compare={compare} onCompare={(id) => { setCompare(id); if (id && !active) toast.info("Open a file to see its diff"); }} />}
           </div>
         </aside>

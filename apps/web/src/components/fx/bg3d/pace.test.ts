@@ -6,7 +6,7 @@ function drawn(hz: number, fps?: number) { let last = 0, n = 0; for (let i = 1; 
 
 describe("3D background pacing", () => {
   it("draws every frame at 60 Hz, half of them at 120 Hz, and about 30 a second in an unfocused window", () => {
-    expect(drawn(60)).toBe(60); expect(drawn(120)).toBe(60); expect(drawn(240)).toBe(60);
+    expect(drawn(60)).toBe(60); expect(drawn(120)).toBe(60); expect(drawn(240)).toBe(60); expect(drawn(75)).toBe(75);
     expect(drawn(60, FPS_BLURRED)).toBe(30); expect(drawn(120, FPS_BLURRED)).toBe(30);
   });
 

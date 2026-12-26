@@ -41,7 +41,9 @@ function reprintJson(text: string, indent: number, sortKeys: boolean): string {
   };
   return value(0);
 }
-export const jsonToYaml = (text: string): Result<string> => { try { return ok(yamlStringify(JSON.parse(text))); } catch (e) { return fail(e); } };
+/** Integers too big for a double become BigInt where the engine exposes their source text. */
+const bigInts = (_: string, v: unknown, c?: { source?: string }) => (typeof v === "number" && !Number.isSafeInteger(v) && c?.source && /^-?\d+$/.test(c.source) ? BigInt(c.source) : v);
+export const jsonToYaml = (text: string): Result<string> => { try { return ok(yamlStringify(JSON.parse(text, bigInts))); } catch (e) { return fail(e); } };
 export const yamlToJson = (text: string, indent = 2): Result<string> => { try { return ok(JSON.stringify(parseYaml(text), null, indent)); } catch (e) { return fail(e); } };
 
 /** TypeScript interfaces describing a JSON sample (arrays merge their element shapes; optional when missing in some). */
@@ -149,10 +151,11 @@ export function parseColor(input: string): Result<Rgb> {
   const s = input.trim().toLowerCase();
   let m = /^#?([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/.exec(s);
   if (m) { let h = m[1]!; if (h.length <= 4) h = [...h].map((c) => c + c).join(""); const n = (i: number) => parseInt(h.slice(i, i + 2), 16); return ok({ r: n(0), g: n(2), b: n(4), a: h.length === 8 ? Math.round((n(6) / 255) * 100) / 100 : 1 }); }
-  m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+%?))?\s*\)$/.exec(s);
-  if (m) { const a = m[4] ? (m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4])) : 1; const c = (x: string) => Math.min(255, Number(x)); return ok({ r: c(m[1]!), g: c(m[2]!), b: c(m[3]!), a }); }
-  m = /^hsla?\(\s*([\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%(?:[\s,/]+([\d.]+%?))?\s*\)$/.exec(s);
-  if (m) { const a = m[4] ? (m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4])) : 1; return ok({ ...hslToRgb(Number(m[1]), Number(m[2]), Number(m[3])), a }); }
+  const alpha = (x?: string) => (x ? Math.min(1, parseFloat(x) / (x.endsWith("%") ? 100 : 1)) : 1); const clamp = (n: number, max: number) => Math.max(0, Math.min(max, n));
+  m = /^rgba?\(\s*(-?[\d.]+%?)[\s,]+(-?[\d.]+%?)[\s,]+(-?[\d.]+%?)(?:[\s,/]+([\d.]+%?))?\s*\)$/.exec(s);
+  if (m) { const c = (x: string) => Math.round(clamp(parseFloat(x) * (x.endsWith("%") ? 2.55 : 1), 255)); const v = { r: c(m[1]!), g: c(m[2]!), b: c(m[3]!), a: alpha(m[4]) }; if (Object.values(v).every(Number.isFinite)) return ok(v); }
+  m = /^hsla?\(\s*(-?[\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%(?:[\s,/]+([\d.]+%?))?\s*\)$/.exec(s);
+  if (m) { const h = Number(m[1]), v = { ...hslToRgb(((h % 360) + 360) % 360, clamp(Number(m[2]), 100), clamp(Number(m[3]), 100)), a: alpha(m[4]) }; if (Object.values(v).every(Number.isFinite)) return ok(v); }
   return fail("Use #rgb, #rrggbb, rgb(…) or hsl(…)");
 }
 export function hslToRgb(h: number, s: number, l: number): Omit<Rgb, "a"> {

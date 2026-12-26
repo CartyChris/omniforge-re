@@ -17,14 +17,19 @@ import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, Pro
 import { Dialog, DialogContent, Tabs, TabsContent, TabsList, TabsTrigger, ToggleRow } from "@/components/ui/overlay";
 import { CrawlSettings } from "@/components/domain/CrawlSettings";
 import { VersionCard } from "@/components/settings/VersionCard";
+import { APP_VERSION } from "@/lib/version";
 import { DEFAULT_CRAWL } from "@omniforge/core";
 
+const TABS = ["general", "privacy", "crawl", "data", "diag"];
+
 export default function Settings() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("tab") ?? "general"; const tab = TABS.includes(wanted) ? wanted : "general";
   return (
     <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
       <SectionTitle title="Settings" sub="Appearance, privacy, security, data and diagnostics. Nothing here is sent anywhere." right={<a href="#/connect" className="text-sm text-accent underline" data-testid="settings-connect-link">Connect everything (models & keys) →</a>} />
-      <Tabs defaultValue={params.get("tab") ?? "general"}>
+      {/* the address decides the tab, so "Free space" in the storage warning works while Settings is already open */}
+      <Tabs value={tab} onValueChange={(t) => setParams({ tab: t }, { replace: true })}>
         <TabsList><TabsTrigger value="general">General</TabsTrigger><TabsTrigger value="privacy">Privacy & security</TabsTrigger><TabsTrigger value="crawl">Crawling</TabsTrigger><TabsTrigger value="data">Data</TabsTrigger><TabsTrigger value="diag">Diagnostics</TabsTrigger></TabsList>
         <div className="space-y-5 pt-5">
           <TabsContent value="general"><General /></TabsContent>
@@ -110,7 +115,7 @@ function Data() {
   return (
     <div className="space-y-5">
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><HardDrive className="size-4" />Storage</CardTitle><Badge tone={q.level.level === "ok" ? "ok" : q.level.level === "high" ? "warn" : "bad"} dot>{q.level.level === "ok" ? "Plenty of room" : q.level.level === "high" ? "Getting full" : q.level.level === "critical" ? "Nearly full" : "Full"}</Badge></CardHeader><CardBody className="space-y-3" data-testid="storage-card">
-        <div className="space-y-1.5"><Progress value={Math.round(q.level.ratio * 100)} /><p className="text-[13px] text-muted">{q.quota ? `${bytes(q.usage)} of ${bytes(q.quota)} used (${Math.round(q.level.ratio * 100)}%).` : "This browser doesn't report how much room is left."} You are warned at 80%, 90% and 95%.</p></div>
+        <div className="space-y-1.5"><Progress value={q.level.ratio} /><p className="text-[13px] text-muted">{q.quota ? `${bytes(q.usage)} of ${bytes(q.quota)} used (${Math.round(q.level.ratio * 100)}%).` : "This browser doesn't report how much room is left."} You are warned at 80%, 90% and 95%.</p></div>
         <p className="text-[13px] text-muted">{q.persisted ? "The browser has agreed to keep this data (it won't be cleared to make room for other sites)." : "The browser may clear this data when the device runs low on space."}{!q.persisted && <> <button type="button" className="text-accent underline" onClick={() => void requestPersistence().then((ok) => (ok ? toast.success("The browser will keep OmniForge's data") : toast.info("The browser didn't agree right now; it usually does once you use the app more, or install it")))}>Ask it to keep the data</button></>}</p>
         {hist && <p className="text-[13px] text-muted" data-testid="history-stats">History: {hist.runs.toLocaleString()} recorded run(s), {hist.events.toLocaleString()} step(s), {hist.blobs.toLocaleString()} stored file version(s).</p>}
         <div className="flex flex-wrap gap-2"><Button variant="ghost" size="sm" icon={<History className="size-4" />} onClick={() => nav("/history")}>Open History</Button><Button variant="ghost" size="sm" onClick={() => void prune(30)}>Delete history older than 30 days</Button><Button variant="ghost" size="sm" onClick={() => void prune(7)}>…older than 7 days</Button></div>
@@ -143,7 +148,7 @@ function Diagnostics() {
   const lines = useSyncExternalStore(appLog.subscribe, appLog.all);
   const { settings, patchSettings, bridgeState, bridgeInfo, project, models, modelErrors } = useApp();
   const [prev, setPrev] = useState<S[]>(() => ls.get<S[]>("omniforge.settings.history", []));
-  const diag = JSON.stringify({ app: "OmniForge RE web", time: new Date().toISOString(), ua: navigator.userAgent, storagePersistent: db.persistent(), bridge: bridgeState, bridgeVersion: bridgeInfo?.version, platform: bridgeInfo?.system, project: project ? { files: Object.keys(project.workspace.files).length, investigations: project.investigations.length } : null, models: models.length, modelErrors: modelErrors.map((e) => `${e.provider}: ${e.error}`), settings: { ...settings } }, null, 2);
+  const diag = JSON.stringify({ app: "OmniForge RE web", version: APP_VERSION, time: new Date().toISOString(), ua: navigator.userAgent, storagePersistent: db.persistent(), bridge: bridgeState, bridgeVersion: bridgeInfo?.version, platform: bridgeInfo?.system, project: project ? { files: Object.keys(project.workspace.files).length, investigations: project.investigations.length } : null, models: models.length, modelErrors: modelErrors.map((e) => `${e.provider}: ${e.error}`), settings: { ...settings } }, null, 2);
   const restore = (s: S) => { patchSettings(s); setPrev(ls.get<S[]>("omniforge.settings.history", [])); toast.success("Previous settings restored"); };
   return (
     <div className="space-y-5">
@@ -154,7 +159,7 @@ function Diagnostics() {
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><FileClock className="size-4" />Logs</CardTitle><div className="flex gap-1.5"><CopyButton text={lines.map((l) => `${new Date(l.t).toISOString()} ${l.level.toUpperCase()} [${l.src}] ${l.msg}`).join("\n")} label="Copy" /><Button size="xs" variant="ghost" onClick={() => appLog.clear()}>Clear</Button></div></CardHeader>
         <div className="max-h-72 overflow-auto p-3 font-mono text-xs leading-relaxed" role="log">{lines.length === 0 ? <span className="text-faint">No events recorded this session.</span> : lines.slice().reverse().map((l, i) => <div key={i} className={l.level === "error" ? "text-bad" : l.level === "warn" ? "text-warn" : "text-muted"}><span className="text-faint">{new Date(l.t).toLocaleTimeString([], { hour12: false })}</span> [{l.src}] {l.msg}</div>)}</div></Card>
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><Eye className="size-4" />System report</CardTitle><CopyButton text={diag} label="Copy" /></CardHeader><CardBody><pre className="max-h-64 overflow-auto rounded-lg border border-line bg-bg p-3 font-mono text-xs">{diag}</pre><p className="mt-2 text-xs text-faint">Contains no keys, tokens or analysed content. Safe to paste into a bug report.</p></CardBody></Card>
-      <p className="text-center text-xs text-faint">OmniForge RE v1.0 · <a className="underline" href="https://github.com/CartyChris/omniforge-re" target="_blank" rel="noopener noreferrer">source & releases</a></p>
+      <p className="text-center text-xs text-faint">OmniForge RE v{APP_VERSION} · <a className="underline" href="https://github.com/CartyChris/omniforge-re" target="_blank" rel="noopener noreferrer">source & releases</a></p>
     </div>
   );
 }

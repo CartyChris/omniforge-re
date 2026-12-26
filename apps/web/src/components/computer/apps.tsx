@@ -2,6 +2,7 @@
  * The windows of Computer use: Machine (power and boot choice), Terminal (tabs, one pty each), Screen (the framebuffer
  * with keyboard, mouse and touch), Files, System, AI operator, Testing recipes and About (licences).
  */
+import { ConfirmDialog, type Confirmation } from "@/components/workspace/ConfirmDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowUp, Camera, Download, File, Folder, FolderOpen, Link2, Pause, Play, Plus, Power, RefreshCw, RotateCcw, Square, StopCircle, Upload, X } from "lucide-react";
@@ -26,7 +27,7 @@ import { RECIPES, reportJson, reportMarkdown, type RecipeReport, type StepReport
 const fmtMs = (ms?: number) => (ms === undefined ? "—" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`);
 const fmtBytes = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 const running = () => useComputer.getState().status === "running";
-const fail = (e: unknown) => toast.error((e as Error).message);
+const fail = (e: unknown) => { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); }; // you pressed Stop
 
 function NotRunning({ what }: { what: string }) {
   return <p className="p-4 text-[13px] text-muted">{what} needs the machine: boot it in the <strong className="text-fg">Machine</strong> window.</p>;
@@ -39,8 +40,8 @@ export function MachineApp() {
   const { options: o, support, booted, debian } = st;
   const busy = st.status === "booting" || st.status === "stopping";
   const on = st.status === "running";
-  useEffect(() => { if (!useComputer.getState().support) void checkSupport(); void loadSnapshotMeta(); }, []);
-  const [probing, setProbing] = useState(false);
+  useEffect(() => { const s = useComputer.getState().support; if (!s || s.loadFailed) void checkSupport(); void loadSnapshotMeta(); }, []);
+  const [probing, setProbing] = useState(false); const [confirming, setConfirming] = useState<Confirmation | null>(null);
   // Debian is read through a proxy: whether it answers here is checked when you pick it, not on every visit
   const distroOk = (id: DistroId) => id !== "debian" || debian.ok || !debian.checked;
   const pickDistro = (id: DistroId) => {
@@ -59,6 +60,7 @@ export function MachineApp() {
       {st.error && <p role="alert" className="rounded-lg border border-bad/30 bg-bad/10 px-3 py-2 text-bad">{st.error}</p>}
 
       <SupportPanel />
+      <ConfirmDialog ask={confirming} onClose={() => setConfirming(null)} />
 
       {!on && (
         <fieldset disabled={busy} className="space-y-3">
@@ -92,7 +94,7 @@ export function MachineApp() {
             <Button variant="primary" icon={<Power className="size-4" />} loading={st.status === "booting" || probing} disabled={support?.ok === false || !distroOk(o.distro) || (o.distro === "debian" && !debian.ok)} onClick={() => void boot().catch(fail)}>Boot {DISTROS[o.distro].label}</Button>
             {st.snapshot && <Button icon={<Play className="size-4" />} onClick={() => void resume().catch(fail)}>Resume suspended machine</Button>}
             {st.snapshot && <Button variant="ghost" icon={<X className="size-4" />} onClick={() => void discardSnapshot()}>Discard it</Button>}
-            <Button variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => { if (confirm("Erase the saved disk (/data)? The next boot starts from a fresh one.")) void resetDisk().then(() => toast.success("The disk was reset.")).catch(fail); }}>Reset disk</Button>
+            <Button variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => setConfirming({ title: "Erase the saved disk?", body: "Everything in /data is deleted. The next boot starts from a fresh one.", action: "Erase", run: () => void resetDisk().then(() => toast.success("The disk was reset.")).catch(fail) })}>Reset disk</Button>
           </div>
           {st.snapshot && <p className="text-[12px] text-muted">Suspended {new Date(st.snapshot.savedAt).toLocaleString()}: {DISTROS[st.snapshot.distro].label}, {st.snapshot.memoryMiB} MiB, {st.snapshot.sessions} terminal(s), {fmtBytes(st.snapshot.bytes)}.</p>}
         </fieldset>
@@ -125,6 +127,12 @@ function SupportPanel() {
   const s = useComputer((x) => x.support);
   if (!s) return <p className="text-muted" role="status">Checking whether this browser can run the kernel…</p>;
   if (s.ok) return <p className="text-[12px] text-muted" data-testid="support">Browser support: <span className="text-ok">ready</span> (WebAssembly, BigInt, JSPI{s.memory64 ? ", memory64" : ""}).</p>;
+  if (s.loadFailed) return (
+    <div role="alert" data-testid="support" className="flex flex-wrap items-center gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-warn">
+      <p className="min-w-0 flex-1">{s.problems.join("; ")}</p>
+      <Button size="xs" icon={<RefreshCw className="size-3.5" />} onClick={() => void checkSupport()}>Try again</Button>
+    </div>
+  );
   const tauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   return (
     <div role="alert" data-testid="support" className="space-y-1.5 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-warn">
@@ -227,7 +235,7 @@ export function ScreenApp() {
         <canvas ref={canvas} width={640} height={480} tabIndex={0} aria-label="Machine screen (/dev/fb0): click to focus, then type"
           className="max-h-full max-w-full touch-none bg-black outline-none [image-rendering:pixelated] focus-visible:ring-2 focus-visible:ring-accent"
           onKeyDown={(e) => key(e, true)} onKeyUp={(e) => key(e, false)} onBlur={() => machine()?.evdev?.releaseAll()}
-          onPointerMove={move} onPointerDown={(e) => { e.currentTarget.focus(); button(e, true); }} onPointerUp={(e) => button(e, false)}
+          onPointerMove={move} onPointerDown={(e) => { e.currentTarget.focus(); button(e, true); }} onPointerUp={(e) => button(e, false)} onPointerCancel={() => ev()?.releaseAll()}
           onWheel={(e) => { ev()?.wheel(e.deltaY > 0 ? -1 : 1); }} onContextMenu={(e) => e.preventDefault()} />
       </div>
       {!display && <p className="shrink-0 px-3 py-2 text-[12px] text-muted">The screen shows <code>/dev/fb0</code> while a program draws on it (try the test pattern, or <code>fbsplash</code>). Keys, mouse and touch go to programs that read <code>/dev/input</code>.</p>}

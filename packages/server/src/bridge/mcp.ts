@@ -9,14 +9,17 @@ import { sanitizedEnv } from "./jobs.js";
 import { nodeNet } from "../net.js";
 
 type Msg = Record<string, unknown>;
+/** Largest single message accepted from a server; a bigger one is an error, not a silent wait for the timeout. */
+const MAX_MESSAGE = 8_000_000;
 
 /** Newline-delimited JSON-RPC over a child process's stdin/stdout. stderr is kept (last 4 KB) for error messages only. */
 export function stdioTransport(spec: { command: string; args?: string[] }, o: { cwd?: string } = {}): McpTransport & { stderr(): string; child: ChildProcess } {
   const child = spawn(spec.command, spec.args ?? [], { cwd: o.cwd, env: sanitizedEnv(), stdio: ["pipe", "pipe", "pipe"], detached: process.platform !== "win32" });
   let cb: (m: Msg) => void = () => {}; let buf = ""; let err = ""; let exited: string | null = null; let onClose: (r: string) => void = () => {};
   const why = () => { const lines = err.trim().split("\n").map((l) => l.trim()).filter(Boolean); const key = lines.find((l) => /error/i.test(l)) ?? lines.at(-1); return `The MCP server ${exited}${key ? `: ${key.slice(0, 300)}` : ""}`; };
+  const kill = (sig: NodeJS.Signals) => { if (child.pid) try { process.kill(process.platform === "win32" ? child.pid : -child.pid, sig); } catch { /* gone */ } };
   child.stdout!.setEncoding("utf8");
-  child.stdout!.on("data", (d: string) => { buf += d; let i: number; while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!line) continue; try { cb(JSON.parse(line)); } catch { /* servers must not print non-JSON to stdout; ignore */ } } if (buf.length > 8_000_000) buf = ""; });
+  child.stdout!.on("data", (d: string) => { buf += d; let i: number; while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!line) continue; try { cb(JSON.parse(line)); } catch { /* servers must not print non-JSON to stdout; ignore */ } } if (buf.length > MAX_MESSAGE) { buf = ""; err = `error: it sent a message larger than ${MAX_MESSAGE / 1e6} MB`; kill("SIGKILL"); } });
   child.stderr!.on("data", (d) => { err = (err + d.toString()).slice(-4000); });
   child.on("exit", (code, sig) => { exited = `exited (${sig ?? code})`; setTimeout(() => onClose(why()), 50); }); // let stderr drain first
   child.on("error", (e) => { exited = `could not start: ${e.message}`; onClose(why()); });
@@ -25,7 +28,7 @@ export function stdioTransport(spec: { command: string; args?: string[] }, o: { 
     child, stderr: () => err,
     async send(m) { if (exited) throw new McpError(why()); child.stdin!.write(JSON.stringify(m) + "\n"); },
     onMessage(f) { cb = f; }, onClose(f) { onClose = f; },
-    async close() { try { child.stdin!.end(); } catch { /* gone */ } const pid = child.pid; if (!pid) return; try { process.kill(process.platform === "win32" ? pid : -pid, "SIGTERM"); } catch { /* gone */ } setTimeout(() => { try { process.kill(process.platform === "win32" ? pid : -pid, "SIGKILL"); } catch { /* gone */ } }, 2000).unref(); },
+    async close() { try { child.stdin!.end(); } catch { /* gone */ } kill("SIGTERM"); setTimeout(() => kill("SIGKILL"), 2000).unref(); },
   };
 }
 
@@ -47,13 +50,17 @@ export function httpTransport(url: string, o: { fetch?: typeof fetch } = {}): Mc
       const type = res.headers.get("content-type") ?? "";
       if (type.includes("text/event-stream")) {
         const reader = res.body!.getReader(); const dec = new TextDecoder(); let acc = "";
-        void (async () => { try { for (;;) { const { done, value } = await reader.read(); if (done) break; acc += dec.decode(value, { stream: true }); let i: number; while ((i = acc.search(/\r?\n\r?\n/)) >= 0) { const block = acc.slice(0, i); acc = acc.slice(i).replace(/^\r?\n\r?\n/, ""); const data = block.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n"); if (data) { try { deliver(JSON.parse(data)); } catch { /* ignore */ } } } } } catch { /* closed */ } })();
+        // whatever ends the stream, a request it did not answer must fail now; one already answered ignores this
+        const unanswered = (message: string) => { if (typeof m.method === "string" && m.id !== undefined) deliver({ jsonrpc: "2.0", id: m.id, error: { code: -32000, message } }); };
+        void (async () => { let why = "The MCP server closed the stream without answering"; try { for (;;) { const { done, value } = await reader.read(); if (done) break; acc += dec.decode(value, { stream: true }); let i: number; while ((i = acc.search(/\r?\n\r?\n/)) >= 0) { const block = acc.slice(0, i); acc = acc.slice(i).replace(/^\r?\n\r?\n/, ""); const data = block.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n"); if (data) { try { deliver(JSON.parse(data)); } catch { /* ignore */ } } } if (acc.length > MAX_MESSAGE) { why = `The MCP server sent a message larger than ${MAX_MESSAGE / 1e6} MB`; await reader.cancel(); break; } } } catch { /* closed */ } unanswered(why); })();
       } else {
-        const text = await res.text(); if (text.trim()) { try { const j = JSON.parse(text); deliver(j); if ((j as Msg)?.result && typeof ((j as Msg).result as Msg).protocolVersion === "string") version = ((j as Msg).result as Msg).protocolVersion as string; } catch { throw new McpError("The MCP server sent invalid JSON"); } }
+        let text = ""; const dec = new TextDecoder(); const reader = res.body?.getReader();
+        while (reader) { const { done, value } = await reader.read(); if (done) break; text += dec.decode(value, { stream: true }); if (text.length > MAX_MESSAGE) { await reader.cancel().catch(() => {}); throw new McpError(`The MCP server sent a message larger than ${MAX_MESSAGE / 1e6} MB`); } }
+        if (text.trim()) { try { const j = JSON.parse(text); deliver(j); if ((j as Msg)?.result && typeof ((j as Msg).result as Msg).protocolVersion === "string") version = ((j as Msg).result as Msg).protocolVersion as string; } catch { throw new McpError("The MCP server sent invalid JSON"); } }
       }
     },
     onMessage(fn) { cb = (m) => { const r = (m as Msg).result as Msg | undefined; if (r && typeof r.protocolVersion === "string") version = r.protocolVersion; fn(m); }; },
-    async close() { ctrl.abort(); ctrl = new AbortController(); if (session) { try { await f(url, { method: "DELETE", headers: { "mcp-session-id": session } }); } catch { /* best effort */ } } },
+    async close() { ctrl.abort(); ctrl = new AbortController(); if (session) { try { await f(url, { method: "DELETE", headers: { "mcp-session-id": session }, redirect: "error", signal: AbortSignal.timeout(5000) }); } catch { /* best effort */ } } },
   };
 }
 
@@ -68,6 +75,8 @@ export class McpHub {
     const p = mcpServerProblem(spec); if (p) throw new McpError(`MCP server “${spec?.name}”: ${p}`);
     const key = keyOf(spec); const have = this.conns.get(key); if (have) { have.usedAt = Date.now(); return have; }
     const t = this.o.transport ? this.o.transport(spec) : "url" in spec ? httpTransport(spec.url) : stdioTransport(spec);
+    // a server that died is forgotten, so the next connect starts it again instead of returning the dead connection
+    const listen = t.onClose?.bind(t); if (listen) t.onClose = (cb) => listen((reason) => { if (this.conns.get(key)?.client === client) this.conns.delete(key); cb(reason); });
     const client = new McpClient(t, { timeoutMs: 120_000 });
     try { await client.initialize(); const list = await client.listTools(); const tools = await Promise.all(list.map(async (x) => ({ ...x, fingerprint: await toolFingerprint(x) })));
       const c: ConnectedServer = { spec, key, client, tools, serverInfo: client.serverInfo, usedAt: Date.now() }; this.conns.set(key, c); return c;

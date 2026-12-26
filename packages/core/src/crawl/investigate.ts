@@ -25,6 +25,7 @@ import { computeCoverage } from "../analyze/coverage.js";
 import { deobfuscateScripts, type Deobfuscator } from "../analyze/deobfuscate.js";
 import { buildGraph } from "../analyze/graph.js";
 import type { Facts } from "../analyze/facts.js";
+import { decodePage } from "./charset.js";
 import { parseRobots, type RobotsRules } from "./robots.js";
 import { pageKey, parseSitemap } from "./sitemap.js";
 
@@ -247,10 +248,13 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
           const r = await rawFetch(`${origin}/robots.txt`, { maxBytes: 500_000, accept: "text/plain" });
           if (r.status !== 200) {
             robotsInfo.push({ host, found: false, disallowed: 0, sitemaps: [] });
-            return null;
+            if (r.status < 500) return null;
+            // RFC 9309 2.3.1.4: when the server fails to answer, the rules are unknown, so nothing may be fetched
+            say("warn", `${host} answered ${r.status} for robots.txt, so its rules are unknown and its pages are not fetched. Try again later.`);
+            return parseRobots("User-agent: *\nDisallow: /", cfg.userAgent);
           }
           const rules = parseRobots(r.text(), cfg.userAgent);
-          robotsInfo.push({ host, found: true, disallowed: (r.text().match(/^\s*disallow:\s*\S/gim) ?? []).length, sitemaps: rules.sitemaps });
+          robotsInfo.push({ host, found: true, disallowed: (r.text().match(/^[^\S\n]*disallow:[^\S\n]*\S/gim) ?? []).length, sitemaps: rules.sitemaps });
           addEv({ kind: "observed", method: "http-get", source: `${origin}/robots.txt`, hash: await sha256(r.body), confidence: 1, summary: `robots.txt retrieved (${rules.sitemaps.length} sitemap(s))` });
           return rules;
         } catch (e) {
@@ -362,12 +366,13 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
       interactive: { buttons: 0, inputs: 0, dialogs: 0, links: 0 }, a11y: { imagesWithoutAlt: 0, inputsWithoutLabel: 0, hasLang: false, hasMain: false },
     };
     addEv({ kind: "observed", method: "http-get", source: finalUrl, hash, confidence: 1, summary: `GET ${finalUrl} → ${res.status} ${contentType.split(";")[0]} (${res.body.byteLength} B, ${res.ms} ms)`, related: [pageId] });
-    if (!HTML_RE.test(contentType) && !/^\s*</.test(res.text().slice(0, 200))) {
+    let html = decodePage(res.body, contentType);
+    if (!HTML_RE.test(contentType) && !/^\s*</.test(html.slice(0, 200))) {
       base.error = `Non-HTML content (${contentType || "unknown"})`;
       pages.push(base);
       return;
     }
-    let html = res.text();
+    if (res.truncated) say("warn", `${finalUrl} is larger than 4 MB; only the first 4 MB were analysed`);
     let ex = extractPage(html, finalUrl);
 
     if (cfg.render && opts.renderer) {
@@ -594,9 +599,15 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
         if (a.kind === "sourcemap") return; // fetched only via the script that declares it
         const res = await fetchAsset(a);
         if (!res) return;
-        if (a.kind === "script" || a.kind === "worker") await handleScript(a, res);
-        else if (a.kind === "style") await handleCss(a, res);
-        else if (a.kind === "manifest") await handleManifest(a, res);
+        try {
+          if (a.kind === "script" || a.kind === "worker") await handleScript(a, res);
+          else if (a.kind === "style") await handleCss(a, res);
+          else if (a.kind === "manifest") await handleManifest(a, res);
+        } catch (e) { // one unreadable file must not cost the rest of the investigation
+          if (opts.signal?.aborted) throw e;
+          a.skippedReason = `Could not be analysed: ${(e as Error).message}`;
+          say("warn", `${a.url} could not be analysed: ${(e as Error).message}`);
+        }
         inv.progress = Math.min(0.8, 0.55 + (processedAssets.size / Math.max(assets.size, 1)) * 0.25);
         emit();
       });
@@ -630,7 +641,7 @@ export async function investigate(opts: InvestigateOptions): Promise<Investigati
       const origins = uniq(opts.targets.map((t) => new URL(t).origin));
       for (const origin of origins) {
         const rules = await getRobots(origin);
-        const candidates = uniq([...(rules?.sitemaps ?? []), `${origin}/sitemap.xml`]);
+        const candidates = uniq([...(rules?.sitemaps ?? []), ...(rules && !rules.allow("/sitemap.xml") ? [] : [`${origin}/sitemap.xml`])]);
         const todo = candidates.map((c) => ({ url: c, level: 0 }));
         let fetchedSitemaps = 0;
         while (todo.length && fetchedSitemaps < 8) {

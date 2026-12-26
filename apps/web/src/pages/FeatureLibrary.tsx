@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { BookmarkCheck, BookmarkPlus, Download, FilePlus2, GitCompare, Hammer, Puzzle, Search } from "lucide-react";
 import type { Feature, Investigation } from "@omniforge/core";
 import { useApp } from "@/lib/store";
-import { download } from "@/lib/utils";
+import { download, specPath } from "@/lib/utils";
 import { Badge, Button, Card, EmptyState, Input, Segmented, SectionTitle } from "@/components/ui/primitives";
 import { Dialog, DialogContent } from "@/components/ui/overlay";
 import { ConfidenceBar, KindBadge } from "@/components/domain/bits";
@@ -20,11 +20,13 @@ export default function FeatureLibrary() {
   const rows: Row[] = useMemo(() => invs.flatMap((inv) => inv.features.map((f) => ({ inv, f, key: `${inv.id}:${f.id}` }))), [invs]);
   const pinned = new Set(project?.featureLibrary ?? []);
   const [q, setQ] = useState(""); const [cat, setCat] = useState("all"); const [only, setOnly] = useState<"all" | "saved">("all");
-  const [sel, setSel] = useState<Row | null>(null); const [cmp, setCmp] = useState<string[]>([]); const [showCmp, setShowCmp] = useState(false);
+  const [sel, setSel] = useState<Row | null>(null); const [picked, setCmp] = useState<string[]>([]); const [showCmp, setShowCmp] = useState(false);
+  const cmp = picked.filter((k) => rows.some((r) => r.key === k)); // drop picks from another project or a deleted investigation
+  const nSaved = rows.filter((r) => pinned.has(r.key)).length;
   const cats = [...new Set(rows.map((r) => r.f.category))];
   const shown = rows.filter((r) => (cat === "all" || r.f.category === cat) && (only === "all" || pinned.has(r.key)) && (!q || (r.f.name + r.f.description + r.inv.name).toLowerCase().includes(q.toLowerCase())));
   const toggle = (k: string) => mutate((p) => ({ ...p, featureLibrary: pinned.has(k) ? p.featureLibrary.filter((x) => x !== k) : [...p.featureLibrary, k] }));
-  const addToProject = (r: Row) => { mutate((p) => ({ ...p, workspace: { ...p.workspace, files: { ...p.workspace.files, [`features/${r.f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.md`]: specMd(r) } } })); toast.success("Spec added to the workspace under features/"); };
+  const addToProject = (r: Row) => { const md = specMd(r); const path = specPath(r.f.name, md, project?.workspace.files ?? {}); mutate((p) => ({ ...p, workspace: { ...p.workspace, files: { ...p.workspace.files, [path]: md } } })); toast.success(`Spec added to the workspace as ${path}`); };
   const a = rows.find((r) => r.key === cmp[0]); const b = rows.find((r) => r.key === cmp[1]);
 
   return (
@@ -34,7 +36,7 @@ export default function FeatureLibrary() {
       {rows.length === 0 ? <Card><EmptyState icon={<Puzzle className="size-5" />} title="No features yet" body="Analyze a website or repository — features are inferred from forms, routes, APIs and components, each with its evidence." action={<Button variant="primary" onClick={() => nav("/analyze")}>Analyze something</Button>} /></Card> : <>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" /><Input className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search features…" aria-label="Search features" /></div>
-          <div className="flex flex-wrap items-center gap-2"><Segmented size="sm" value={only} onChange={setOnly} options={[{ value: "all", label: `All ${rows.length}` }, { value: "saved", label: `Saved ${pinned.size}` }]} /><Segmented size="sm" value={cat} onChange={setCat} options={[{ value: "all", label: "Any type" }, ...cats.slice(0, 5).map((c) => ({ value: c, label: c }))]} className="max-w-full overflow-x-auto" /></div>
+          <div className="flex flex-wrap items-center gap-2"><Segmented size="sm" value={only} onChange={setOnly} options={[{ value: "all", label: `All ${rows.length}` }, { value: "saved", label: `Saved ${nSaved}` }]} /><Segmented size="sm" value={cat} onChange={setCat} options={[{ value: "all", label: "Any type" }, ...cats.map((c) => ({ value: c, label: c }))]} className="max-w-full overflow-x-auto" /></div>
         </div>
         {shown.length === 0 ? <Card><EmptyState title="Nothing matches" body="Try another filter." /></Card> : <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{shown.map((r) => (
           <Card key={r.key} className="lift flex flex-col gap-3 p-4">
@@ -48,7 +50,7 @@ export default function FeatureLibrary() {
               <Button size="xs" variant="soft" icon={<Hammer className="size-3.5" />} onClick={() => nav(`/studio?inv=${r.inv.id}&feature=${r.f.id}&tab=extract`)}>Recreate</Button>
               <Button size="icon-sm" variant="ghost" aria-label={pinned.has(r.key) ? "Remove from saved" : "Save"} title={pinned.has(r.key) ? "Saved" : "Save to library"} onClick={() => toggle(r.key)}>{pinned.has(r.key) ? <BookmarkCheck className="size-4 text-ok" /> : <BookmarkPlus className="size-4" />}</Button>
               <Button size="icon-sm" variant="ghost" aria-label="Add spec to project" title="Add spec to the workspace" onClick={() => addToProject(r)}><FilePlus2 className="size-4" /></Button>
-              <Button size="icon-sm" variant="ghost" aria-label="Export spec" title="Export spec (Markdown)" onClick={() => download(`${r.f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.md`, specMd(r), "text/markdown")}><Download className="size-4" /></Button>
+              <Button size="icon-sm" variant="ghost" aria-label="Export spec" title="Export spec (Markdown)" onClick={() => download(specPath(r.f.name, "", {}).slice("features/".length), specMd(r), "text/markdown")}><Download className="size-4" /></Button>
               <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={cmp.includes(r.key)} disabled={!cmp.includes(r.key) && cmp.length >= 2} onChange={(e) => setCmp(e.target.checked ? [...cmp, r.key] : cmp.filter((x) => x !== r.key))} />compare</label>
             </div>
           </Card>))}</div>}

@@ -53,11 +53,14 @@ export function acceptWebSocket(req: IncomingMessage, socket: Duplex, head: Buff
   const deliver = (op: number, data: Buffer) => { if (op === 1) { const s = data.toString("utf8"); for (const c of textCbs) c(s); } else for (const c of binCbs) c(data); };
   const parse = () => {
     for (;;) {
+      if (!open) { buf = Buffer.alloc(0); return; } // closed or refused: nothing after that is read, delivered or kept
       if (buf.length < 2) return;
       const fin = (buf[0]! & 0x80) !== 0; const op = buf[0]! & 0x0f; const masked = (buf[1]! & 0x80) !== 0; let len = buf[1]! & 0x7f; let off = 2;
       if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
       else if (len === 127) { if (buf.length < 10) return; const big = buf.readBigUInt64BE(2); if (big > BigInt(max)) return close(1009, "Message too big"); len = Number(big); off = 10; }
       if (!masked) return close(1002, "Client frames must be masked");
+      if (buf[0]! & 0x70) return close(1002, "Reserved bits set");
+      if (op >= 0x8 && (!fin || len > 125)) return close(1002, "Invalid control frame");
       if (len > max) return close(1009, "Message too big");
       if (buf.length < off + 4 + len) return;
       const mask = buf.subarray(off, off + 4); const data = Buffer.from(buf.subarray(off + 4, off + 4 + len));
@@ -66,7 +69,7 @@ export function acceptWebSocket(req: IncomingMessage, socket: Duplex, head: Buff
       if (op === 0x8) { closedCode = data.length >= 2 ? data.readUInt16BE(0) : 1005; if (!closeSent) { closeSent = true; write(frame(0x8, data.subarray(0, 2))); } socket.end(); finish(); return; }
       if (op === 0x9) { write(frame(0xa, data)); continue; }
       if (op === 0xa) continue;
-      if (op === 0x0) { if (!frag) return close(1002, "Unexpected continuation"); frag.parts.push(data); frag.size += data.length; if (frag.size > max) return close(1009, "Message too big"); if (fin) { const f = frag; frag = null; deliver(f.op, Buffer.concat(f.parts)); } continue; }
+      if (op === 0x0) { if (!frag) return close(1002, "Unexpected continuation"); if (data.length) frag.parts.push(data); frag.size += data.length; if (frag.size > max) return close(1009, "Message too big"); if (fin) { const f = frag; frag = null; deliver(f.op, Buffer.concat(f.parts)); } continue; }
       if (op === 0x1 || op === 0x2) { if (frag) return close(1002, "Interleaved message"); if (fin) deliver(op, data); else frag = { op, parts: [data], size: data.length }; continue; }
       return close(1002, "Unknown opcode");
     }

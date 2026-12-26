@@ -21,7 +21,7 @@ export interface FusionPart {
 }
 
 const UI_FRAMEWORKS = ["React", "Vue", "Angular", "Svelte", "Preact", "Solid", "jQuery", "Ember", "Lit", "Qwik", "Alpine.js", "htmx"];
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); // any script: "日本語" must not become an empty name
 const pid = (src: string, s: string) => `${src}:${norm(s).replace(/ /g, "-").slice(0, 60)}`;
 const uniqNeeds = (ns: Need[]) => { const m = new Map<string, Need>(); for (const n of ns) if (!m.has(needKey(n))) m.set(needKey(n), n); return [...m.values()]; };
 
@@ -71,7 +71,7 @@ export function partsFromDevices(devices: SensedDevice[]): FusionPart[] {
     if (!needs.length) needs.push({ anyOf: ["native-usb"], why: "no web API is known for this kind of device" });
     return {
       id: pid("dev", d.id), name: `Use ${d.name}`, kind: "device", category: d.kind, description: `Talk to the ${d.kind} “${d.name}”${d.vendor ? ` by ${d.vendor}` : ""} (${d.transport}${d.modes?.length ? `; ${d.modes.join(", ")}` : ""}).`,
-      source: { type: "device", id: d.id, label: d.name }, needs: uniqNeeds(needs), frameworks: [], evidence: [...(d.reasons ?? []).slice(0, 4), `seen by ${d.via.join(", ")}`], confidence: 0.9,
+      source: { type: "device", id: d.id, label: d.name }, needs: uniqNeeds(needs), frameworks: [], evidence: [...(d.reasons ?? []).slice(0, 4), ...(d.via?.length ? [`seen by ${d.via.join(", ")}`] : [])], confidence: 0.9,
       checks: [`detects the ${d.kind} when it is connected`, "explains clearly when the device or permission is missing"],
     };
   });
@@ -103,7 +103,7 @@ export function partsFromFiles(label: string, files: Record<string, string>): Fu
   if (deps.some((d) => /^(@mlc-ai\/web-llm|@wllama\/wllama|onnxruntime-web|@huggingface\/transformers)$/.test(d))) needs.push({ anyOf: ["on-device-ai"], why: "bundles an on-device model runtime" });
   const html = paths.filter((p) => /\.html?$/.test(p)).length;
   return [{
-    id: pid("files", label), name: label, kind: "module", category: fw[0] ? `${fw[0]} app` : html ? "web page" : "code", description: `${paths.length} file(s)${fw.length ? `, written with ${fw.join(" + ")}` : ""}.`,
+    id: `files:${label}`, name: label, kind: "module", category: fw[0] ? `${fw[0]} app` : html ? "web page" : "code", description: `${paths.length} file(s)${fw.length ? `, written with ${fw.join(" + ")}` : ""}.`,
     source: { type: "files", id: label, label }, needs: uniqNeeds(needs), frameworks: fw, evidence: paths.slice(0, 6), confidence: 1, checks: ["keeps working after being moved into the new app"],
   }];
 }
@@ -111,8 +111,10 @@ export function partsFromFiles(label: string, files: Record<string, string>): Fu
 export interface Spec { name: string; goal: string; mustHave: string[]; avoid: string[]; targets: TargetId[]; stack?: string }
 /** The user's own requirements become parts too, so the matrix also says where the spec itself can run. */
 export function partsFromSpec(spec: Spec): FusionPart[] {
-  return spec.mustHave.map((m) => m.trim()).filter(Boolean).map((m, i) => ({
-    id: pid("spec", `${i}-${m}`), name: m, kind: "requirement" as const, category: "must-have", description: m,
+  const seen = new Map<string, number>(); // the id follows the text, not the line number: a line added above must not change which ones are switched off
+  const idOf = (m: string) => { const id = pid("spec", m); const n = (seen.get(id) ?? 0) + 1; seen.set(id, n); return n > 1 ? `${id}~${n}` : id; };
+  return spec.mustHave.map((m) => m.trim()).filter(Boolean).map((m) => ({
+    id: idOf(m), name: m, kind: "requirement" as const, category: "must-have", description: m,
     source: { type: "spec" as const, id: "spec", label: spec.name || "Your spec" }, needs: uniqNeeds([{ anyOf: ["dom-ui"], why: "the app has a UI" }, ...needsFromText(`${m}`)]),
     frameworks: [], evidence: ["from your spec"], confidence: 1, checks: [m],
   }));
@@ -144,7 +146,19 @@ export function compatibility(parts: FusionPart[], targets: TargetId[] = TARGETS
 
 /** Targets where every selected part runs (fully or partly), best first; the matrix's answer to "where can this combination live?". */
 export function viableTargets(m: Matrix): TargetId[] {
+  if (!m.rows.length) return []; // nothing selected: there is no combination to place
   return m.targets.filter((t) => m.summary[t].no === 0).sort((a, b) => m.summary[b].score - m.summary[a].score);
+}
+
+export type PartSort = "source" | "name" | "hardest";
+/** The parts list as shown: every search word must appear in the name, source, category, framework or needs. "hardest" puts parts that fewest targets can run first. */
+export function findParts(parts: FusionPart[], o: { q?: string; sort?: PartSort } = {}): FusionPart[] {
+  const words = (o.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = parts.filter((p) => { const t = [p.name, p.source.label, p.category, p.kind, ...p.frameworks, ...p.needs.flatMap((n) => n.anyOf.map((c) => capability(c).label))].join(" ").toLowerCase(); return words.every((w) => t.includes(w)); });
+  if (o.sort === "name") return hit.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (o.sort !== "hardest") return hit;
+  const score = new Map(compatibility(hit).rows.map((r) => [r.part, Object.values(r.cells).reduce((n, c) => n + (c.level === "yes" ? 2 : c.level === "partial" ? 1 : 0), 0)]));
+  return hit.sort((a, b) => score.get(a)! - score.get(b)!);
 }
 
 /* ---------------- clashes ---------------- */
@@ -156,10 +170,12 @@ export function conflicts(parts: FusionPart[], spec?: Spec): FusionConflict[] {
   const fws = [...byFw.keys()].filter((f) => f !== "jQuery");
   if (fws.length > 1) out.push({ kind: "framework", parts: fws.flatMap((f) => byFw.get(f)!.map((p) => p.id)), message: `Parts come from different UI frameworks: ${fws.join(", ")}.`, resolution: `Rebuild them in one framework${spec?.stack ? ` (${spec.stack})` : ""}, or isolate each as a web component or iframe with a message-passing bridge.` });
   const byName = new Map<string, FusionPart[]>();
-  for (const p of parts) { const k = norm(p.name).replace(/\b(the|a|an|use)\b/g, "").replace(/\s+/g, " ").trim(); byName.set(k, [...(byName.get(k) ?? []), p]); }
+  for (const p of parts) { const k = norm(p.name).replace(/\b(the|a|an|use)\b/g, "").replace(/\s+/g, " ").trim() || p.id; byName.set(k, [...(byName.get(k) ?? []), p]); }
   for (const [, ps] of byName) if (ps.length > 1 && new Set(ps.map((p) => p.source.id)).size > 1) out.push({ kind: "duplicate", parts: ps.map((p) => p.id), message: `“${ps[0]!.name}” comes from ${ps.length} sources (${ps.map((p) => p.source.label).join(", ")}).`, resolution: "Keep one implementation and borrow the best details of the others; list what each adds." });
   for (const a of spec?.avoid ?? []) {
-    const hit = parts.filter((p) => a.trim() && `${p.name} ${p.description} ${p.frameworks.join(" ")}`.toLowerCase().includes(a.trim().toLowerCase()));
+    if (!a.trim()) continue;
+    const word = new RegExp(`(?<![\\p{L}\\p{N}])${a.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:e?s)?(?![\\p{L}\\p{N}])`, "iu"); // whole words: avoiding "Java" is not about JavaScript
+    const hit = parts.filter((p) => word.test(`${p.name} ${p.description} ${p.frameworks.join(" ")}`));
     if (hit.length) out.push({ kind: "spec", parts: hit.map((p) => p.id), message: `Your spec says to avoid “${a.trim()}”, which ${hit.length} part(s) mention.`, resolution: "Drop those parts or rebuild them without it." });
   }
   return out;
@@ -174,7 +190,7 @@ export function transplantPlan(parts: FusionPart[], target: TargetId, spec?: Spe
   steps.push({ kind: "foundation", title: `Set up the ${t.label} shell`, detail: `${t.hint}.${spec?.stack ? ` Stack: ${spec.stack}.` : ""} One shared design system and data layer every transplanted part plugs into.` });
   const m = compatibility(parts, [target]);
   const adapters = new Map<string, { cap: CapabilityId; parts: string[] }>();
-  for (const r of m.rows) for (const b of r.cells[target].blockers) { const k = b.via; const a = adapters.get(k) ?? { cap: b.via, parts: [] }; a.parts.push(r.part.name); adapters.set(k, a); }
+  for (const r of m.rows) for (const b of r.cells[target].blockers) { const k = b.via; const a = adapters.get(k) ?? { cap: b.via, parts: [] }; if (!a.parts.includes(r.part.name)) a.parts.push(r.part.name); adapters.set(k, a); }
   for (const a of adapters.values()) { const c = capability(a.cap); steps.push({ kind: "adapter", title: `Adapter: ${c.label}`, detail: `${c.support[target] === "no" ? "Not available" : "Only partly available"} on ${t.label} (${c.note}) Needed by: ${a.parts.join(", ")}. ${c.adapter ?? "Find an alternative or drop the part."}` }); }
   const order = [...parts].sort((a, b) => (a.kind === "requirement" ? 1 : 0) - (b.kind === "requirement" ? 1 : 0) || a.needs.length - b.needs.length);
   for (const p of order) {

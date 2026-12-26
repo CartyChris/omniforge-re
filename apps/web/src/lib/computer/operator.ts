@@ -46,6 +46,7 @@ const argStr = (a: Record<string, unknown>, k: string) => { const v = a[k]; if (
 export async function runOperatorTool(call: Pick<ToolCall, "name" | "args">, o: { vision: boolean; signal?: AbortSignal }): Promise<ToolOutcome> {
   if (!machine()) return { ok: false, text: "The machine is not running (it was powered off)." };
   const a = call.args ?? {};
+  if ("_raw" in a) return { ok: false, text: "Error: the arguments were not valid JSON (possibly cut off), so nothing was done. Try again with shorter arguments." };
   try {
     switch (call.name) {
       case "run_command": {
@@ -143,6 +144,7 @@ async function drive(id: string, signal: AbortSignal, goal: string, model: Model
       const images: Part[] = [];
       for (const call of res.toolCalls) {
         if (steps.length >= maxSteps) { messages.push({ role: "tool", toolCallId: call.id, name: call.name, content: "Not run: the step limit was reached." }); continue; }
+        if (signal.aborted) { finish("stopped", "Stopped."); return; } // a file tool does not notice Stop itself
         const sid = `${turn}-${call.id || steps.length}`;
         setSteps((s) => [...s, { kind: "tool", id: sid, label: stepLabel(call), status: "running", args: JSON.stringify(call.args) }]);
         const out = await runOperatorTool(call, { vision, signal });
@@ -166,7 +168,7 @@ export function recipeHost(signal?: AbortSignal): RecipeHost {
     distro: b?.distro ?? "base", network: !!b?.network,
     exec: (command, o) => execCommand(command, { user: o?.user, input: o?.input, timeoutMs: o?.timeoutMs, signal }),
     fetch: (url) => guestFetch(url, signal),
-    connect: (port, data) => guestConnect(port, data),
+    connect: (port, data) => guestConnect(port, data, signal),
     now: () => Date.now(),
   };
 }

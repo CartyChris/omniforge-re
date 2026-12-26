@@ -88,9 +88,15 @@ export async function* guardStream<T>(it: AsyncIterable<T>): AsyncIterable<T> {
   }
 }
 
+/** Refuse before writing gigabytes that cannot fit, saying how much is missing. `bytes` is what still has to be written. */
+async function checkSpace(bytes: number, what: string) {
+  const { usage = 0, quota } = await navigator.storage.estimate().catch(() => ({ usage: 0, quota: undefined }));
+  if (quota && quota - usage < bytes * 1.02) throw new Error(`Not enough browser storage: ${what} ${(bytes / 1e9).toFixed(2)} GB and this site may use ${(Math.max(0, quota - usage) / 1e9).toFixed(2)} GB more. Free space on the device or remove a model.`);
+}
+
 export const ggufClient: GGUFEngineLike & {
   upload(file: File, onProgress?: (p: GGUFProgress) => void, signal?: AbortSignal): Promise<GGUFInstalled>;
-  downloadHF(repo: string, files: string[], onProgress?: (p: GGUFProgress) => void, signal?: AbortSignal): Promise<GGUFInstalled>;
+  downloadHF(repo: string, files: string[], onProgress?: (p: GGUFProgress) => void, signal?: AbortSignal, bytes?: number): Promise<GGUFInstalled>;
   remove(key: string): Promise<void>;
   unload(): Promise<void>;
   storage(): Promise<{ usage?: number; quota?: number; persisted?: boolean }>;
@@ -164,8 +170,7 @@ export const ggufClient: GGUFEngineLike & {
   async upload(file, onProgress, signal) {
     if (!file.size) throw new Error("This file is empty.");
     readGGUFHeader(new Uint8Array(await file.slice(0, 1 << 20).arrayBuffer())); // throws a readable error when it is not GGUF
-    const { usage = 0, quota } = await navigator.storage.estimate().catch(() => ({ usage: 0, quota: undefined }));
-    if (quota && quota - usage < file.size * 1.02) throw new Error(`Not enough browser storage: the file is ${(file.size / 1e9).toFixed(2)} GB and this site may use ${((quota - usage) / 1e9).toFixed(2)} GB more. Free space on the device or remove a model.`);
+    await checkSpace(file.size, "the file is");
     await navigator.storage.persist?.().catch(() => false);
     const c = await getCache();
     const url = `${UPLOAD_PREFIX}${file.size}-${file.lastModified}/${encodeURIComponent(file.name.endsWith(".gguf") ? file.name : `${file.name}.gguf`)}`;
@@ -185,16 +190,24 @@ export const ggufClient: GGUFEngineLike & {
     return describe(url, name, file.size, [name]);
   },
 
-  async downloadHF(repo, files, onProgress, signal) {
+  async downloadHF(repo, files, onProgress, signal, bytes = 0) {
     const c = await getCache();
     const urls = files.map((f) => hfResolveUrl(repo, f));
     const sizes = new Array<number>(urls.length).fill(0); const got = new Array<number>(urls.length).fill(0);
+    if (bytes) { // an interrupted download continues, so what is already stored does not need new space
+      const stored = await Promise.all(urls.map(async (u) => Math.max(0, await c.getSize(await c.getNameFromURL(u)))));
+      const left = bytes - stored.reduce((a, b) => a + b, 0);
+      if (left > 0) await checkSpace(left, "the download still needs");
+    }
     await navigator.storage.persist?.().catch(() => false);
+    const total = () => { const known = sizes.reduce((a, b) => a + b, 0); return sizes.every((s) => s > 0) ? known : Math.max(bytes, known); }; // parts not started yet still count
     for (let i = 0; i < urls.length; i++) {
-      await c.download(urls[i]!, { signal, connections: isMobileDevice() ? 2 : 4, progressCallback: ({ loaded, total }) => { got[i] = loaded; sizes[i] = total; onProgress?.({ loaded: got.reduce((a, b) => a + b, 0), total: sizes.reduce((a, b) => a + b, 0), text: urls.length > 1 ? `Downloading part ${i + 1} of ${urls.length}…` : "Downloading…" }); } });
+      await c.download(urls[i]!, { signal, connections: isMobileDevice() ? 2 : 4, progressCallback: (p) => { got[i] = p.loaded; sizes[i] = p.total; onProgress?.({ loaded: got.reduce((a, b) => a + b, 0), total: total(), text: urls.length > 1 ? `Downloading part ${i + 1} of ${urls.length}…` : "Downloading…" }); } });
     }
     const m = groupEntries(await c.list()).find((x) => x.repo === repo && x.file === files[0]);
     if (!m) throw new Error("The download finished but the model is not in storage.");
+    try { readGGUFHeader(new Uint8Array(await (await c.open(m.parts[0]!))!.slice(0, 1 << 20).arrayBuffer())); }
+    catch (e) { for (const n of m.parts) await c.delete(n); throw new Error(`The downloaded file was deleted: ${(e as Error).message}`); }
     const { parts: _p, ...rest } = m; return rest;
   },
 

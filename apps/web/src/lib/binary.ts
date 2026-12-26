@@ -28,14 +28,15 @@ export function loadWabt(): Promise<WabtModule> {
 }
 
 export interface LabFile { name: string; bytes: Uint8Array; source?: string }
-export interface Analysis { info: BinaryInfo; program?: Program; wat?: WatFunction[]; watText?: string; disasmError?: string; ms: number }
+export interface Analysis { info: BinaryInfo; program?: Program; wat?: WatFunction[]; watText?: string; disasmError?: string; ms: number; /** Architectures in a universal Mach-O, in file order. */ slices?: string[] }
 
 /** Parse, then disassemble (native) or convert to WAT (WebAssembly). Throws only when the file is not a supported binary. */
 export async function analyse(file: LabFile, sliceIndex = 0): Promise<Analysis> {
   const t0 = performance.now();
   let info = parseBinary(file.bytes);
+  const slices = info.slices?.map((s) => s.arch);
   if (info.slices?.length) info = info.slices[Math.min(sliceIndex, info.slices.length - 1)]!.info;
-  const out: Analysis = { info, ms: 0 };
+  const out: Analysis = { info, ms: 0, slices };
   if (info.format === "wasm") {
     try { const wabt = await loadWabt(); out.watText = wasmToWat(wabt, file.bytes); out.wat = splitWat(out.watText); }
     catch (e) { out.disasmError = `wasm2wat failed: ${(e as Error).message}`; }
@@ -62,7 +63,7 @@ export async function fetchBinary(url: string, signal?: AbortSignal): Promise<La
   if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error ?? `Download failed (${res.status})`); }
   const bytes = new Uint8Array(await res.arrayBuffer());
   const final = res.headers.get("x-final-url") ?? url;
-  const name = decodeURIComponent(new URL(final).pathname.split("/").pop() || "download.bin");
+  let name = new URL(final).pathname.split("/").pop() || "download.bin"; try { name = decodeURIComponent(name); } catch { /* a stray % in the address: keep it as is */ }
   return { name, bytes, source: final };
 }
 export async function openInBinaryLab(url: string): Promise<void> { pending = await fetchBinary(url); }

@@ -2,7 +2,7 @@
 import { finalize } from "../models.js";
 import { sseLines } from "../stream.js";
 import { ProviderError, type ChatEvent, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus } from "../types.js";
-import { http } from "./shared.js";
+import { cutOff, http } from "./shared.js";
 import { mergeManual } from "./openai.js";
 
 const VERSION = "2023-06-01";
@@ -74,6 +74,7 @@ export class AnthropicProvider implements Provider {
     const blocks = new Map<number, { type: string; id?: string; name?: string; json: string }>();
     let inTok = 0, outTok = 0;
     let finish: any = "other";
+    let ended = false;
     for await (const ev of sseLines(res, req.signal)) {
       let j: any;
       try { j = JSON.parse(ev.data); } catch { continue; }
@@ -98,11 +99,14 @@ export class AnthropicProvider implements Provider {
         }
         case "message_delta":
           if (j.usage?.output_tokens !== undefined) outTok = j.usage.output_tokens;
+          if (j.delta?.stop_reason) ended = true;
           if (j.delta?.stop_reason) finish = j.delta.stop_reason === "tool_use" ? "tool_calls" : j.delta.stop_reason === "max_tokens" ? "length" : j.delta.stop_reason === "end_turn" || j.delta.stop_reason === "stop_sequence" ? "stop" : "other";
           break;
+        case "message_stop": ended = true; break;
         case "error": throw new ProviderError(`${this.cfg.label}: ${j.error?.message ?? "stream error"}`, undefined, this.id, j.error?.type === "overloaded_error");
       }
     }
+    if (blocks.size && !ended) throw cutOff(this.cfg);
     yield { type: "usage", input: inTok, output: outTok };
     yield { type: "done", finish };
   }

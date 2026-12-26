@@ -65,22 +65,22 @@ async function withBulk<T>(d: any, pick: (a: any) => boolean, fn: (io: { send(b:
   if (!d.opened) await d.open();
   let itf: any, alt: any;
   try {
-  if (!d.configuration) await d.selectConfiguration(d.configurations?.[0]?.configurationValue ?? 1);
-  for (const i of d.configuration.interfaces) for (const a of i.alternates) if (!itf && pick(a)) { itf = i; alt = a; }
-  if (!itf) throw new Error("This device has no interface for that request.");
-  try { await d.claimInterface(itf.interfaceNumber); }
-  catch (e) { throw new Error(`The operating system is using this interface, so the browser cannot (${err(e)}). macOS: quit Image Capture/Photos/Android File Transfer. Windows: the built-in MTP/camera driver holds it. Linux: stop the gvfs MTP/gPhoto volume monitor or adb server. Then try again.`); }
-  try {
-    if (alt.alternateSetting) await d.selectAlternateInterface(itf.interfaceNumber, alt.alternateSetting);
-    const out = alt.endpoints.find((e: any) => e.direction === "out" && e.type === "bulk"); const inn = alt.endpoints.find((e: any) => e.direction === "in" && e.type === "bulk");
-    if (!out || !inn) throw new Error("The interface has no bulk endpoints.");
-    return await fn({
-      send: async (b) => { const r = await d.transferOut(out.endpointNumber, b); if (r.status !== "ok") throw new Error(`USB write ${r.status}`); },
-      receive: async (n) => { const r = await d.transferIn(inn.endpointNumber, Math.max(n, inn.packetSize)); if (r.status !== "ok" || !r.data) throw new Error(`USB read ${r.status}`); return new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength); },
-    });
-  } finally {
-    try { await d.releaseInterface(itf.interfaceNumber); } catch { /* already gone */ }
-  }
+    if (!d.configuration) await d.selectConfiguration(d.configurations?.[0]?.configurationValue ?? 1);
+    for (const i of d.configuration.interfaces) for (const a of i.alternates) if (!itf && pick(a)) { itf = i; alt = a; }
+    if (!itf) throw new Error("This device has no interface for that request.");
+    try { await d.claimInterface(itf.interfaceNumber); }
+    catch (e) { throw new Error(`The operating system is using this interface, so the browser cannot (${err(e)}). macOS: quit Image Capture/Photos/Android File Transfer. Windows: the built-in MTP/camera driver holds it. Linux: stop the gvfs MTP/gPhoto volume monitor or adb server. Then try again.`); }
+    try {
+      if (alt.alternateSetting) await d.selectAlternateInterface(itf.interfaceNumber, alt.alternateSetting);
+      const out = alt.endpoints.find((e: any) => e.direction === "out" && e.type === "bulk"); const inn = alt.endpoints.find((e: any) => e.direction === "in" && e.type === "bulk");
+      if (!out || !inn) throw new Error("The interface has no bulk endpoints.");
+      return await fn({
+        send: async (b) => { const r = await d.transferOut(out.endpointNumber, b); if (r.status !== "ok") throw new Error(`USB write ${r.status}`); },
+        receive: async (n) => { const r = await d.transferIn(inn.endpointNumber, Math.max(n, inn.packetSize)); if (r.status !== "ok" || !r.data) throw new Error(`USB read ${r.status}`); return new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength); },
+      });
+    } finally {
+      try { await d.releaseInterface(itf.interfaceNumber); } catch { /* already gone */ }
+    }
   } finally { try { await d.close(); } catch { /* already closed */ } } // also when the interface could not be claimed
 }
 
@@ -149,7 +149,7 @@ export const METHODS: MethodDef[] = [
   {
     id: "webhid", label: "HID (WebHID)", what: "Game controllers, macro pads, drawing tablets, UPS units and other HID gadgets (keyboards and mice are hidden by the browser).",
     revokeHint: "Turning this off makes the browser forget every HID device you shared.",
-    support: ({ nav }) => (nav.hid ? { ok: true } : { ok: false, reason: "WebHID needs Chrome or Edge on desktop." }),
+    support: ({ nav }) => (nav.hid ? { ok: true } : { ok: false, reason: "WebHID needs Chrome or Edge on desktop. Game controllers also work through “Game controllers” below." }),
     grant: async ({ nav }) => { try { await nav.hid.requestDevice({ filters: [] }); } catch (e) { if (!noGesture(e)) throw e; } },
     collect: async ({ nav }) => (await nav.hid.getDevices()).map((d: any) => ({ id: `usb:${hex4(d.vendorId)}:${hex4(d.productId)}:${d.productName}`, name: d.productName || "HID device", kind: hidKind(d), transport: "usb", via: ["webhid"], vendorId: d.vendorId, productId: d.productId, ...(usbVendor(d.vendorId) ? { vendor: usbVendor(d.vendorId) } : {}), details: { "USB ID": `${hex4(d.vendorId)}:${hex4(d.productId)}` } }) satisfies SensedDevice),
     watch: ({ nav }, changed) => { nav.hid.addEventListener("connect", changed); nav.hid.addEventListener("disconnect", changed); return () => { nav.hid.removeEventListener("connect", changed); nav.hid.removeEventListener("disconnect", changed); }; },
@@ -158,7 +158,7 @@ export const METHODS: MethodDef[] = [
   {
     id: "webbluetooth", label: "Bluetooth LE (Web Bluetooth)", what: "Bluetooth Low Energy gadgets you pick: watches, sensors, heart-rate straps, smart lights.",
     revokeHint: "Turning this off makes the browser forget the Bluetooth devices you shared (where it supports forgetting).",
-    support: ({ nav }) => (nav.bluetooth ? { ok: true } : { ok: false, reason: "Web Bluetooth needs Chrome or Edge (desktop or Android)." }),
+    support: ({ nav }) => (nav.bluetooth ? { ok: true } : { ok: false, reason: "Web Bluetooth needs Chrome or Edge (desktop or Android). The desktop app lists paired Bluetooth devices." }),
     grant: async ({ nav }) => { try { await nav.bluetooth.requestDevice({ acceptAllDevices: true }); } catch (e) { if (!noGesture(e)) throw e; } },
     collect: async ({ nav }) => (nav.bluetooth.getDevices ? await nav.bluetooth.getDevices() : []).map((d: any) => ({ id: `ble:${d.id}`, name: d.name || "Bluetooth device", kind: "bluetooth", transport: "bluetooth", via: ["webbluetooth"], details: { State: d.gatt?.connected ? "connected" : "remembered" } }) satisfies SensedDevice),
     revoke: async ({ nav }) => { for (const d of nav.bluetooth.getDevices ? await nav.bluetooth.getDevices() : []) await d.forget?.().catch(() => {}); },

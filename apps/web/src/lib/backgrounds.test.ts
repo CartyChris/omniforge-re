@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { BACKGROUNDS, REVEAL_MAX, backgroundKind, drawPalette, isThreeKind, revealFor, safeReveal } from "./backgrounds";
 import { ACCENTS, CONTRAST, CUSTOM_ACCENT, SCENE_PAIRS, SCENE_THEMES, THEMES, contrastRatio, mixHex, themeVars } from "./themes";
+
+afterEach(() => new Promise((r) => setTimeout(r))); // long loops: let the test runner report between them
 
 /** Independent re-check of a reveal on a finer (5%) grid of everything a background may draw. */
 function worstAt(vars: Record<string, string>, r: number, tol = 0): string[] {
@@ -22,8 +24,8 @@ function worstAt(vars: Record<string, string>, r: number, tol = 0): string[] {
 }
 
 describe("backgrounds", () => {
-  it("offers none (default), two CSS and fifteen 3D backgrounds", () => {
-    const three = ["aurora", "particles", "starfield", "waves", "galaxy", "clouds", "beach", "mountains", "cyber", "nebula", "rain", "underwater", "dunes", "snow", "helix"];
+  it("offers none (default), two CSS and seventeen 3D backgrounds", () => {
+    const three = ["aurora", "particles", "starfield", "waves", "galaxy", "clouds", "beach", "mountains", "cyber", "nebula", "rain", "underwater", "dunes", "snow", "helix", "lanterns", "tunnel"];
     expect(BACKGROUNDS.map((b) => b.id)).toEqual(["none", "gradient", "grid", ...three]);
     expect(BACKGROUNDS.filter((b) => b.three).map((b) => b.id)).toEqual(three);
     expect(new Set(BACKGROUNDS.map((b) => b.label)).size).toBe(BACKGROUNDS.length);

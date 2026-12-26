@@ -52,7 +52,7 @@ export default function RepoRip() {
     setErr(null); setOutput(null); setTasks([]); setInspect(null); setAttested(false);
     if (!parsed.refs.length) return setErr(parsed.errors[0]?.error ?? "Paste at least one GitHub repository (owner/name or URL).");
     setBusy(true);
-    try { const token = useToken ? await ghToken() : undefined; const tokens = [...new Set(src.split(/[\n,;\s]+/).map((t) => t.trim()).filter(Boolean))].filter((t) => !parsed.errors.some((e) => e.line === t)); const r = await inspectRepos(tokens, { token, purpose: mode }); setInspect(r); if (!r.repos.some((x) => x.ok)) setErr("None of those repositories could be read."); }
+    try { const token = useToken ? await ghToken() : undefined; const tokens = [...new Set(src.split(/[\n,;\s]+/).map((t) => t.trim()).filter(Boolean))].filter((t) => !parsed.errors.some((e) => e.line === t)); const r = await inspectRepos(tokens, { token, purpose: mode }); setInspect(r); if (!r.repos.some((x) => x.ok)) setErr(["None of those repositories could be read.", ...r.repos.map((x) => (x.ok ? "" : `${x.url}: ${x.error}`))].filter(Boolean).join("\n")); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
 
@@ -63,7 +63,7 @@ export default function RepoRip() {
       const label = `${r.ref.owner}/${r.ref.repo}`; let snap = fetched.get(r.url);
       if (!snap) {
         setProgress({ label, done: 0, total: r.files });
-        try { snap = await fetchRepoSnapshot(r.url, { token, signal: ctl.signal, onProgress: (n, total) => setProgress({ label, done: n, total: total || r.files }) }); ctl.signal.throwIfAborted(); }
+        try { snap = await fetchRepoSnapshot(r.url, { token, signal: ctl.signal, onProgress: (n, total) => setProgress({ label, done: n, total: total || r.files }) }); ctl.signal.throwIfAborted(); if (!snap.files.length) throw new Error(r.ref.subdir ? `no files were found in the folder "${r.ref.subdir}".` : "there are no files that can be copied (it is empty, or everything in it is build output or too large)."); }
         catch (e) { const kept = out.length ? ` ${out.length} of ${good.length} repositories are already downloaded and will not be fetched again.` : ""; throw new Error(ctl.signal.aborted ? `Stopped before ${label} finished.${kept}` : `${label}: ${(e as Error).message}${kept}`); }
         fetched.set(r.url, snap);
       }

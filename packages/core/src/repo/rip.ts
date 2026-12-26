@@ -98,7 +98,8 @@ export async function fetchRepoSnapshot(ref: RepoRef, o: FetchRepoOptions = {}):
     : `${gitlab}/${ref.owner}/${ref.repo}/-/archive/${refName === "HEAD" ? "HEAD" : refName}/${ref.repo}-${refName}.tar.gz`;
   const res = await safeFetch(url, { fetch: o.fetch, headers: { ...headers, accept: "*/*" }, maxBytes: o.maxBytes ?? 120_000_000, timeoutMs: 120_000, signal: o.signal, beforeHop: guard, allowPrivate: o.allowAnyHost, resolver: o.resolver } as never);
   const name = `${ref.owner}/${ref.repo}`;
-  if (res.status === 404 && meta.defaultBranch) throw new Error(ref.ref ? `${name} has no branch, tag or commit called "${ref.ref}".` : `${name} is empty: it has no commits to copy yet.`);
+  // "not found" stays in every 404 message: the MCP server recognises a missing repository by it
+  if (res.status === 404 && meta.defaultBranch) throw new Error(ref.ref ? `Branch, tag or commit "${ref.ref}" was not found in ${name}.` : `Repository content not found: ${name} exists but is empty (it has no commits yet).`);
   if (res.status === 404) throw new Error("Repository or ref not found (or it is private and no token was supplied).");
   if (res.status === 401) throw new Error("GitHub rejected the token: it may have expired or been revoked. Replace it in Integrations, or turn the token off for public repositories.");
   if (res.status === 429 || (res.status === 403 && /rate limit/i.test(res.text()))) throw new Error(`${ref.host === "gitlab" ? "GitLab" : "GitHub"} is limiting how many requests it accepts from here.${o.token ? "" : " A GitHub token raises the limit (Integrations)."} Otherwise wait a while (up to an hour) and try again.`);
@@ -110,7 +111,6 @@ export async function fetchRepoSnapshot(ref: RepoRef, o: FetchRepoOptions = {}):
   const shaMatch = rootName.match(/-([0-9a-f]{7,40})$/);
   const snap = await snapshotFromFiles(ref, entries.map((e) => ({ path: e.path, data: e.data })), { ...meta, sha: shaMatch?.[1], method: "tarball" }, o.filter);
   snap.skipped.push(...arch.skipped.map((s) => ({ path: s.split(" (")[0]!, reason: s })));
-  if (!snap.files.length) throw new Error(ref.subdir && !snap.skipped.length ? `${name} has no folder called "${ref.subdir}".` : `${name} has no files that can be copied.`);
   return snap;
 }
 
@@ -148,9 +148,11 @@ export function buildClonePackage(snap: RepoSnapshot, assessment: Assessment, o:
     }
   }
   const attr = attributionMarkdown([snap], assessment, "an exact copy");
-  files.set(prefix + "ATTRIBUTION.md", strToU8(attr));
-  textFiles[prefix + "ATTRIBUTION.md"] = attr;
-  return { files, textFiles, binaries, assessment, notes: [...(binaries.length ? [`${binaries.length} binary file(s) are in the ZIP/GitHub copy but not shown in the editor.`] : []), ...(snap.skipped.length ? [`${snap.skipped.length} file(s) skipped (${[...new Set(snap.skipped.map((s) => s.reason.split(" (")[0]))].slice(0, 3).join("; ")}).`] : [])] };
+  const own = snap.files.some((f) => f.path.toLowerCase() === "attribution.md"); // the repository's own file is part of the copy: never replace it
+  const attrPath = `${prefix}${own ? "ATTRIBUTION.OMNIFORGE.md" : "ATTRIBUTION.md"}`;
+  files.set(attrPath, strToU8(attr));
+  textFiles[attrPath] = attr;
+  return { files, textFiles, binaries, assessment, notes: [...(own ? [`The repository has its own ATTRIBUTION.md, so ours is in ${attrPath}.`] : []), ...(binaries.length ? [`${binaries.length} binary file(s) are in the ZIP/GitHub copy but not shown in the editor.`] : []), ...(snap.skipped.length ? [`${snap.skipped.length} file(s) skipped (${[...new Set(snap.skipped.map((s) => s.reason.split(" (")[0]))].slice(0, 3).join("; ")}).`] : [])] };
 }
 
 /** One folder per repository: a/app and b/app (or App and app, which are one folder on a Mac) must not overwrite each other. */

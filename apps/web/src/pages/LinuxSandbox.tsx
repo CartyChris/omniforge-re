@@ -10,12 +10,13 @@ import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import "@xterm/xterm/css/xterm.css";
-import { LINUX_IMAGE, LINUX_MEMORY_OPTIONS, maxUploadBytes, pickEntry, runCommandFor, vmPath, type LinuxNetworkMode } from "@omniforge/core";
+import { LINUX_IMAGE, LINUX_MEMORY_OPTIONS, maxUploadBytes, pickEntry, runCommandFor, stripAnsi, vmPath, type LinuxNetworkMode } from "@omniforge/core";
 import {
   boot, discardSavedMachine, downloadFile, getTranscript, hasQueuedFiles, onSerial, onVmFile, restoreSnapshot, saveSnapshot, send, sendFiles,
   shutdown, updateSettings, useLinux,
 } from "@/lib/linux";
 import { useApp } from "@/lib/store";
+import { LEAVE_HINT, leavesTerminal } from "@/lib/hostterm";
 import { downloadBlob } from "@/components/preview/LivePreview";
 import { Badge, Button, Card, CardBody, Input, Progress, SectionTitle } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -54,7 +55,7 @@ const fmtUptime = (ms: number) => { const s = Math.floor(ms / 1000); return `${M
 export default function LinuxSandbox() {
   const { status, error, bootMs, screen, settings, net, hostfs, startedAt, bytesIn, bytesOut, transfer, hasSavedMachine, resumed } = useLinux();
   const project = useApp((s) => s.project);
-  const termEl = useRef<HTMLDivElement>(null); const screenEl = useRef<HTMLDivElement>(null); const shell = useRef<HTMLDivElement>(null);
+  const termEl = useRef<HTMLDivElement>(null); const screenEl = useRef<HTMLDivElement>(null); const shell = useRef<HTMLDivElement>(null); const statusEl = useRef<HTMLDivElement>(null);
   const fileIn = useRef<HTMLInputElement>(null); const snapIn = useRef<HTMLInputElement>(null);
   const termRef = useRef<Terminal | null>(null); const searchRef = useRef<SearchAddon | null>(null); const fitRef = useRef<FitAddon | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,6 +95,7 @@ export default function LinuxSandbox() {
     const sel = term.onSelectionChange(() => { if (prefsRef.current.copyOnSelect && term.hasSelection()) void navigator.clipboard?.writeText(term.getSelection()).catch(() => {}); });
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== "keydown") return true;
+      if (leavesTerminal(e)) { e.preventDefault(); statusEl.current?.focus(); return false; }
       const mod = e.ctrlKey || e.metaKey;
       if (mod && !e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); setSearchOpen(true); return false; }
       if ((e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "v") || (e.metaKey && e.key.toLowerCase() === "v")) { e.preventDefault(); void paste(); return false; }
@@ -141,7 +143,7 @@ export default function LinuxSandbox() {
   const runEntry = () => { if (entry) send(`${runCommandFor(vmPath(entry))}\n`); };
   const snapshot = async () => { try { const s = await saveSnapshot(); downloadBlob(`omniforge-linux-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.v86state`, s, "application/octet-stream"); toast.success(`Snapshot saved (${(s.byteLength / 1048576).toFixed(1)} MB)`); } catch (e) { toast.error((e as Error).message); } };
   const restore = async (f?: File) => { if (!f) return; try { await restoreSnapshot(await f.arrayBuffer()); toast.success("Snapshot restored"); } catch (e) { toast.error((e as Error).message); } finally { if (snapIn.current) snapIn.current.value = ""; } };
-  const saveTranscript = () => downloadBlob(`linux-session-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`, getTranscript().replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r/g, ""), "text/plain");
+  const saveTranscript = () => downloadBlob(`linux-session-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.txt`, stripAnsi(getTranscript()).replace(/\r/g, ""), "text/plain");
   const toggleFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void shell.current?.requestFullscreen?.().catch(() => setFull((f) => !f)); };
   const find = (dir: "next" | "prev") => { const s = searchRef.current; if (!s || !query) return; const ok = dir === "next" ? s.findNext(query) : s.findPrevious(query); if (!ok) toast.message(`“${query}” not found`); };
 
@@ -156,7 +158,7 @@ export default function LinuxSandbox() {
           <Button variant="ghost" icon={<Settings2 className="size-4" />} aria-expanded={showSettings} onClick={() => setShowSettings((s) => !s)}>Settings</Button>
           {off
             ? <Button variant="primary" icon={<Power className="size-4" />} onClick={start} data-testid="linux-boot">Boot Linux</Button>
-            : <Button variant="secondary" icon={<Power className="size-4" />} onClick={() => void shutdown()} disabled={status === "booting"}>Power off</Button>}
+            : <Button variant="secondary" icon={<Power className="size-4" />} onClick={() => void shutdown()}>{status === "booting" ? "Stop booting" : "Power off"}</Button>}
         </>} />
       {error && <p role="alert" className="rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad">{error}</p>}
 
@@ -236,15 +238,16 @@ export default function LinuxSandbox() {
           </div>
           {transfer && <div className="flex items-center gap-3 border-t border-line px-3 py-2 text-xs" data-testid="linux-transfer">
             <span className="shrink-0">{transfer.dir === "up" ? "Uploading" : "Downloading"} {transfer.name.split("/").pop()}</span>
-            <Progress value={transfer.total ? (transfer.done / transfer.total) * 100 : 0} className="flex-1" />
+            <Progress value={transfer.total ? transfer.done / transfer.total : 0} className="flex-1" />
             <span className="shrink-0 tabular-nums">{fmtBytes(transfer.done)} / {fmtBytes(transfer.total)}</span>
           </div>}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-3 py-1.5 text-[11px] text-muted" data-testid="linux-statusbar">
+          <div ref={statusEl} tabIndex={-1} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-3 py-1.5 text-[11px] text-muted" data-testid="linux-statusbar">
             <span data-testid="linux-net">{netLabel}</span>
             <span>RAM {settings.memoryMb} MB</span>
             <span>Uptime {startedAt ? fmtUptime(Date.now() - startedAt) : "—"}</span>
             <span>Serial in {fmtBytes(bytesIn)} · out {fmtBytes(bytesOut)}</span>
             <span>{ready ? (hostfs ? "File share ready" : "File share unavailable (serial uploads ≤ 512 KB)") : ""}</span>
+            <span className="max-sm:hidden">{LEAVE_HINT}</span>
           </div>
           {/* v86 draws the VGA console into these two children */}
           <div ref={screenEl} className={cn("overflow-auto border-t border-line bg-black p-2", !screen && "hidden")} aria-label="Virtual machine screen" data-testid="linux-screen">

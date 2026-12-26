@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { BookMarked, ExternalLink, FolderOpen, Github, ImageIcon, Loader2, Plus, Search, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { BookMarked, ExternalLink, FolderOpen, Github, ImageIcon, Loader2, Plus, Search, Sparkles, Square, Trash2, Wand2 } from "lucide-react";
 import { FIDELITIES, STACKS, STACK_TAGS, buildRemakePlan, stackById, type AgentTask, type Fidelity, type Investigation, type PackCite, type StackTag } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { analyzeFiles, analyzeWebsites, collectFiles } from "@/lib/analyze";
@@ -25,21 +25,24 @@ const PREVIEW_LABEL = { live: "Live preview", runner: "Code Runners", build: "Ne
 const PREVIEW_TONE = { live: "ok", runner: "info", build: "warn", none: "neutral" } as const;
 const readDataUrl = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
 
+/** The repository download in progress; outside the page so Stop still works after leaving and coming back. */
+let repoAbort: AbortController | null = null;
+
 export default function Remake() {
   const [params] = useSearchParams(); const nav = useNavigate();
   const { project, jobs, models, settings, newProject } = useApp();
   const invs = ((project?.investigations ?? []) as unknown as Investigation[]).filter((i) => i.status === "done" || i.features.length > 0);
-  const [source, setSource] = useState<Source>(params.get("inv") ? "inv" : "url");
-  const [url, setUrl] = useState(""); const [repo, setRepo] = useState(""); const [useToken, setUseToken] = useState(false);
-  const [jobId, setJobId] = useState<string | null>(null); const [busy, setBusy] = useState<string | null>(null);
+  const [source, setSource] = useKept<Source>("remake:source", params.get("inv") ? "inv" : "url");
+  const [url, setUrl] = useKept("remake:url", ""); const [repo, setRepo] = useKept("remake:repo", ""); const [useToken, setUseToken] = useState(false);
+  const [jobId, setJobId] = useKept<string | null>("remake:job", null); const [busy, setBusy] = useKept<string | null>("remake:busy", null);
   // kept outside the page: leave mid-run and come back to the same plan (lib/kept, lib/planRun)
   const [inv, setInv] = useKept<Investigation | null>("remake:inv", () => invs.find((i) => i.id === params.get("inv")) ?? null);
-  const [shot, setShot] = useState<{ name: string; dataUrl: string } | null>(null);
+  const [shot, setShot] = useKept<{ name: string; dataUrl: string } | null>("remake:shot", null);
   const [q, setQ] = useState(""); const [tag, setTag] = useState<StackTag | "all">("all");
   const [stackId, setStackId] = useKept("remake:stack", params.get("stack") ?? "single-html");
   const [fidelity, setFidelity] = useKept<Fidelity>("remake:fidelity", "functional"); const [improvements, setImprovements] = useKept("remake:improvements", ""); const [note, setNote] = useKept("remake:note", "");
   const [keep, setKeep] = useKept<string[] | null>("remake:keep", null);
-  const packs = usePacks(); const [packIds, setPackIds] = useState<string[]>([]); const [packRepo, setPackRepo] = useState(""); const [packMsg, setPackMsg] = useState("");
+  const packs = usePacks(); const [packIds, setPackIds] = useKept<string[]>("remake:packs", []); const [packRepo, setPackRepo] = useState(""); const [packMsg, setPackMsg] = useState("");
   const [tasks, setTasks] = useKept<AgentTask[]>("remake:tasks", []); const [skip, setSkip] = useKept<Set<string>>("remake:skip", new Set()); const { running, stop } = usePlanRun("remake"); const [cites, setCites] = useKept<PackCite[]>("remake:cites", []);
   const [publish, setPublish] = useState(false);
   const [created, setCreated] = useKept("remake:created", false);
@@ -53,11 +56,12 @@ export default function Remake() {
     if (!job) return;
     if (job.status === "done" && job.investigationId) { const found = invs.find((i) => i.id === job.investigationId); if (found) { setInv(found); setJobId(null); toast.success(`Analysed ${found.name} — ready to remake`); } }
     if (job.status === "error") { toast.error(job.error ?? "Analysis failed"); setJobId(null); }
+    if (job.status === "cancelled") setJobId(null); // stopped from the job list: the Analyze button must come back
   }, [job, invs]);
   // a different source resets the plan (not a remount: the kept plan stays)
-  const lastInv = useRef(inv?.id);
-  useEffect(() => { if (lastInv.current === inv?.id) return; lastInv.current = inv?.id; setKeep(null); setTasks([]); }, [inv?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const id = params.get("inv"); if (id && id !== inv?.id) { const f = invs.find((i) => i.id === id); if (f) setInv(f); } }, [params.get("inv")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [plannedFor, setPlannedFor] = useKept<string | undefined>("remake:plannedfor", inv?.id); // kept: a source can also change while this page is closed
+  useEffect(() => { setPlannedFor(inv?.id); if (plannedFor === inv?.id) return; setKeep(null); setTasks([]); }, [inv?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const id = params.get("inv"); if (id && id !== inv?.id) { const f = invs.find((i) => i.id === id); if (f) { setInv(f); setSource("inv"); } } }, [params.get("inv")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const gallery = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -66,9 +70,9 @@ export default function Remake() {
   const attached = packs.packs.filter((p) => packIds.includes(p.id));
   const featureIds = keep ?? inv?.features.map((f) => f.id) ?? [];
 
-  const startUrl = () => { let u = url.trim(); if (!/^https?:\/\//i.test(u)) u = `https://${u}`; try { new URL(u); } catch { toast.error("Enter a website URL"); return; } guard(async () => { setInv(null); setJobId(await analyzeWebsites([u])); }); };
-  const startRepo = async () => { setBusy("Fetching repository…"); setInv(null); try { setInv(await analyzeRepoForRemake(repo.trim(), { useToken, onProgress: setBusy })); } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); } };
-  const startFiles = async (list: FileList | null) => { if (!list?.length) return; const picked = await collectFiles(list); guard(async () => { setInv(null); setJobId(await analyzeFiles(picked)); }); };
+  const startUrl = () => { let u = url.trim(); if (!/^https?:\/\//i.test(u)) u = `https://${u}`; try { new URL(u); } catch { toast.error("Enter a website URL"); return; } guard(async () => { setJobId(await analyzeWebsites([u])); }); }; // the current source and its plan stay until the new analysis succeeds
+  const startRepo = async () => { const ctl = new AbortController(); repoAbort = ctl; setBusy("Fetching repository…"); try { setInv(await analyzeRepoForRemake(repo.trim(), { useToken, onProgress: setBusy, signal: ctl.signal })); } catch (e) { if (ctl.signal.aborted) toast("Download stopped."); else toast.error((e as Error).message); } finally { setBusy(null); repoAbort = null; } };
+  const startFiles = async (list: FileList | null) => { if (!list?.length) return; const picked = await collectFiles(list); guard(async () => { setJobId(await analyzeFiles(picked)); }); };
   const pickShot = async (list: FileList | null) => { const f = list?.[0]; if (!f) return; if (!/^image\//.test(f.type)) { toast.error("Choose an image (PNG, JPEG, WebP)"); return; } if (f.size > 8_000_000) { toast.error("That image is over 8 MB"); return; } setShot({ name: f.name, dataUrl: await readDataUrl(f) }); };
   const describe = async () => { if (!shot) return; setBusy("Describing the screenshot…"); try { setInv(await screenshotInvestigation(shot)); } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); } };
   const addPack = async (r: string) => { setPackMsg(""); try { const p = await packs.add(r, { useToken, onProgress: setPackMsg }); setPackIds((ids) => [...new Set([...ids, p.id])]); setPackRepo(""); setPackMsg(`Built ${p.repo}${p.version ? `@${p.version}` : ""}: ${p.files.length} files, ${Math.round(p.bytes / 1000)} k chars`); } catch (e) { setPackMsg(""); toast.error((e as Error).message); } };
@@ -114,7 +118,7 @@ export default function Remake() {
             <Button variant="primary" disabled={!shot || !visionModel() || !!busy} onClick={describe} icon={<ImageIcon className="size-4" />}>Describe screenshot</Button></div>}
           {source !== "image" && <label className="flex items-center gap-2 text-xs text-muted"><ImageIcon className="size-3.5" />Screenshot of the original (optional, shown side by side):<input type="file" accept="image/*" aria-label="Screenshot of the original" onChange={(e) => void pickShot(e.target.files)} className="text-xs" /></label>}
           {job && job.status === "running" && <div className="space-y-1" data-testid="remake-analysis"><div className="flex justify-between text-xs text-muted"><span>{job.stage ?? "Analysing"}…</span><span>{job.counts.pages} pages</span></div><Progress value={job.progress} /></div>}
-          {busy && <p className="flex items-center gap-2 text-xs text-muted"><Loader2 className="size-3.5 animate-spin" />{busy}</p>}
+          {busy && <p className="flex items-center gap-2 text-xs text-muted"><Loader2 className="size-3.5 animate-spin" />{busy}{repoAbort && <Button size="xs" variant="ghost" icon={<Square className="size-3" />} onClick={() => repoAbort?.abort()}>Stop</Button>}</p>}
         </CardBody>
       </Card>
 
@@ -161,8 +165,8 @@ export default function Remake() {
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-3">
-        {!inv && <span className="text-xs text-muted">Choose what to remake first.</span>}
-        <Button variant="primary" size="lg" icon={<Wand2 className="size-4" />} disabled={!inv || !!job || (fidelity === "enhanced" && !improvements.trim())} onClick={generate}>Generate remake plan</Button>
+        {!inv ? <span className="text-xs text-muted">Choose what to remake first.</span> : inv.features.length > 0 && !featureIds.length && <span className="text-xs text-warn">Keep at least one feature.</span>}
+        <Button variant="primary" size="lg" icon={<Wand2 className="size-4" />} disabled={!inv || !!job || !!busy || (inv.features.length > 0 && !featureIds.length) || (fidelity === "enhanced" && !improvements.trim())} onClick={generate}>Generate remake plan</Button>
       </div>
 
       {tasks.length > 0 && <>

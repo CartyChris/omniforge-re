@@ -134,7 +134,7 @@ export function readTar(buf: Uint8Array, opts: ArchiveReadOptions = {}): Archive
       longName = strFromU8(buf.subarray(dataStart, dataStart + size)).replace(/\0.*$/, "");
     } else if (type === "x" || type === "g") {
       const pax = strFromU8(buf.subarray(dataStart, dataStart + size));
-      const m = pax.match(/\d+ path=([^\n]+)\n/);
+      const m = pax.match(/\d path=([^\n]+)\n/);
       if (m && type === "x") longName = m[1]!;
     } else {
       const finalName = longName ?? name;

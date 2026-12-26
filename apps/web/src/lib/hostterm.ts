@@ -26,8 +26,24 @@ export const newTicket = (bridge: Bridge, id: string) => bridge.post<{ ticket: s
 export const closeTerminal = (bridge: Bridge, id: string) => bridge.json("DELETE", `/bridge/term/sessions/${id}`).catch(() => null);
 export const wsUrl = (bridge: Bridge, wsPath: string, ticket: string) => `${bridge.conn.url.replace(/^http/, "ws")}${wsPath}?ticket=${encodeURIComponent(ticket)}`;
 
+/** Tab belongs to the shell, so the keyboard needs another way out of a terminal. */
+export const LEAVE_HINT = "Ctrl+Shift+L leaves the terminal";
+export const leavesTerminal = (e: Pick<KeyboardEvent, "type" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey" | "key">) =>
+  e.type === "keydown" && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "l";
+
+/** What an xterm buffer shows, as plain text: wrapped rows are joined back into one line, empty rows at the end are dropped. */
+export function bufferText(b: { length: number; getLine(i: number): { isWrapped: boolean; translateToString(trimRight?: boolean): string } | undefined }): string {
+  let out = "";
+  for (let i = 0; i < b.length; i++) {
+    const l = b.getLine(i); if (!l) continue;
+    out += (i && !l.isWrapped ? "\n" : "") + l.translateToString(!b.getLine(i + 1)?.isWrapped);
+  }
+  return `${out.trimEnd()}\n`;
+}
+
 /* ------------------------------ containers ------------------------------ */
 export interface ContainerRuntime { id: "docker" | "podman" | "apple"; label: string; installed: boolean; running: boolean; version?: string; detail?: string; networkOff: boolean }
 export interface ContainerPreset { id: string; label: string; image: string; dockerfile?: string; description: string }
 export interface ContainerStatus { runtimes: ContainerRuntime[]; active: ContainerRuntime | null; presets: ContainerPreset[]; install: { label: string; how: string; url: string }[]; containers: { id: string; name: string; image: string; status: string }[] }
-export interface StartedContainer { id: string; name: string; image: string; network: boolean; mount?: string; engine: string }
+/** `network` is unknown for a container found already running. */
+export interface StartedContainer { id: string; name: string; image: string; network?: boolean; mount?: string; engine: string }

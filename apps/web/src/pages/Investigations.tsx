@@ -6,10 +6,11 @@ import { useApp } from "@/lib/store";
 import { ago } from "@/lib/utils";
 import { Badge, Button, Card, EmptyState, Input, Segmented, SectionTitle } from "@/components/ui/primitives";
 import { CoverageRing, StatusBadge, TechChips } from "@/components/domain/bits";
+import { ConfirmDialog, type Confirmation } from "@/components/workspace/ConfirmDialog";
 
 export default function Investigations() {
   const { project, removeInvestigation, patchInvestigation } = useApp();
-  const nav = useNavigate();
+  const nav = useNavigate(); const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [pick, setPick] = useState<string[]>([]); const [q, setQ] = useState(""); const [f, setF] = useState<"all" | "web" | "source" | "attention">("all"); const [tag, setTag] = useState<string | null>(null);
   const all = useMemo(() => ((project?.investigations ?? []) as unknown as Investigation[]).slice().sort((a, b) => b.startedAt.localeCompare(a.startedAt)), [project]);
   const tags = useMemo(() => allTags(all), [all]);
@@ -17,6 +18,7 @@ export default function Investigations() {
   const rows = filterInvestigations(all.filter((i) => f === "all" || (f === "web" ? i.pages.length > 0 : f === "source" ? i.pages.length === 0 : ["error", "interrupted", "cancelled"].includes(i.status))), { tag: activeTag, q });
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+      <ConfirmDialog ask={confirming} onClose={() => setConfirming(null)} />
       <SectionTitle title="Investigations" sub="Every analysis you've run in this project. Open one for pages, stack, features, graphs, findings and the evidence behind each." right={<div className="flex gap-2">{all.length > 1 && <Button variant="secondary" icon={<GitCompare className="size-4" />} disabled={pick.length !== 2} title={pick.length === 2 ? undefined : "Tick two investigations to compare"} onClick={() => nav(`/investigations/compare?a=${pick[0]}&b=${pick[1]}`)}>Compare{pick.length ? ` (${pick.length}/2)` : ""}</Button>}<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => nav("/analyze")}>New</Button></div>} />
       {all.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3"><div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" /><Input className="pl-8" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search investigations…" aria-label="Search investigations" /></div><Segmented size="sm" value={f} onChange={setF} options={[{ value: "all", label: `All ${all.length}` }, { value: "web", label: "Websites" }, { value: "source", label: "Source" }, { value: "attention", label: "Needs attention" }]} /></div>}
       {tags.length > 0 && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by tag"><Tag className="size-3.5 text-muted" aria-hidden /><TagFilter on={!activeTag} onClick={() => setTag(null)}>All tags</TagFilter>{tags.map((t) => <TagFilter key={t.tag} on={activeTag === t.tag} onClick={() => setTag(activeTag === t.tag ? null : t.tag)}>#{t.tag} <span className="tabular-nums opacity-80">{t.count}</span></TagFilter>)}</div>}
@@ -33,7 +35,7 @@ export default function Investigations() {
             <TagEditor inv={i} onChange={(tags) => patchInvestigation(i.id, { tags })} onPick={setTag} />
             <button type="button" onClick={() => patchInvestigation(i.id, { pinned: !i.pinned })} aria-pressed={!!i.pinned} aria-label={i.pinned ? `Unpin ${i.name}` : `Pin ${i.name}`} title={i.pinned ? "Unpin" : "Pin to the top"} className={`absolute right-9 top-2 rounded-md p-1.5 transition hover:bg-overlay ${i.pinned ? "text-warn" : "text-muted hover:text-fg"}`}><Star className={`size-3.5 ${i.pinned ? "fill-current" : ""}`} /></button>
             <label className="absolute bottom-3 right-3 flex items-center gap-1 text-[11px] text-faint"><input type="checkbox" aria-label={`Select ${i.name} to compare`} checked={pick.includes(i.id)} disabled={!pick.includes(i.id) && pick.length >= 2} onChange={(e) => setPick((p) => (e.target.checked ? [...p, i.id] : p.filter((x) => x !== i.id)))} />compare</label>
-            <button onClick={() => { if (window.confirm(`Delete “${i.name}”?`)) removeInvestigation(i.id); }} className="absolute right-2 top-2 hidden rounded-md p-1.5 text-faint transition hover:bg-bad/10 hover:text-bad group-hover:block" aria-label={`Delete ${i.name}`}><Trash2 className="size-3.5" /></button>
+            <button onClick={() => setConfirming({ title: `Delete “${i.name}”?`, body: "Its pages, findings and evidence are deleted from this project.", action: "Delete", run: () => removeInvestigation(i.id) })} className="absolute right-2 top-2 hidden [@media(hover:none)]:block group-focus-within:block rounded-md p-1.5 text-faint transition hover:bg-bad/10 hover:text-bad group-hover:block" aria-label={`Delete ${i.name}`}><Trash2 className="size-3.5" /></button>
           </Card>))}</div>}
     </div>
   );

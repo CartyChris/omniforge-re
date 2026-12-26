@@ -27,6 +27,7 @@ const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 let sessionKey: CryptoKey | null = null; // passphrase mode
 let cache: Record<string, string> | null = null;
 
+/** Vaults saved before `mode` was kept with the data still describe themselves in "vault:meta"; it is read, never written. */
 async function meta(): Promise<Meta> {
   const d = await db.get<Blob>("vault:data");
   if (d?.mode) return { mode: d.mode, salt: d.salt };
@@ -34,7 +35,15 @@ async function meta(): Promise<Meta> {
 }
 /** One change at a time: two overlapping saves would each start from the same old copy and the second would drop the first's key. */
 let queue: Promise<unknown> = Promise.resolve();
-function exclusive<T>(job: () => Promise<T>): Promise<T> { const run = queue.then(job, job); queue = run.catch(() => undefined); return run; }
+function exclusive<T>(job: () => Promise<T>): Promise<T> {
+  const locked = async (): Promise<T> => {
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined; if (!locks) return job();
+    let began = false;
+    try { return (await locks.request("omniforge-vault", () => { began = true; return job(); })) as T; } // other tabs wait too
+    catch (e) { if (began) throw e; return job(); } // locks are refused in some embedded pages
+  };
+  const run = queue.then(locked); queue = run.catch(() => undefined); return run;
+}
 let making: Promise<CryptoKey> | null = null;
 /** Single flight: two callers must never create two keys, or data encrypted with the first could not be read again. */
 const deviceKey = () => (making ??= loadDeviceKey().finally(() => { making = null; }));
@@ -64,6 +73,12 @@ async function load(): Promise<Record<string, string>> {
     return (cache = JSON.parse(new TextDecoder().decode(pt)));
   } catch { throw new Error("Could not decrypt the credential vault (wrong passphrase or corrupted data)."); }
 }
+/** The stored vault, not this tab's copy: another tab may have added or removed a key since. */
+async function latest(): Promise<Record<string, string>> {
+  const mine = cache; cache = null;
+  const stored = await load();
+  return mine && !db.persistent() ? (cache = mine) : stored; // storage broke: nobody else can write, and this tab's copy is the only full one
+}
 async function save(data: Record<string, string>, as?: { key: CryptoKey; meta: Meta }) {
   const m = as?.meta ?? (await meta()); const key = as?.key ?? (await activeKey());
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -74,8 +89,8 @@ async function save(data: Record<string, string>, as?: { key: CryptoKey; meta: M
 
 export const vault = {
   async get(name: string): Promise<string | undefined> { if (await useKeychain()) return (await invoke<string | null>("keychain_get", { name })) ?? undefined; return (await load())[name]; },
-  async set(name: string, value: string) { void import("./audit").then((a) => a.audit("credential saved", name)); if (await useKeychain()) return void (await invoke("keychain_set", { name, value })); await exclusive(async () => save({ ...(await load()), [name]: value })); },
-  async del(name: string) { void import("./audit").then((a) => a.audit("credential removed", name)); if (await useKeychain()) return void (await invoke("keychain_delete", { name })); await exclusive(async () => { const d = { ...(await load()) }; delete d[name]; await save(d); }); },
+  async set(name: string, value: string) { void import("./audit").then((a) => a.audit("credential saved", name)); if (await useKeychain()) return void (await invoke("keychain_set", { name, value })); await exclusive(async () => save({ ...(await latest()), [name]: value })); },
+  async del(name: string) { void import("./audit").then((a) => a.audit("credential removed", name)); if (await useKeychain()) return void (await invoke("keychain_delete", { name })); await exclusive(async () => { const d = { ...(await latest()) }; delete d[name]; await save(d); }); },
   async names(): Promise<string[]> { if (await useKeychain()) return invoke<string[]>("keychain_names").catch(() => []); try { return Object.keys(await load()); } catch { return []; } },
   async mode(): Promise<"device" | "passphrase" | "keychain"> { if (await useKeychain()) return "keychain"; return (await meta()).mode; },
   async locked() { if (await useKeychain()) return false; const m = await meta(); return m.mode === "passphrase" && !sessionKey; },
@@ -83,12 +98,11 @@ export const vault = {
   async enablePassphrase(pass: string) {
     if (pass.length < 8) throw new Error("Use at least 8 characters.");
     await exclusive(async () => {
-      const data = await load();
+      const data = await latest();
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const key = await derive(pass, salt); const m: Meta = { mode: "passphrase", salt: b64(salt) };
       await save(data, { key, meta: m });
       sessionKey = key;
-      await db.set("vault:meta", m);
     });
   },
   async unlock(pass: string) {
@@ -99,6 +113,6 @@ export const vault = {
     try { await load(); } catch (e) { sessionKey = null; throw e; }
   },
   lock() { sessionKey = null; cache = null; },
-  async disablePassphrase() { await exclusive(async () => { const data = await load(); const m: Meta = { mode: "device" }; await save(data, { key: await deviceKey(), meta: m }); sessionKey = null; await db.set("vault:meta", m); }); },
-  async wipe() { void import("./audit").then((a) => a.audit("all credentials erased")); if (await useKeychain()) { for (const n of await invoke<string[]>("keychain_names")) await invoke("keychain_delete", { name: n }); return; } cache = null; sessionKey = null; await db.del("vault:data"); await db.del("vault:meta"); },
+  async disablePassphrase() { await exclusive(async () => { const data = await latest(); await save(data, { key: await deviceKey(), meta: { mode: "device" } }); sessionKey = null; }); },
+  async wipe() { void import("./audit").then((a) => a.audit("all credentials erased")); if (await useKeychain()) { for (const n of await invoke<string[]>("keychain_names")) await invoke("keychain_delete", { name: n }); return; } await exclusive(async () => { cache = null; sessionKey = null; await db.del("vault:data"); await db.del("vault:meta"); }); },
 };

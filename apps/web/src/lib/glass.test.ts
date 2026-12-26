@@ -1,11 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_GLASS_STRENGTH, FLOAT_BACKDROP, GLASS_PRESETS, GLASS_SAFETY, glassPreset, glassVars, inflowBackdrop, noiseDataUri, opacityFloor, panelTexts, targetAlpha } from "./glass";
 import { drawPalette, hullSamples, safeReveal } from "./backgrounds";
 import { ACCENTS, CONTRAST, THEMES, parseColor, themeVars } from "./themes";
 
+// these are long loops: give the test runner a turn between them, or it reports a timeout of its own on a slow machine
+afterEach(() => new Promise((r) => setTimeout(r)));
+
 type Rgb = [number, number, number];
 /* ---- an independent re-check: its own luminance, its own saturate matrix, a finer grid, and 8-bit rounding like a rendered pixel ---- */
-const lin = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const curve = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const LIN = Array.from({ length: 256 }, (_, i) => curve(i)); // most colours checked are whole 8-bit values
+const lin = (v: number) => LIN[v] ?? curve(v);
 const Y = (c: Rgb) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
 const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 const q = (c: number[]) => c.map((x) => Math.round(Math.min(255, Math.max(0, x)))) as Rgb;
@@ -115,7 +120,7 @@ describe("glass", () => {
         expect(Math.abs(fast - brute), `${id}/${p}: ${fast} vs ${brute}`).toBeLessThanOrEqual(0.011);
       }
     }
-  });
+  }, 120_000);
 
   it("the check can fail: a text with no contrast to spare forces opaque panels", () => {
     const { vars, mode } = themeVars("dark", null);

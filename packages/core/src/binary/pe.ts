@@ -54,7 +54,7 @@ export function parsePe(bytes: Uint8Array): BinaryInfo {
   /* ---- imports ---- */
   const imports: BinImport[] = []; const libraries: string[] = [];
   const readThunks = (lib: string, lookupRva: number, iatRva: number, delay = false) => {
-    for (let i = 0; i < 20_000; i++) {
+    for (let i = 0; i < 20_000 && imports.length < 200_000; i++) {
       const to = rvaToOff(lookupRva + i * psz); if (to === undefined || !r.has(to, psz)) break;
       const v = r.ptr(to, bits); if (!v) break;
       const byOrd = plus ? v >= 2 ** 63 : v >= 2 ** 31;

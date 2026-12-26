@@ -218,7 +218,7 @@ export const RULES: Rule[] = [
   ]),
   R("Google Tag Manager", "Tag manager", [{ where: "scriptUrl", re: /googletagmanager\.com\/gtm\.js/, c: 0.95 }, { where: "html", re: /googletagmanager\.com\/ns\.html\?id=GTM-/, c: 0.95 }]),
   R("Segment", "Analytics", [{ where: "scriptUrl", re: /cdn\.segment\.com|cdn\.segment\.io/, c: 0.95 }, { where: "script", re: /analytics\.load\(["'][A-Za-z0-9]{20,}["']\)|segment\.com\/analytics\.js/, c: 0.85 }]),
-  R("PostHog", "Analytics", [{ where: "script", re: /posthog\.init\(|[a-z]+\.i\.posthog\.com|app\.posthog\.com|posthog-js/, c: 0.9 }]),
+  R("PostHog", "Analytics", [{ where: "script", re: /posthog\.init\(|[a-z]\.i\.posthog\.com|app\.posthog\.com|posthog-js/, c: 0.9 }]),
   R("Amplitude", "Analytics", [{ where: "script", re: /amplitude\.(?:getInstance|init)\(|cdn\.amplitude\.com|api2?\.amplitude\.com/, c: 0.9 }]),
   R("Mixpanel", "Analytics", [{ where: "script", re: /mixpanel\.init\(|cdn\.mxpnl\.com|api(?:-js)?\.mixpanel\.com/, c: 0.9 }]),
   R("Heap", "Analytics", [{ where: "script", re: /heap\.load\(|cdn\.heapanalytics\.com/, c: 0.9 }]),
@@ -229,7 +229,7 @@ export const RULES: Rule[] = [
   R("Vercel Analytics", "Analytics", [{ where: "scriptUrl", re: /\/_vercel\/insights\/script\.js|va\.vercel-scripts\.com/, c: 0.95 }]),
   R("Vercel Speed Insights", "Performance monitoring", [{ where: "scriptUrl", re: /\/_vercel\/speed-insights\/script\.js/, c: 0.95 }]),
   R("Sentry", "Error monitoring", [
-    { where: "script", re: /[a-z0-9]+\.ingest\.(?:[a-z]+\.)?sentry\.io|Sentry\.init\(|__SENTRY__|sentry-trace/, c: 0.9 },
+    { where: "script", re: /[a-z0-9]\.ingest\.(?:[a-z]+\.)?sentry\.io|Sentry\.init\(|__SENTRY__|sentry-trace/, c: 0.9 },
     { where: "scriptUrl", re: /browser\.sentry-cdn\.com\/([\d.]+)/, c: 0.95, v: 1 },
   ]),
   R("Datadog RUM", "Performance monitoring", [{ where: "script", re: /datadoghq-browser-agent|DD_RUM|browser-intake-datadoghq/, c: 0.9 }]),

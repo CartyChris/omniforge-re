@@ -82,7 +82,8 @@ export function parseWasm(bytes: Uint8Array): BinaryInfo {
     p = end;
   }
   for (const f of funcs) { const nm = fnNames.get(f.index); if (nm) f.name = nm; }
-  for (const e of exports) if (e.kind === "func") { const f = funcs.find((x) => x.index === e.addr); if (f) { f.exportNames.push(e.name); if (/^func\d+$/.test(f.name)) f.name = e.name; } }
+  const byIndex = new Map(funcs.map((f) => [f.index, f]));
+  for (const e of exports) if (e.kind === "func") { const f = byIndex.get(e.addr); if (f) { f.exportNames.push(e.name); if (/^func\d+$/.test(f.name)) f.name = e.name; } }
   const symbols: BinSymbol[] = funcs.map((f) => ({ name: f.name, addr: f.index, size: f.bodySize, kind: f.imported ? "import" : "function", bind: f.exportNames.length ? "global" : "local", source: fnNames.has(f.index) ? "name-section" : f.exportNames.length ? "export" : f.imported ? "import" : "index" }));
   const wasm: WasmModuleInfo = { types, functions: funcs, globals, memories, tables, data, start, moduleName, customSections: custom };
   const defined = funcs.filter((f) => !f.imported).length;

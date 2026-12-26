@@ -78,11 +78,13 @@ export function SerialPanel() {
   async function close() {
     openRef.current = false;
     try { await reader.current?.cancel(); } catch { /* already closed */ }
-    try { await portRef.current?.close(); } catch { /* already closed */ }
+    const p = portRef.current; portRef.current = null; // from here the port may belong to the flasher: leaving the page must not close it mid-write
+    try { await p?.close(); } catch { /* already closed */ }
     setOpen(false);
   }
   const send = async () => {
     if (!port?.writable) return;
+    if (port.writable.locked) { toast.error("Still sending the previous line."); return; }
     let bytes: Uint8Array;
     try { bytes = asHex ? parseHexBytes(line) : encodeLine(line, ending); } catch (e) { toast.error((e as Error).message); return; }
     const w = port.writable.getWriter();

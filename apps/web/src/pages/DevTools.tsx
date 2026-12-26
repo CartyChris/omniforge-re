@@ -4,6 +4,7 @@ import { Binary, Braces, CalendarClock, Clock, Fingerprint, GitCompare, Globe, H
 import * as T from "@omniforge/core";
 import { Badge, Button, CopyButton, Input, SectionTitle, Segmented, Textarea } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
+import { runRegex, type RegexOutcome } from "@/lib/regex";
 
 const LazyDiff = lazy(async () => { await import("@/lib/monaco"); const m = await import("@/components/workspace/Editor"); return { default: m.DiffView }; });
 
@@ -100,16 +101,17 @@ function HashTool() {
 function RegexTool() {
   const [pat, setPat] = useState("(?<user>[\\w.]+)@(?<domain>[\\w.-]+)"); const [flags, setFlags] = useState("gi");
   const [text, setText] = useState("Contact ada@example.com or grace.h@navy.mil today."); const [rep, setRep] = useState("$<domain>/$<user>");
-  const m = useMemo(() => T.regexMatches(pat, flags, text), [pat, flags, text]);
-  const replaced = useMemo(() => T.regexReplace(pat, flags, text, rep), [pat, flags, text, rep]);
-  const marked = useMemo(() => { if (!m.ok) return null; const parts: ReactNode[] = []; let last = 0; m.value.forEach((x, i) => { parts.push(text.slice(last, x.index)); parts.push(<mark key={i} className="rounded bg-accent/30 text-fg">{x.text || "∅"}</mark>); last = x.end; }); parts.push(text.slice(last)); return parts; }, [m, text]);
+  const [run, setRun] = useState<(RegexOutcome & { text: string }) | null>(null); // keeps the text it was run on, so highlights always line up
+  useEffect(() => { let cancel = () => {}; const t = setTimeout(() => { cancel = runRegex({ pattern: pat, flags, text, replacement: rep }, (r) => setRun({ ...r, text })); }, 100); return () => { clearTimeout(t); cancel(); }; }, [pat, flags, text, rep]);
+  const m = run?.matches, replaced = run?.replaced;
+  const marked = useMemo(() => { if (!run?.matches.ok) return null; const { text, matches: m } = run; const parts: ReactNode[] = []; let last = 0; m.value.forEach((x, i) => { parts.push(text.slice(last, x.index)); parts.push(<mark key={i} className="rounded bg-accent/30 text-fg">{x.text || "∅"}</mark>); last = x.end; }); parts.push(text.slice(last)); return parts; }, [run]);
   return <div className="space-y-3"><div className="flex gap-2"><Input aria-label="Pattern" className={cn(mono, "flex-1")} value={pat} onChange={(e) => setPat(e.target.value)} spellCheck={false} /><Input aria-label="Flags" className={cn(mono, "w-20")} value={flags} onChange={(e) => setFlags(e.target.value.replace(/[^dgimsuvy]/g, ""))} /></div>
     <Textarea aria-label="Test text" className={cn(mono, "min-h-24")} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
-    {!m.ok ? <Out label="Error" error={m.error} /> : <>
-      <div className="space-y-1"><span className="text-xs font-medium text-muted" data-testid="regex-count">{m.value.length} match{m.value.length === 1 ? "" : "es"}</span><div className={cn(mono, "whitespace-pre-wrap rounded-lg border border-line bg-bg p-3")}>{marked}</div></div>
+    {!m ? <p className="text-xs text-muted">Matching…</p> : !m.ok ? <Out label="Error" error={m.error} /> : <>
+      <div className="space-y-1"><span className="text-xs font-medium text-muted" data-testid="regex-count">{m.value.length}{m.value.length >= 1000 ? "+" : ""} match{m.value.length === 1 ? "" : "es"}</span><div className={cn(mono, "whitespace-pre-wrap rounded-lg border border-line bg-bg p-3")}>{marked}</div></div>
       {m.value.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-muted"><tr><th className="py-1 pr-3 font-medium">#</th><th className="pr-3 font-medium">Match</th><th className="pr-3 font-medium">Index</th><th className="font-medium">Groups</th></tr></thead><tbody>{m.value.slice(0, 100).map((x, i) => <tr key={i} className="border-t border-line"><td className="py-1 pr-3">{i + 1}</td><td className={cn(mono, "pr-3")}>{x.text}</td><td className="pr-3">{x.index}</td><td className={mono}>{x.named ? Object.entries(x.named).map(([k, v]) => `${k}=${v ?? "∅"}`).join("  ") : x.groups.map((g, j) => `$${j + 1}=${g ?? "∅"}`).join("  ")}</td></tr>)}</tbody></table></div>}</>}
     <div className="flex items-center gap-2"><span className="text-xs text-muted">Replace with</span><Input aria-label="Replacement" className={cn(mono, "flex-1")} value={rep} onChange={(e) => setRep(e.target.value)} /></div>
-    <Out label="Replaced" {...res(replaced)} /></div>;
+    {replaced && m?.ok && <Out label="Replaced" {...res(replaced)} />}</div>;
 }
 
 function DiffTool() {

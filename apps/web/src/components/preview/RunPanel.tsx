@@ -57,7 +57,7 @@ export function RunPanel({ files, className }: { files: Record<string, string>; 
       if ((e as Error).name !== "AbortError") { push({ kind: "error", text: (e as Error).message }); setState("failed"); } else setState("done");
     } finally { runId.current = undefined; }
   };
-  const stop = async () => { const id = runId.current; if (id && bridge) await bridge.post("/bridge/sandbox/stop", { runId: id }).catch(() => {}); else ctrl.current?.abort(); };
+  const stop = async () => { const id = runId.current; if (id && bridge) await bridge.post("/bridge/sandbox/stop", { runId: id }).catch(() => ctrl.current?.abort()); else ctrl.current?.abort(); };
   const send = async () => { const id = runId.current; if (!id || !bridge) return; const t = stdin; setStdin(""); push({ kind: "stdout", text: `${t}\n` }); await bridge.post("/bridge/sandbox/stdin", { runId: id, data: `${t}\n` }).catch(() => {}); };
 
   if (!desktop) {

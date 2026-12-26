@@ -85,45 +85,45 @@ export function extractImports(lang: string, code: string): string[] {
     case "Vue":
     case "Svelte":
     case "Astro":
-      add(/\bimport\s+(?:[^'"()]*?\s+from\s+)?["']([^"']+)["']/g);
-      add(/\bexport\s+[^'"()]*?\s+from\s+["']([^"']+)["']/g);
+      add(/\bimport\s+(?:[^'"()]{0,4000}?\sfrom\s+)?["']([^"']+)["']/g);
+      add(/\bexport\s[^'"()]{0,4000}?\sfrom\s+["']([^"']+)["']/g);
       add(/\brequire\(\s*["']([^"']+)["']\s*\)/g);
       add(/\bimport\(\s*["']([^"']+)["']\s*\)/g);
       break;
     case "Python":
-      add(/^\s*from\s+([\w.]+)\s+import\b/gm);
-      add(/^\s*import\s+([\w.]+)/gm);
+      add(/^[^\S\n]*from\s+([\w.]+)\s+import\b/gm);
+      add(/^[^\S\n]*import\s+([\w.]+)/gm);
       break;
     case "Rust":
-      add(/^\s*use\s+([\w:]+)/gm);
-      add(/^\s*(?:pub\s+)?mod\s+(\w+)\s*;/gm);
+      add(/^[^\S\n]*use\s+([\w:]+)/gm);
+      add(/^[^\S\n]*(?:pub\s+)?mod\s+(\w+)\s*;/gm);
       break;
     case "Go":
-      add(/^\s*import\s+(?:\w+\s+)?"([^"]+)"/gm);
-      for (const block of code.matchAll(/import\s*\(([\s\S]*?)\)/g)) for (const m of block[1]!.matchAll(/"([^"]+)"/g)) out.add(m[1]!);
+      add(/^[^\S\n]*import\s+(?:\w+\s+)?"([^"]+)"/gm);
+      for (const block of code.matchAll(/import\s*\(([^)]{0,20000})\)/g)) for (const m of block[1]!.matchAll(/"([^"]+)"/g)) out.add(m[1]!);
       break;
     case "Java":
     case "Kotlin":
     case "Scala":
-      add(/^\s*import\s+(?:static\s+)?([\w.]+)/gm);
+      add(/^[^\S\n]*import\s+(?:static\s+)?([\w.]+)/gm);
       break;
     case "Swift":
-      add(/^\s*import\s+(\w+)/gm);
+      add(/^[^\S\n]*import\s+(\w+)/gm);
       break;
     case "C":
     case "C++":
     case "C/C++ header":
-      add(/^\s*#\s*include\s+["<]([^">]+)[">]/gm);
+      add(/^[^\S\n]*#\s*include\s+["<]([^">]+)[">]/gm);
       break;
     case "C#":
-      add(/^\s*using\s+([\w.]+)\s*;/gm);
+      add(/^[^\S\n]*using\s+([\w.]+)\s*;/gm);
       break;
     case "PHP":
       add(/\b(?:require|include)(?:_once)?\s*\(?\s*["']([^"']+)["']/g);
-      add(/^\s*use\s+([\w\\]+)/gm);
+      add(/^[^\S\n]*use\s+([\w\\]+)/gm);
       break;
     case "Ruby":
-      add(/^\s*require(?:_relative)?\s+["']([^"']+)["']/gm);
+      add(/^[^\S\n]*require(?:_relative)?\s+["']([^"']+)["']/gm);
       break;
     case "CSS":
     case "SCSS":
