@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Program</title>
-<style>html,body{margin:0;height:100%;background:#000;color:#ddd;font:14px system-ui,sans-serif;overflow:hidden;touch-action:none}#stage{position:fixed;inset:0;display:grid;place-items:center;overflow:hidden}#stage>*{max-width:100%;max-height:100%}#screen{white-space:pre;font:14px/1.2 ui-monospace,Menlo,monospace}canvas{outline:none;image-rendering:auto}canvas.fit{width:100%;height:100%;object-fit:contain}canvas.px{image-rendering:pixelated}ruffle-player,#game{width:100%;height:100%}.hide{display:none!important}</style></head>
+<style>html,body{margin:0;height:100%;background:#000;color:#ddd;font:14px system-ui,sans-serif;overflow:hidden;touch-action:none}#stage{position:fixed;inset:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden}#stage>*{max-width:100%;max-height:100%}#screen{white-space:pre;font:14px/1.2 ui-monospace,Menlo,monospace}canvas{outline:none;image-rendering:auto}canvas.fit{width:100%;height:100%;object-fit:contain}canvas.px{image-rendering:pixelated}#pcbox canvas{width:100%!important;height:100%!important}ruffle-player,#game{width:100%;height:100%}.hide{display:none!important}</style></head>
 <body><div id="stage"></div>
 <script>
 /*
@@ -16,6 +16,7 @@
   const fail = (e) => send({ type: "error", text: String((e && e.message) || e || "The program failed") });
   try { Object.defineProperty(navigator, "wakeLock", { value: undefined }); } catch {} // not allowed here, and engines treat a refusal as a crash
   const stage = document.getElementById("stage");
+  // sizes come from the stage, the box the program is drawn in
   const el = (tag, props = {}, parent = stage) => { const n = Object.assign(document.createElement(tag), props); parent && parent.append(n); return n; };
 
   /* ---- files served from memory ---- */
@@ -60,14 +61,19 @@
   const engines = {
     async pc(o) {
       await script("v86/libv86.js");
-      const box = el("div", { id: "pcbox" }); el("div", { id: "screen" }, box); el("canvas", { className: "px" }, box).style.display = "none";
-      const c = { wasm_path: BASE + "v86/v86.wasm", memory_size: o.memoryMb * 1048576, vga_memory_size: 16 * 1048576, screen_container: box, bios: { buffer: whole(files.get("v86/seabios.bin")) }, vga_bios: { buffer: whole(files.get("v86/vgabios.bin")) }, autostart: true, acpi: !!o.acpi, disable_speaker: false };
+      const box = el("div", { id: "pcbox" }); el("div", { id: "screen" }, box); const g = el("canvas", {}, box); g.style.display = "none"; const t = box.querySelector("#screen");
+      const crisp = typeof OffscreenCanvas === "function"; // text is drawn with the PC's own font; without it v86 falls back to the phone's, whose rows have uneven heights
+      const c = { wasm_path: BASE + "v86/v86.wasm", memory_size: o.memoryMb * 1048576, vga_memory_size: 16 * 1048576, screen: { container: box, use_graphical_text: crisp }, bios: { buffer: whole(files.get("v86/seabios.bin")) }, vga_bios: { buffer: whole(files.get("v86/vgabios.bin")) }, autostart: true, acpi: !!o.acpi, disable_speaker: false };
       for (const [k, v] of Object.entries(o.media)) c[k] = { buffer: v }; // cdrom, hda, hdb, fda, bzimage, initrd
       if (o.boot) c.boot_order = { cdrom: 0x213, disk: 0x312, floppy: 0x321 }[o.boot];
       if (o.state) c.initial_state = { buffer: o.state };
       const vm = new window.V86(c); window.vm = vm;
-      const fit = () => { const g = box.querySelector("canvas"), t = box.querySelector("#screen"); const n = g.style.display !== "none" ? g : t; const w = n.offsetWidth, h = n.offsetHeight; if (!w || !h) return; n.style.transformOrigin = "center"; n.style.transform = `scale(${Math.min(innerWidth / w, innerHeight / h, 4)})`; };
-      box.style.cssText = "display:grid;place-items:center;max-width:none;max-height:none"; setInterval(fit, 500); addEventListener("resize", fit);
+      // sized here, not by v86: the picture is always whole, centred and as large as the window allows
+      const fit = () => {
+        if (g.style.display !== "none") { const k = Math.min(stage.clientWidth / g.width, stage.clientHeight / g.height); box.style.cssText = `width:${Math.floor(g.width * k)}px;height:${Math.floor(g.height * k)}px`; g.className = k * devicePixelRatio >= 2 ? "px" : ""; }
+        else { box.style.cssText = "position:absolute;left:50%;top:50%;width:max-content;max-width:none;max-height:none"; const w = t.offsetWidth, h = t.offsetHeight; if (w && h) box.style.transform = `translate(-50%,-50%) scale(${Math.min(stage.clientWidth / w, stage.clientHeight / h)})`; }
+      };
+      new MutationObserver(fit).observe(g, { attributes: true, attributeFilter: ["width", "height", "style"] }); new ResizeObserver(fit).observe(document.documentElement); setInterval(fit, 1000); fit();
       box.addEventListener("click", () => { if (matchMedia("(pointer:fine)").matches) vm.lock_mouse(); });
       await new Promise((ok, no) => { vm.add_listener("emulator-started", ok); setTimeout(() => no(new Error("The PC did not start")), 60000); });
       return { state: () => vm.save_state(), pause: () => vm.stop(), resume: () => vm.run(), reset: () => vm.restart(), text: () => vm.screen_adapter && vm.screen_adapter.get_text_screen ? vm.screen_adapter.get_text_screen().join("\n") : "",
@@ -101,7 +107,7 @@
       let log = ""; const orig = console.log; console.log = (...a) => { log = (log + a.join(" ") + "\n").slice(-20000); orig(...a); };
       const st = document.getElementById("status"); new MutationObserver(() => { const t = st.textContent.trim(); if (t) status(t); if (/unable|exception/i.test(t)) fail(t); }).observe(st, { childList: true, characterData: true, subtree: true });
       await script("wine/boxedwine.js");
-      const fit = () => { const w = cv.width || o.width, h = cv.height || o.height, k = Math.min(innerWidth / w, innerHeight / h); wrap.style.width = `${w * k}px`; wrap.style.height = `${h * k}px`; for (const c of [cv, top2]) { c.style.width = `${w * k}px`; c.style.height = `${h * k}px`; } }; setInterval(fit, 500); fit();
+      const fit = () => { const w = cv.width || o.width, h = cv.height || o.height, k = Math.min(stage.clientWidth / w, stage.clientHeight / h); wrap.style.width = `${w * k}px`; wrap.style.height = `${h * k}px`; for (const c of [cv, top2]) { c.style.width = `${w * k}px`; c.style.height = `${h * k}px`; } }; setInterval(fit, 500); fit();
       status("Starting Windows");
       await new Promise((ok, no) => { const t0 = Date.now(); const t = setInterval(() => { if (/Showing Window/.test(log)) { clearInterval(t); ok(); } else if (Date.now() - t0 > 180000) { clearInterval(t); no(new Error("No window opened within 3 minutes. The program may need something Wine does not have")); } }, 200); }); cv.focus();
       return { get canvas() { return top2.width > 1 && getComputedStyle(top2).visibility !== "hidden" ? top2 : cv; }, text: () => log, key: synth(cv), lock: () => cv.requestPointerLock(),

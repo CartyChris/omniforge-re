@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { noErrors, prepare, underProductionCsp } from "./helpers";
 
 /** Like prepare(), but seeds settings only on the first load so what the page saves survives a reload. */

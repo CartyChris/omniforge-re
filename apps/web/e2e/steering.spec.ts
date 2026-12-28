@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Route } from "@playwright/test";
+import { expect, test, type Route } from "./test";
 import { mockModelSettings, mockProvider, noErrors, prepare } from "./helpers";
 
 type Req = { temperature?: number; max_tokens?: number; messages: { role: string; content: string }[] };

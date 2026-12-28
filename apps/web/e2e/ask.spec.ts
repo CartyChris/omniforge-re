@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { mockModelSettings, mockProvider, noErrors, prepare } from "./helpers";
 
 test("Ask AI sends the passages that match the question (retrieval), not only a fixed overview", async ({ page }) => {

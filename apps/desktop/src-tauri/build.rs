@@ -10,6 +10,7 @@ fn main() {
             "keychain_delete",
             "keychain_names",
             "reveal_logs",
+            "open_play_window",
         ])),
     )
     .expect("failed to run tauri-build");

@@ -46,7 +46,7 @@ export function VerifyReportView({ report }: { report: VerifyReport }) {
     <div className={cn("space-y-1 rounded-lg border p-2 text-xs", report.pass ? "border-ok/40 bg-ok/5" : "border-bad/40 bg-bad/5")} data-testid="verify-report" data-pass={report.pass}>
       <div className="flex flex-wrap items-center gap-1.5"><ShieldCheck className="size-3.5" /><span className="font-medium">Verify: {report.pass ? "pass" : "fail"}</span><span className="text-muted">· {report.judge} · {(report.ms / 1000).toFixed(1)} s</span></div>
       {report.error && <p className="text-bad">{report.summary}</p>}
-      <ul className="space-y-0.5">{report.items.map((it) => <li key={it.id} className="flex items-start gap-1.5" data-testid="verify-item" data-pass={it.pass}>{it.pass ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-ok" /> : <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-bad" />}<span><span className="font-medium">{it.id}</span> {it.text} — <span className="text-muted">{it.reason}</span></span></li>)}</ul>
+      <ul className="space-y-0.5">{report.items.map((it) => <li key={it.id} className="flex items-start gap-1.5" data-testid="verify-item" data-pass={it.pass}>{it.pass ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-ok" /> : <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-bad" />}<span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">{it.id}</span> {it.text} — <span className="text-muted">{it.reason}</span></span></li>)}</ul>
       {!report.error && report.summary && <p className="text-muted">{report.summary}</p>}
     </div>
   );

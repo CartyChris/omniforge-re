@@ -144,7 +144,7 @@ export function ConnectedDevices() {
 
       <Card>
         <CardHeader className="flex-wrap"><CardTitle className="flex items-center gap-2"><Plug className="size-4" />Connected devices{merged.length ? <span className="text-xs font-normal text-faint">{merged.length}</span> : null}</CardTitle>
-          <div className="flex items-center gap-1"><Button size="xs" variant="ghost" icon={<Download className="size-3.5" />} disabled={!merged.length} title="Save this list as a Markdown file on this device" onClick={saveReport}>Save report</Button>
+          <div className="flex flex-wrap items-center gap-1"><Button size="xs" variant="ghost" icon={<Download className="size-3.5" />} disabled={!merged.length} title="Save this list as a Markdown file on this device" onClick={saveReport}>Save report</Button>
           <Button size="xs" variant="ghost" icon={<RefreshCw className="size-3.5" />} onClick={() => { for (const m of allowed) if (!["network", "folder", "nfc"].includes(m.id)) void read(m); }}>Re-read</Button></div></CardHeader>
         <CardBody className="space-y-4">
           {!merged.length ? <p className="text-[13px] text-muted" data-testid="devices-empty">{allowed.length ? "Nothing found yet with the methods you allowed. Plug something in, pick it in a chooser, or allow another method above." : "Allow at least one method above to see your devices here."}</p>

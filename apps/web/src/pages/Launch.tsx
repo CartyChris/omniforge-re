@@ -1,7 +1,7 @@
 /** Launch: runs apps, games and whole operating systems from the user's own files, in isolated browser engines or through the Mac app. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { FileUp, Play, Search, Trash2 } from "lucide-react";
+import { ExternalLink, FileUp, Play, Search, Trash2 } from "lucide-react";
 import { allWays, inspectFile, inspectInZip, RETRO_SYSTEMS, systemById, type Inspected, type LaunchSettings, type LaunchWay } from "@omniforge/core";
 import { Badge, Button, Input, SectionTitle } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
@@ -10,6 +10,7 @@ import { Player, saveBlob } from "@/components/launch/Player";
 import { library, programId, useLibrary, type LaunchItem } from "@/lib/launch/library";
 import { PRESETS } from "@/lib/launch/presets";
 import { engineDownload } from "@/lib/launch/run";
+import { openTab, tabLabel } from "@/lib/launch/tab";
 import { cn } from "@/lib/utils";
 
 const card = "rounded-xl border border-line bg-surface p-4";
@@ -32,6 +33,7 @@ export default function Launch() {
   const program = async (p: string) => { setSettings((s) => ({ ...s, program: p })); if (!picked) return; const info = await inspectInZip(picked.file, picked.file.name, p); setPicked({ ...picked, look: { ...picked.look, info } }); setWay(info.ways[0] ?? way); };
   const open = (r: Omit<Running, "n">) => { setRunning({ ...r, n: Date.now() }); requestAnimationFrame(() => top.current?.scrollIntoView({ block: "start" })); };
 
+  const inTab = (item: LaunchItem) => void openTab(item.title, (t) => `#/play/${item.id}?hand=${t}`, async () => { const now = Date.now(); if (item.preset) await library.put({ ...item, playedAt: now, addedAt: now }).catch(() => {}); else await library.patch(item.id, { playedAt: now }); const file = item.preset ? undefined : await library.file(item.id); if (!item.preset && !file) throw new Error(`The file for ${item.title} is gone. Add it again: its saves are still here.`); return { item, file }; }).catch((e: Error) => setNote(e.message));
   const launch = async () => {
     if (!picked || !way) return; const { file, look } = picked;
     if (way.where === "mac") { setMac({ file, name: file.name, engine: way.engine as MacRequest["engine"], arch: way.arch, media: way.media }); setNote("Copying it to the Mac panel below."); return; }
@@ -81,16 +83,16 @@ export default function Launch() {
       {!!items?.length && <section aria-label="Your programs"><h2 className="mb-2 text-sm font-medium">Your programs</h2><ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{items.map((i) => (
         <li key={i.id} className={cn(card, "flex flex-col gap-2 p-3")} data-testid="launch-item"><div className="flex items-start gap-2"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium" title={i.name}>{i.title}</p><p className="truncate text-[13px] text-muted">{i.way.label}{i.size ? `, ${mb(i.size)}` : ""}{i.saved ? `. Saved ${new Date(i.saved.at).toLocaleString()}` : ""}</p></div>
           <Button size="icon-sm" variant="ghost" aria-label={`Remove ${i.title}`} disabled={running?.item.id === i.id} onClick={() => { if (confirm(`Remove ${i.title}${i.saved ? " and its saved game" : ""} from this device?`)) void library.remove(i.id); }}><Trash2 /></Button></div>
-          <div className="flex flex-wrap gap-1.5"><Button size="sm" icon={<Play />} onClick={() => void replay(i, false)}>{i.saved?.state ? "Continue" : "Play"}</Button>{i.saved?.state && <Button size="sm" variant="ghost" onClick={() => void replay(i, true)}>Start over</Button>}{i.saved && <Button size="sm" variant="ghost" onClick={async () => { const s = await library.saves(i.id); for (const [k, v] of Object.entries(s)) saveBlob(new Blob([v instanceof Uint8Array ? (v as Uint8Array<ArrayBuffer>) : JSON.stringify(v)]), `${i.title}.${{ state: "state", sram: "srm", files: "zip", webStore: "json" }[k] ?? k}`); }}>Download save</Button>}</div></li>))}</ul></section>}
+          <div className="flex flex-wrap gap-1.5"><Button size="sm" icon={<Play />} onClick={() => void replay(i, false)}>{i.saved?.state ? "Continue" : "Play"}</Button><Button size="sm" variant="ghost" aria-label={`${tabLabel()}: ${i.title}`} title={tabLabel()} icon={<ExternalLink />} onClick={() => inTab(i)} />{i.saved?.state && <Button size="sm" variant="ghost" onClick={() => void replay(i, true)}>Start over</Button>}{i.saved && <Button size="sm" variant="ghost" onClick={async () => { const s = await library.saves(i.id); for (const [k, v] of Object.entries(s)) saveBlob(new Blob([v instanceof Uint8Array ? (v as Uint8Array<ArrayBuffer>) : JSON.stringify(v)]), `${i.title}.${{ state: "state", sram: "srm", files: "zip", webStore: "json" }[k] ?? k}`); }}>Download save</Button>}</div></li>))}</ul></section>}
 
       <section aria-label="Ready to play"><h2 className="mb-2 text-sm font-medium">Ready to start</h2><ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {PRESETS.map((p) => <li key={p.item.id}><button type="button" onClick={() => void preset(p.item)} className="h-full w-full rounded-xl border border-line bg-surface p-3 text-left transition hover:bg-overlay"><span className="block text-sm font-medium">{p.item.title}</span><span className="block text-[13px] text-muted">{p.about}</span></button></li>)}
+        {PRESETS.map((p) => <li key={p.item.id} className="relative"><button type="button" onClick={() => void preset(p.item)} className="h-full w-full rounded-xl border border-line bg-surface p-3 pr-12 text-left transition hover:bg-overlay"><span className="block text-sm font-medium">{p.item.title}</span><span className="block text-[13px] text-muted">{p.about}</span></button><Button size="icon-sm" variant="ghost" className="absolute right-1.5 top-1.5 pointer-coarse:size-10" aria-label={`${tabLabel()}: ${p.item.title}`} title={tabLabel()} onClick={() => inTab(p.item)}><ExternalLink /></Button></li>)}
         <li><Link to="/computer" className="block h-full rounded-xl border border-line bg-surface p-3 transition hover:bg-overlay"><span className="block text-sm font-medium">Linux desktop</span><span className="block text-[13px] text-muted">A graphical Linux with Debian packages, in Computer use</span></Link></li></ul></section>
 
       <MacPanel request={mac} onHandled={() => setMac(null)} />
 
       <section className={card} aria-label="Consoles and computers"><div className="flex flex-wrap items-center gap-3"><h2 className="mr-auto text-sm font-medium">Consoles and computers in the browser ({RETRO_SYSTEMS.length})</h2><div className="relative"><Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" /><Input className="pl-8" aria-label="Search consoles and computers" placeholder="Name or file type" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>
-        <ul className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">{list.map((s) => <li key={s.id} className="flex items-baseline gap-2 text-sm"><span className="font-medium">{s.label}</span><span className="min-w-0 flex-1 truncate text-[13px] text-muted" title={s.note}>{[s.standalone ? "starts by itself" : s.exts.map((e) => `.${e}`).join(" ") || "from a zip or disc image", s.bios?.required ? "needs your firmware file" : "", s.note].filter(Boolean).join(". ")}</span></li>)}</ul>{!list.length && <p className="mt-2 text-sm text-muted">Nothing matches.</p>}
+        <ul className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">{list.map((s) => <li key={s.id} className="text-sm [overflow-wrap:anywhere] sm:flex sm:items-baseline sm:gap-2"><span className="font-medium">{s.label}</span>{" "}<span className="min-w-0 text-[13px] text-muted sm:flex-1 sm:truncate" title={s.note}>{[s.standalone ? "starts by itself" : s.exts.map((e) => `.${e}`).join(" ") || "from a zip or disc image", s.bios?.required ? "needs your firmware file" : "", s.note].filter(Boolean).join(". ")}</span></li>)}</ul>{!list.length && <p className="mt-2 text-sm text-muted">Nothing matches.</p>}
         <Firmware manage names={[...new Set(RETRO_SYSTEMS.flatMap((s) => s.bios?.files ?? []))]} label="" /></section>
     </div>
   );

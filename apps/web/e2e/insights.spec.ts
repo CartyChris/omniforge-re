@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { noErrors, prepare } from "./helpers";
 
 test("insights: an analysed site shows accessible charts and a readiness badge on its card", async ({ page }) => {

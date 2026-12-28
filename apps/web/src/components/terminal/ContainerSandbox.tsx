@@ -51,7 +51,7 @@ export function ContainerSandbox({ root, className }: { root?: string; className
     return (
       <div className={cn("h-full space-y-3 overflow-y-auto p-4 text-[13px]", className)} data-testid="container-sandbox">
         <div className="flex items-center gap-2"><Box className="size-4 text-muted" /><span className="font-medium">No container runtime is running</span><Button size="icon-sm" variant="ghost" className="ml-auto" aria-label="Check again" onClick={load}><RefreshCw className="size-3.5" /></Button></div>
-        <ul className="space-y-1">{st.runtimes.map((r) => <li key={r.id} className="flex items-center gap-2"><Badge tone={r.installed ? "warn" : "neutral"}>{r.installed ? "installed, not running" : "not installed"}</Badge><span>{r.label}</span>{r.detail && <span className="text-muted">— {r.detail}</span>}</li>)}</ul>
+        <ul className="space-y-1">{st.runtimes.map((r) => <li key={r.id} className="flex flex-wrap items-center gap-2"><Badge tone={r.installed ? "warn" : "neutral"}>{r.installed ? "installed, not running" : "not installed"}</Badge><span>{r.label}</span>{r.detail && <span className="min-w-0 text-muted [overflow-wrap:anywhere]">— {r.detail}</span>}</li>)}</ul>
         <p className="text-muted">Install one of these, start it, then check again:</p>
         <ul className="space-y-1.5">{st.install.map((i) => <li key={i.label}><a className="underline" href={i.url} target="_blank" rel="noopener noreferrer">{i.label}</a>: <code className="rounded bg-elevated px-1 font-mono text-xs">{i.how}</code></li>)}</ul>
       </div>

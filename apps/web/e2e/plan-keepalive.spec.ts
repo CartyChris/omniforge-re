@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { mockModelSettings, mockProvider, noErrors, prepare } from "./helpers";
 
 test("a Build plan keeps running when you switch section: back again it shows live with Stop, finishes, and History has it", async ({ page }) => {

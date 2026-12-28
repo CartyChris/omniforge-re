@@ -8,7 +8,10 @@
 use std::{
     fs::OpenOptions,
     io::Write,
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    },
     time::Duration,
 };
 
@@ -16,7 +19,7 @@ use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder},
-    AppHandle, Emitter, Manager, RunEvent, State,
+    AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_shell::{
@@ -236,6 +239,30 @@ fn keychain_set(name: String, value: String) -> Result<(), String> {
 #[tauri::command]
 fn keychain_delete(name: String) -> Result<(), String> { valid_name(&name)?; keychain::delete(&name) }
 
+/* ------------------------------ a program in a window of its own ------------------------------ */
+
+/// `#/play/<id>?hand=<token>` or `#/play/vm/<id>`: the only pages a program window may open.
+fn valid_play_hash(h: &str) -> bool {
+    h.len() <= 200 && h.strip_prefix("#/play/").is_some_and(|r| !r.is_empty() && !r.contains("..") && r.chars().all(|c| c.is_ascii_alphanumeric() || "/?=&_.-".contains(c)))
+}
+
+#[tauri::command]
+async fn open_play_window(app: AppHandle, hash: String, title: String) -> Result<(), String> {
+    static NEXT: AtomicUsize = AtomicUsize::new(1);
+    if !valid_play_hash(&hash) {
+        return Err("That is not a program's address".into());
+    }
+    let title: String = title.chars().filter(|c| !c.is_control()).take(120).collect();
+    WebviewWindowBuilder::new(&app, format!("play-{}", NEXT.fetch_add(1, Ordering::Relaxed)), WebviewUrl::App(format!("index.html{hash}").into()))
+        .title(title)
+        .inner_size(1100.0, 820.0)
+        .min_inner_size(420.0, 360.0)
+        .disable_drag_drop_handler()
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /* ------------------------------ menus ------------------------------ */
 
 fn build_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
@@ -293,7 +320,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(BridgeState::default())
-        .invoke_handler(tauri::generate_handler![bridge_info, pick_folder, log_event, reveal_logs, keychain_names, keychain_get, keychain_set, keychain_delete])
+        .invoke_handler(tauri::generate_handler![bridge_info, pick_folder, log_event, reveal_logs, keychain_names, keychain_get, keychain_set, keychain_delete, open_play_window])
         .setup(|app| {
             let handle = app.handle().clone();
             if let Err(e) = start_engine(&handle) {
@@ -323,4 +350,20 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_play_hash;
+
+    #[test]
+    fn only_program_pages_open_in_a_window() {
+        for ok in ["#/play/preset-mikeos?hand=3f0c-11", "#/play/vm/ab12", "#/play/sha.1_x"] {
+            assert!(valid_play_hash(ok), "{ok}");
+        }
+        for bad in ["", "#/play/", "#/settings", "https://example.com/#/play/x", "#/play/../settings", "#/play/x\"y", "#/play/a b", "/x#/play/y"] {
+            assert!(!valid_play_hash(bad), "{bad}");
+        }
+        assert!(!valid_play_hash(&format!("#/play/{}", "a".repeat(300))));
+    }
 }

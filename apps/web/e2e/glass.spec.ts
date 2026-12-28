@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./test";
 import { GLASS_PRESETS, glassVars, panelTexts } from "../src/lib/glass";
 import { contrastRatio, parseColor, themeVars } from "../src/lib/themes";
 import { CSP_ORIGIN, bgRendererOf, noErrors, prepare, watchCsp } from "./helpers";

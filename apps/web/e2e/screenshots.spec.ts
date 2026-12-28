@@ -1,6 +1,6 @@
 /** Regenerates the README screenshots (docs/screenshots) from the production build: OMNIFORGE_SCREENSHOTS=1 pnpm exec playwright test e2e/screenshots.spec.ts --project=desktop
  * The analysis is real (fixture site); the chat replies come from a scripted test model. */
-import { expect, test, type Route } from "@playwright/test";
+import { expect, test, type Route } from "./test";
 import { mockModelSettings, mockProvider, prepare } from "./helpers";
 const OUT = new URL("../../../docs/screenshots/", import.meta.url).pathname;
 const sse = (route: Route, chunks: unknown[]) => route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" }, body: chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n" });

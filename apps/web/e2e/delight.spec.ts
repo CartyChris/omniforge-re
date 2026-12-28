@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { noErrors, prepare } from "./helpers";
 
 test("hero: the generative canvas sits behind the dashboard hero, decorative and non-interactive", async ({ page }) => {

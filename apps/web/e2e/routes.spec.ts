@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { mockModelSettings, mockProvider, noErrors, prepare, underProductionCsp } from "./helpers";
 
 const ROUTES = ["launch", "", "analyze", "chat", "agents", "repo-rip", "investigations", "applications", "features", "studio", "workspace", "linux", "computer", "tools", "models", "integrations", "deployments", "settings"];

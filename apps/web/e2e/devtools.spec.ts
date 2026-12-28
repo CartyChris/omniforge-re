@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { noErrors, prepare, underProductionCsp } from "./helpers";
 
 test("Dev Tools: JSON, JWT, encoders, hashes, regex, time, colour, bases, case, URL, cron, IDs and the HTTP client work under the production CSP", async ({ page }) => {

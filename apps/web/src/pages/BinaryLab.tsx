@@ -307,7 +307,7 @@ function FunctionView({ file, a, fn, view, setView, onGo, ai, setAi }: { file: L
         </div>
       </CardBody></Card>
       {view === "listing"
-        ? <Card><CardBody className="max-h-[600px] overflow-auto p-0"><pre className="p-3 font-mono text-[12px] leading-5" data-testid="listing">{lines.map((l, i) => (
+        ? <Card><CardBody className="max-h-[600px] overflow-auto p-0"><pre className="w-max min-w-full p-3 font-mono text-[12px] leading-5" data-testid="listing">{lines.map((l, i) => (
             <div key={i}>{l.label && <div className="mt-1 text-accent">{l.label}:</div>}<span className="text-faint">{l.address.toString(16).padStart(8, "0")}  </span><span className="text-faint">{l.bytes.padEnd(24).slice(0, 24)} </span><span className="font-semibold">{l.mnemonic.padEnd(7)}</span> {l.opStr}{l.comment && <span className="text-ok">    ; {l.comment}</span>}</div>
           ))}</pre></CardBody></Card>
         : <FlowGraph nodes={cfg.nodes} edges={cfg.edges} testId="cfg" />}

@@ -1,7 +1,9 @@
 /** The Launch tab of the single-file versions: the web app's own detection, engines, library and session, with a small page around them. */
 import { allWays, BOXEDWINE, browserEngineCache, downloadSize, engineFilesFor, inspectFile, inspectInZip, LAUNCH_SANDBOX, LaunchSession, loadEngineFiles, prepareLaunch, RETRO_SYSTEMS, systemById, type Inspected, type LaunchSettings, type LaunchWay } from "../../packages/core/src/launch/index";
-import { library, programId, type LaunchItem } from "../web/src/lib/launch/library";
+import { library, programId, type Hand, type LaunchItem } from "../web/src/lib/launch/library";
+import { exitFull, fullElement, requestFull } from "../web/src/lib/launch/fullscreen";
 import { PRESETS } from "../web/src/lib/launch/presets";
+import { hold, openTab, tabLabel, takeHand } from "../web/src/lib/launch/tab";
 
 declare const OF_LAUNCH_FRAME: string; // launch-frame.html with its policy, put in by scripts/build-artifact.mjs
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -12,18 +14,29 @@ const save = (b: Blob, name: string) => { const a = document.createElement("a");
 const say = (t: string, bad = false) => { const e = $("laNote"); e.textContent = t; e.style.color = bad ? "var(--bad)" : ""; };
 const err = (e: unknown) => say((e as Error).message, true);
 
-let picked: { file: File; look: Inspected } | null = null; let way: LaunchWay | null = null; let wineZip: File | null = null; let live: { item: LaunchItem; s: LaunchSession | null; stop: AbortController; timer?: ReturnType<typeof setTimeout>; web?: Record<string, string> } | null = null;
+let picked: { file: File; look: Inspected } | null = null; let way: LaunchWay | null = null; let wineZip: File | null = null; let live: { item: LaunchItem; s: LaunchSession | null; stop: AbortController; free?: () => void; timer?: ReturnType<typeof setTimeout>; web?: Record<string, string> } | null = null;
+/** Inside claude.ai the page is a frame without an address of its own, so a tab cannot be opened on it. */
+const tabs = () => window.top === window; const solo = () => $("laPlayer").classList.contains("solo");
+/** Moves a program to a tab of its own: this same file, opened to show nothing but the player. */
+const toTab = (item: LaunchItem, pack: () => Promise<Hand>, left?: () => void) => void openTab(item.title, (t) => `#play=${t}`, async () => ({ ...(await pack()), wineZip: item.way.engine === "wine" ? wineZip ?? undefined : undefined }), left).then(() => say(""), err);
+/** Full screen where the browser has it, otherwise the player fills the window. */
+async function full() { const p = $("laPlayer"); if (fullElement()) return exitFull(); if (p.classList.contains("fill")) p.classList.remove("fill"); else if (!(await requestFull(p)) && !solo()) p.classList.add("fill"); isFull(); }
+const isFull = () => { const b = document.getElementById("laFull"); if (b) b.textContent = fullElement() === $("laPlayer") || $("laPlayer").classList.contains("fill") ? "Leave full screen" : "Full screen"; };
 /** claude.ai pages may not read files from other hosts; a downloaded copy of this page may. Asked once, by reading the smallest engine file. */
 let canFetch: Promise<boolean> | null = null; const reach = () => (canFetch ??= fetch("https://cdn.jsdelivr.net/npm/v86@0.5.530/package.json", { method: "HEAD", credentials: "omit" }).then(() => true, () => false));
 const BLOCKED = "This page may not download engines (claude.ai allows no other hosts). HTML5 games and web apps run here. For everything else, open the portable file or the web app: the same tab works there.";
 
 const persist = async (all: boolean) => { const l = live; if (!l?.s) return; const only = (all ? ["state", "sram", "files"] : ["sram", "files"]).filter((k) => l.s!.can.includes(k)) as ("state" | "sram" | "files")[]; if (l.web) { await library.save(l.item.id, { webStore: l.web }); l.web = undefined; } if (only.length) await library.save(l.item.id, await l.s.save(only)); };
-async function close() { const l = live; if (!l) return; if (l.s?.can.length) { say("Saving"); try { await persist(true); say(""); } catch (e) { if (!confirm(`${(e as Error).message}. Close without saving where you are?`)) return; } } clearTimeout(l.timer); l.stop.abort(); l.s?.dispose(); live = null; $("laPlayer").hidden = true; $("laStage").textContent = ""; void list(); }
+async function close() { const l = live; if (!l) return; if (l.s?.can.length) { say("Saving"); try { await persist(true); say(""); } catch (e) { if (!confirm(`${(e as Error).message}. Close without saving where you are?`)) return; } } shut(l); if (solo()) { window.close(); setTimeout(() => { history.replaceState(null, "", location.pathname + location.search); $("laPlayer").classList.remove("solo"); }, 250); } }
+function shut(l: NonNullable<typeof live>) { clearTimeout(l.timer); l.stop.abort(); l.s?.dispose(); l.free?.(); live = null; if (fullElement()) exitFull(); $("laPlayer").classList.remove("fill"); $("laPlayer").hidden = true; $("laStage").textContent = ""; void list(); }
 
 async function run(item: LaunchItem, file?: Blob, fresh = false) {
   if (live) { await close(); if (live) return; }
-  const stop = new AbortController(); const me: NonNullable<typeof live> = { item, s: null, stop }; live = me; const bar = $("laBar"), stage = $("laStage"); $("laPlayer").hidden = false; bar.textContent = ""; stage.textContent = ""; const state = h("p", { className: "note", role: "status", id: "laState", textContent: "Getting ready" }); stage.append(state); bar.append(h("b", { textContent: item.title, style: "margin-right:auto" }), btn("Close", () => void close())); $("laPlayer").scrollIntoView({ block: "nearest" });
+  const stop = new AbortController(); const me: NonNullable<typeof live> = { item, s: null, stop }; live = me; const bar = $("laBar"), stage = $("laStage"); $("laPlayer").hidden = false; bar.textContent = ""; stage.textContent = ""; const state = h("p", { className: "note", role: "status", id: "laState", textContent: "Getting ready" }); stage.append(state); bar.append(h("b", { textContent: item.title, style: "margin-right:auto" }), btn("Close", () => void close())); $("laKeys").hidden = true; $("laPlayer").scrollIntoView({ block: "nearest" });
+  const add = (l: string, job: () => Promise<unknown>, ok = "") => { const b = btn(l, () => void job().then(() => say(ok), err).then(() => me.s?.focus())); bar.insertBefore(b, bar.lastChild); return b; };
+  if (tabs() && !solo()) add(tabLabel(), async () => toTab(item, async () => { await persist(true); return { item, file, fresh: me.s?.can.length ? false : fresh }; }, () => shut(me))); add("Full screen", full).id = "laFull"; isFull();
   try {
+    me.free = await hold(item.id, stop.signal, () => { state.textContent = "This program is open in another tab. Close it there, and it continues here."; });
     if (item.way.engine !== "web" && !(await reach())) throw new Error(BLOCKED);
     if (item.way.engine === "wine" && !wineZip) throw new Error("Windows programs need the Wine engine added once: use Add Wine below, then start this again.");
     const load = (names: string[]) => loadEngineFiles(names, { cache: browserEngineCache(), wineZip: wineZip ?? undefined, signal: stop.signal, onProgress: (p) => { state.textContent = p.done < p.total ? `Downloading the engine: ${mb(p.done)} of ${mb(p.total)}` : "Checking the engine"; } });
@@ -34,9 +47,9 @@ async function run(item: LaunchItem, file?: Blob, fresh = false) {
     const s = new LaunchSession(f, payload, {
       onStatus: (t) => { state.textContent = t; }, onError: (t) => { state.hidden = false; state.textContent = `It did not start: ${t}`; }, onExit: () => { state.hidden = false; state.textContent = "The program ended."; }, onWebStore: (d) => { me.web = d; clearTimeout(me.timer); me.timer = setTimeout(() => void persist(false).catch(err), 800); },
       onStarted: (can) => {
-        state.hidden = true; s.focus(); const add = (l: string, job: () => Promise<unknown>, ok = "") => bar.insertBefore(btn(l, () => void job().then(() => say(ok), err).then(() => s.focus())), bar.lastChild);
+        state.hidden = true; s.focus();
         if (["state", "sram", "files"].some((k) => can.includes(k))) add("Save", () => persist(true), "Saved"); let paused = false; if (can.includes("pause")) add("Pause", async () => { await s.run(paused ? "resume" : "pause"); paused = !paused; }); if (can.includes("reset")) add("Restart", () => s.run("reset"));
-        if (item.way.engine === "pc") add("Ctrl+Alt+Del", async () => s.tap("ControlLeft", "AltLeft", "Delete")); add("Full screen", async () => stage.requestFullscreen?.()); if (can.includes("key")) keys(s, item.way.engine === "retro");
+        if (item.way.engine === "pc") add("Ctrl+Alt+Del", async () => s.tap("ControlLeft", "AltLeft", "Delete")); if (can.includes("key")) keys(s, item.way.engine === "retro");
         const again = (wait: number) => { me.timer = setTimeout(async () => { const t0 = performance.now(); await persist(false).catch(() => {}); if (live === me) again(Math.max(60_000, (performance.now() - t0) * 20)); }, wait); }; if (item.way.engine !== "web") again(60_000);
       },
     });
@@ -46,6 +59,10 @@ async function run(item: LaunchItem, file?: Blob, fresh = false) {
 /** Keys for a phone: held for as long as they are touched. */
 function keys(s: LaunchSession, pad: boolean) {
   const row = $("laKeys"); row.textContent = ""; row.hidden = !matchMedia("(pointer: coarse)").matches; const L: [string, string][] = pad ? [["←", "ArrowLeft"], ["↑", "ArrowUp"], ["↓", "ArrowDown"], ["→", "ArrowRight"], ["A", "KeyX"], ["B", "KeyZ"], ["X", "KeyS"], ["Y", "KeyA"], ["Start", "Enter"], ["Select", "ShiftRight"]] : [["Esc", "Escape"], ["Enter", "Enter"], ["Space", "Space"], ["Ctrl", "ControlLeft"], ["Alt", "AltLeft"], ["Y", "KeyY"], ["N", "KeyN"], ["←", "ArrowLeft"], ["↑", "ArrowUp"], ["↓", "ArrowDown"], ["→", "ArrowRight"]];
+  if (!pad) { // a field that brings up the phone's own keyboard; it always holds one space, so Backspace is noticed
+    const t = h("input", { ariaLabel: "Type into the program", placeholder: "Type here", autocapitalize: "off", autocomplete: "off", spellcheck: false, className: "latype" }) as HTMLInputElement; t.setAttribute("autocorrect", "off");
+    t.onfocus = () => { t.value = " "; }; t.onblur = () => { t.value = ""; }; t.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); void s.type("\n"); } }; t.oninput = (e) => { if ((e as InputEvent).isComposing) return; const v = t.value; t.value = " "; void s.type(!v ? "\b" : v.startsWith(" ") ? v.slice(1) : v); }; row.append(t);
+  }
   for (const [label, code] of L) { const b = btn(label, () => {}); b.style.cssText = "min-width:44px;min-height:44px;touch-action:none;user-select:none"; b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); s.key(code, true); }; b.onpointerup = b.onpointercancel = () => s.key(code, false); row.append(b); }
 }
 
@@ -65,7 +82,7 @@ async function start(settings: LaunchSettings) { if (!picked || !way) return; co
 async function list() {
   const ul = $("laList"); const items = await library.list().catch(() => []); ul.textContent = ""; $("laLibrary").hidden = !items.length;
   for (const i of items) { const open = async (fresh: boolean) => { const f = i.preset ? undefined : await library.file(i.id); if (!i.preset && !f) return say(`The file for ${i.title} is gone. Add it again: its saves are still here.`, true); await library.patch(i.id, { playedAt: Date.now() }); await run(i, f, fresh); };
-    ul.append(h("li", { className: "toolrow", style: "margin:6px 0" }, h("span", { textContent: `${i.title} · ${i.way.label}${i.saved ? " · saved" : ""}`, style: "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis" }), btn(i.saved?.state ? "Continue" : "Play", () => void open(false).catch(err), "btn"), ...(i.saved?.state ? [btn("Start over", () => void open(true).catch(err))] : []), ...(i.saved ? [btn("Download save", () => void library.saves(i.id).then((s) => { for (const [k, v] of Object.entries(s)) save(new Blob([v instanceof Uint8Array ? (v as Uint8Array<ArrayBuffer>) : JSON.stringify(v)]), `${i.title}.${{ state: "state", sram: "srm", files: "zip", webStore: "json" }[k] ?? k}`); }, err))] : []), btn("Remove", () => { if (live?.item.id !== i.id && confirm(`Remove ${i.title}${i.saved ? " and its saved game" : ""}?`)) void library.remove(i.id).then(list, err); }))); }
+    ul.append(h("li", { className: "toolrow", style: "margin:6px 0" }, h("span", { textContent: `${i.title} · ${i.way.label}${i.saved ? " · saved" : ""}`, style: "flex:1 1 12rem;min-width:0;overflow-wrap:anywhere" }), btn(i.saved?.state ? "Continue" : "Play", () => void open(false).catch(err), "btn"), ...(tabs() ? [btn(tabLabel(), () => toTab(i, async () => { const f = i.preset ? undefined : await library.file(i.id); if (!i.preset && !f) throw new Error(`The file for ${i.title} is gone. Add it again: its saves are still here.`); await library.patch(i.id, { playedAt: Date.now() }); return { item: i, file: f }; }))] : []), ...(i.saved?.state ? [btn("Start over", () => void open(true).catch(err))] : []), ...(i.saved ? [btn("Download save", () => void library.saves(i.id).then((s) => { for (const [k, v] of Object.entries(s)) save(new Blob([v instanceof Uint8Array ? (v as Uint8Array<ArrayBuffer>) : JSON.stringify(v)]), `${i.title}.${{ state: "state", sram: "srm", files: "zip", webStore: "json" }[k] ?? k}`); }, err))] : []), btn("Remove", () => { if (live?.item.id !== i.id && confirm(`Remove ${i.title}${i.saved ? " and its saved game" : ""}?`)) void library.remove(i.id).then(list, err); }))); }
 }
 let ready = false;
 export function init() {
@@ -77,5 +94,14 @@ export function init() {
   const names = [...new Set(RETRO_SYSTEMS.flatMap((s) => s.bios?.files ?? []))]; const fw = $<HTMLInputElement>("laBios"); fw.onchange = async () => { const bad: string[] = []; for (const f of fw.files ?? []) { const n = names.find((x) => x.toLowerCase() === f.name.toLowerCase()); if (n) await library.addFirmware(n, f).catch(err); else bad.push(f.name); } fw.value = ""; say(bad.length ? `No system here uses a file named ${bad.join(", ")}.` : "Firmware added", bad.length > 0); };
   $("laSystems").textContent = RETRO_SYSTEMS.map((s) => s.label + (s.exts.length ? ` (${s.exts.map((e) => `.${e}`).join(" ")})` : "")).join(", ");
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void persist(false).catch(() => {}); }); window.addEventListener("beforeunload", (e) => { if (live?.s) e.preventDefault(); });
+  for (const n of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(n, isFull); document.addEventListener("keydown", (e) => { if (e.key === "Escape") { $("laPlayer").classList.remove("fill"); isFull(); } });
+  const token = /^#play=([\w-]+)$/.exec(location.hash)?.[1]; if (token && tabs()) void playHere(token);
   void list(); void reach().then((ok) => { if (!ok) say(BLOCKED); });
 }
+/** This tab was opened for one program: it shows the player alone, and starts when the other tab has saved. */
+async function playHere(token: string) {
+  const p = $("laPlayer"); p.classList.add("solo"); p.hidden = false; $("laStage").replaceChildren(h("p", { className: "note", id: "laState", textContent: "Waiting for the other tab to save" }));
+  const hand = await takeHand(token).catch(() => null); if (hand) { wineZip = hand.wineZip ?? wineZip; document.title = hand.item.title; await run(hand.item, hand.file, hand.fresh); return; }
+  history.replaceState(null, "", location.pathname + location.search); p.classList.remove("solo"); p.hidden = true; say("That program was already opened. Start it from the list.");
+}
+addEventListener("load", () => { if (location.hash.startsWith("#play=")) $("t-launch").click(); });

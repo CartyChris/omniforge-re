@@ -1,6 +1,6 @@
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { allWays, BOXEDWINE, dos83, dosConfig, ENGINE_FILES, engineFilesFor, identifyProgram, inspectFile, inspectInZip, loadEngineFiles, prepareLaunch, programsInZip, RETRO_SYSTEMS, sha256Hex, systemById, type LaunchWay } from "../src/index";
+import { allWays, BOXEDWINE, dos83, dosConfig, ENGINE_FILES, engineFilesFor, identifyProgram, inspectFile, inspectInZip, keyFor, loadEngineFiles, prepareLaunch, programsInZip, RETRO_SYSTEMS, sha256Hex, systemById, type LaunchWay } from "../src/index";
 
 const bytes = (n: number, ...at: [number, string | number[]][]) => { const b = new Uint8Array(n); for (const [o, v] of at) b.set(typeof v === "string" ? strToU8(v, true) : v, o); return b; };
 /** A minimal PE: MZ header, e_lfanew at 0x3c, machine, optional-header magic, subsystem. */
@@ -86,5 +86,14 @@ describe("launch: what the engine is given", () => {
   it("finds the web game's own start page, not one of its parts", async () => {
     const p = await prepareLaunch({ way: way("web"), name: "g.zip", file: blob(zipSync({ "g/docs/index.html": strToU8("d"), "g/index.html": strToU8("m"), "__MACOSX/index.html": strToU8("x") })) }, []); expect(p.options.entry).toBe("g/index.html");
     await expect(prepareLaunch({ way: way("web"), name: "g.zip", file: blob(zipSync({ "a.txt": strToU8("d") })) }, [])).rejects.toThrow(/no index\.html/);
+  });
+});
+
+describe("typing into a program", () => {
+  it("maps characters to the keys of a US keyboard, a phone's curly quotes included, and leaves out what it has no key for", () => {
+    expect(keyFor("a")).toEqual({ code: "KeyA", shift: false }); expect(keyFor("A")).toEqual({ code: "KeyA", shift: true }); expect(keyFor("7")).toEqual({ code: "Digit7", shift: false }); expect(keyFor("&")).toEqual({ code: "Digit7", shift: true });
+    expect(keyFor("\u201c")).toEqual({ code: "Quote", shift: true }); expect(keyFor("\u2014")).toEqual({ code: "Minus", shift: false }); expect(keyFor("\b")).toEqual({ code: "Backspace", shift: false }); expect(keyFor("\\")).toEqual({ code: "Backslash", shift: false });
+    for (const c of ["é", "漢", "🎮", "constructor"]) expect(keyFor(c)).toBeNull();
+    const all = [..." !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"].map((c) => { const k = keyFor(c)!; return `${k.code}${k.shift}`; }); expect(new Set(all).size).toBe(95); // every printable character, no two alike
   });
 });

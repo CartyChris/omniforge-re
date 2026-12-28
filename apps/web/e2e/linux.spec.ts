@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { noErrors, prepare, underProductionCsp } from "./helpers";
 
 const term = (page: Page) => page.getByTestId("linux-terminal").locator(".xterm-rows");

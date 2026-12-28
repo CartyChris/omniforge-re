@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { noErrors, prepare, underProductionCsp } from "./helpers";
 
 test("Sign in with OpenRouter (web): PKCE redirect, code exchange, key stored, models discovered, code removed from the URL", async ({ page }) => {

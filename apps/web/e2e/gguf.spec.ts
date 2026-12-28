@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { noErrors, prepare, underProductionCsp } from "./helpers";
 
 /** A real llama-architecture GGUF (random weights) written by llama.cpp's gguf-py — see fixtures/make-tiny-gguf.py. */

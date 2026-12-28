@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { build } from "esbuild";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { noErrors, prepare, underProductionCsp } from "./helpers";
 
 /*

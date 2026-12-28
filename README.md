@@ -36,6 +36,8 @@ Two apps, one engine and one project format:
 - **Launch:** run apps, games and whole operating systems inside the app, from your own files. In the browser: a PC emulator for
   old and small systems, 16/32-bit Windows programs through Wine, DOS, about 60 consoles and home computers, Flash and web games.
   Progress is saved and restored.
+- **Full screen and a tab of its own:** every launched program can fill the screen (on an iPhone, where pages have no full screen, it
+  fills the window) or move to a new tab, or a window in the Mac app, exactly as it stands. On a phone, "Type here" types into it.
 - **Launch in the Mac app** adds QEMU machines for 15 processor types with their screen in the app, and opens Windows programs
   (Wine, CrossOver, Whisky), installed emulators and Mac apps in their own windows, each after you approve it.
 

@@ -78,6 +78,11 @@ main h1[tabindex="-1"]:focus { outline: none; } /* focused by navigation only; i
 button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
 
 /* palettes that name a heading font set --font-heading (lib/themes); otherwise headings inherit as before. In base so utilities win. */
+/* A grid without columns of its own gets one that is never wider than the grid. The browser's default column grows with its longest line of text,
+   which pushed whole pages past the edge of a phone. In base, so every grid-cols-* utility still wins. */
+@layer base { .grid { grid-template-columns: minmax(0, 1fr); } }
+/* a long word, path or address breaks before it leaves its box; a file field shrinks with its column */
+@layer base { body { overflow-wrap: break-word; } input[type="file"] { max-width: 100%; } }
 @layer base { :where(h1, h2, h3) { font-family: var(--font-heading, inherit); } }
 
 /* ---------------- App backgrounds (components/fx/AppBackground.tsx, lib/backgrounds.ts) ----------------

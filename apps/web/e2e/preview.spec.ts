@@ -1,6 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "./test";
 import { animationsDone, mockModelSettings, mockProvider, noErrors, prepare, underProductionCsp } from "./helpers";
 
 /** AI Chat → live preview: generated files open in a sandboxed, interactive pane, are saved to the workspace, and can be steered mid-stream. */

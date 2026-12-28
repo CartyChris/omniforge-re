@@ -3,6 +3,14 @@ import type { LaunchPayload, LaunchSaves } from "./prepare.js";
 
 /** No allow-same-origin: the program can never reach this app's page, storage or cookies. */
 export const LAUNCH_SANDBOX = "allow-scripts allow-modals allow-pointer-lock";
+const PLAIN: Record<string, string> = { " ": "Space", "\n": "Enter", "\t": "Tab", "\b": "Backspace", "-": "Minus", "=": "Equal", "[": "BracketLeft", "]": "BracketRight", "\\": "Backslash", ";": "Semicolon", "'": "Quote", "`": "Backquote", ",": "Comma", ".": "Period", "/": "Slash" };
+const SHIFTED: Record<string, string> = { ")": "Digit0", "!": "Digit1", "@": "Digit2", "#": "Digit3", $: "Digit4", "%": "Digit5", "^": "Digit6", "&": "Digit7", "*": "Digit8", "(": "Digit9", _: "Minus", "+": "Equal", "{": "BracketLeft", "}": "BracketRight", "|": "Backslash", ":": "Semicolon", '"': "Quote", "~": "Backquote", "<": "Comma", ">": "Period", "?": "Slash" };
+/** The key that types a character on a US keyboard. A phone's curly quotes and long dashes count as the plain ones. */
+export function keyFor(ch: string): { code: string; shift: boolean } | null {
+  const c = ({ "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-", "\u00a0": " " } as Record<string, string>)[ch] ?? ch;
+  if (/^[a-z]$/i.test(c)) return { code: `Key${c.toUpperCase()}`, shift: c !== c.toLowerCase() }; if (/^\d$/.test(c)) return { code: `Digit${c}`, shift: false };
+  if (Object.hasOwn(PLAIN, c)) return { code: PLAIN[c]!, shift: false }; return Object.hasOwn(SHIFTED, c) ? { code: SHIFTED[c]!, shift: true } : null;
+}
 export interface SessionEvents { onStatus?(text: string): void; onStarted?(can: string[]): void; onError?(text: string): void; onExit?(): void; onLog?(text: string): void; onWebStore?(data: Record<string, string>): void }
 export class LaunchSession {
   private pending = new Map<string, { ok: (v: any) => void; no: (e: Error) => void; t: ReturnType<typeof setTimeout> }>(); private n = 0; private sent = false; can: string[] = [];
@@ -34,6 +42,9 @@ export class LaunchSession {
   run(cmd: "pause" | "resume" | "reset" | "lock"): Promise<void> { return this.ask(cmd); }
   key(code: string, down: boolean) { this.post({ type: "omniforge-launch-command", cmd: "key", code, down }); }
   async tap(...codes: string[]) { for (const c of codes) this.key(c, true); await new Promise((r) => setTimeout(r, 90)); for (const c of codes.reverse()) this.key(c, false); }
+  private typing: Promise<unknown> = Promise.resolve();
+  /** Types text as a US keyboard would, one key after another. Characters that keyboard has no key for are left out. */
+  type(text: string): Promise<unknown> { const keys = [...text].map(keyFor).filter((k) => k !== null); return (this.typing = this.typing.then(async () => { for (const k of keys) { if (k.shift) this.key("ShiftLeft", true); this.key(k.code, true); await new Promise((r) => setTimeout(r, 35)); this.key(k.code, false); if (k.shift) this.key("ShiftLeft", false); await new Promise((r) => setTimeout(r, 15)); } })); }
   focus() { this.frame.focus(); this.frame.contentWindow?.focus(); }
   dispose() { window.removeEventListener("message", this.on); for (const p of this.pending.values()) { clearTimeout(p.t); p.no(new Error("The program was closed")); } this.pending.clear(); }
 }

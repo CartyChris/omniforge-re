@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { noErrors, mockModelSettings, mockProvider, prepare } from "./helpers";
 
 const CSP_ORIGIN = "http://127.0.0.1:5174";

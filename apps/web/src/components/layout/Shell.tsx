@@ -120,7 +120,7 @@ function StatusChips() {
   const connected = bridgeState === "connected";
   const nProviders = new Set(models.map((m) => m.provider)).size;
   return (
-    <div className="hidden items-center gap-2 md:flex">
+    <div className="hidden shrink-0 items-center gap-2 whitespace-nowrap md:flex">
       <Tip label={settings.localOnly ? "Local-only mode: nothing is sent to cloud models or the hosted service" : "Cloud models allowed. Click to switch to local-only."} side="bottom">
         <button onClick={() => patchSettings({ localOnly: !settings.localOnly })} className={cn("flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition", settings.localOnly ? "border-ok/40 bg-ok/10 text-ok" : "border-line bg-surface text-muted hover:text-fg")}>
           <ShieldCheck className="size-3.5" />{settings.localOnly ? "Local-only" : "Cloud on"}
@@ -284,7 +284,7 @@ export function Shell() {
           <header className="glass glass-bar flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface/60 px-3 backdrop-blur sm:gap-3 sm:px-4">
             <div className="flex items-center gap-2 lg:hidden"><Logo className="size-7" /></div>
             <ProjectSwitcher />
-            <button onClick={() => setPalette(true)} className="mx-auto hidden h-9 w-full max-w-md items-center gap-2 rounded-lg border border-line bg-bg px-3 text-left text-sm text-faint transition hover:border-line-strong sm:flex" aria-label="Open command palette"><Search className="size-4" /><span className="flex-1 truncate">Analyze a URL or repo, or jump anywhere…</span><span className="flex gap-1"><Kbd>⌘</Kbd><Kbd>K</Kbd></span></button>
+            <button onClick={() => setPalette(true)} className="mx-auto hidden h-9 w-full min-w-0 max-w-md items-center gap-2 rounded-lg border border-line bg-bg px-3 text-left text-sm text-faint transition hover:border-line-strong sm:flex" aria-label="Open command palette"><Search className="size-4" /><span className="flex-1 truncate">Analyze a URL or repo, or jump anywhere…</span><span className="flex gap-1"><Kbd>⌘</Kbd><Kbd>K</Kbd></span></button>
             <div className="ml-auto flex items-center gap-2 sm:ml-0">
               <button onClick={() => setPalette(true)} className="grid h-9 w-9 place-items-center rounded-lg border border-line bg-surface text-muted sm:hidden" aria-label="Search"><Search className="size-4" /></button>
               <StatusChips /><JobsIndicator />

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { noErrors, prepare } from "./helpers";
 
 test("command palette searches across investigations and deep-links to the hit's tab", async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { noErrors, mockModelSettings, mockProvider, prepare } from "./helpers";
 
 test("workspace: edit with Monaco (local workers), sandboxed preview, checkpoint diff, persistence", async ({ page }) => {

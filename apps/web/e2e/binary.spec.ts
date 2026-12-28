@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { noErrors, prepare, underProductionCsp } from "./helpers";
 
 const fixture = (n: string) => readFileSync(new URL(`../../../packages/core/test/fixtures/binary/${n}`, import.meta.url));

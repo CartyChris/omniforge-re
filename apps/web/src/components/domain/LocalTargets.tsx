@@ -38,7 +38,7 @@ export function LocalTargets() {
     <Card className="border-dashed">
       <CardBody className="flex flex-wrap items-center gap-4">
         <div className="grid size-10 place-items-center rounded-xl bg-overlay text-muted"><Lock className="size-5" /></div>
-        <div className="min-w-0 flex-1"><p className="text-sm font-medium">Local folders, installed apps and binaries</p><p className="text-[13px] text-muted">Analysing apps on your computer (macOS .app bundles, .asar, APK/JAR, Mach-O/ELF/PE, WASM) and REA deep analysis need the OmniForge desktop app. Browsers can't read your disk without a helper.</p></div>
+        <div className="min-w-0 flex-1 basis-56"><p className="text-sm font-medium">Local folders, installed apps and binaries</p><p className="text-[13px] text-muted">Analysing apps on your computer (macOS .app bundles, .asar, APK/JAR, Mach-O/ELF/PE, WASM) and REA deep analysis need the OmniForge desktop app. Browsers can't read your disk without a helper.</p></div>
         <Button variant="secondary" onClick={() => nav("/integrations")}>Set up desktop app</Button>
       </CardBody>
     </Card>

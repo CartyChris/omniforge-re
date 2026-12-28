@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { chromium, expect, test, type Page } from "@playwright/test";
+import { chromium, expect, test, type Page } from "./test";
 import { noErrors, prepare, underProductionCsp } from "./helpers";
 
 const UI_TOKEN = "ui-token-for-e2e-0123456789abcdef";

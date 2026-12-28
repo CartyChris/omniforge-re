@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { noErrors, prepare } from "./helpers";
 
 async function analyse(page: Page, url: string) {

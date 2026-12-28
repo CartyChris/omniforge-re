@@ -174,7 +174,7 @@ function EspFlasher({ port, busyPort, onBeforeFlash, term }: { port: Port | null
       <CardBody className="space-y-3">
         <p className="text-[13px] text-muted">Writes a firmware image over the serial port with <a className="underline" href="https://github.com/espressif/esptool-js" target="_blank" rel="noreferrer">esptool-js</a> (Espressif, Apache-2.0), loaded only when you flash. Use 0x0 for a merged image, 0x10000 for an Arduino/ESP-IDF app. Hold BOOT while connecting if the board does not enter download mode by itself.</p>
         <div className="flex flex-wrap items-end gap-2">
-          <label className="space-y-1"><span className="block text-xs text-muted">Firmware (.bin)</span><input aria-label="Firmware file" type="file" accept=".bin,application/octet-stream" className="block text-xs" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+          <label className="space-y-1"><span className="block text-xs text-muted">Firmware (.bin)</span><input aria-label="Firmware file" type="file" accept=".bin,application/octet-stream" className="block w-full min-w-0 text-xs" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
           <label className="space-y-1"><span className="block text-xs text-muted">Flash address</span><Input aria-label="Flash address" className="w-32 font-mono" value={addr} onChange={(e) => setAddr(e.target.value)} /></label>
           <Button variant="primary" loading={state === "flashing"} disabled={!port || !file || !addrOk} onClick={flash} title={!port ? "Connect a board first" : undefined}>Flash</Button>
         </div>

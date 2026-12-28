@@ -3,7 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "./test";
+import { layoutProblems, SIZES } from "./layout";
 import { BACKGROUNDS } from "../src/lib/backgrounds";
 import { zipSync, strToU8 } from "fflate";
 import { engines, nesRom, noErrors, prepare } from "./helpers";
@@ -412,6 +413,32 @@ test("work is kept: a half-typed message and the whole conversation come back af
 });
 
 const WEB_GAME = zipSync({ "g/index.html": strToU8(`<h1 id=t>loading</h1><script type=module src="m.js"></script>`), "g/m.js": strToU8(`localStorage.n=Number(localStorage.n||0)+1; const out=await new Promise(r=>{addEventListener("securitypolicyviolation",e=>r(e.blockedURI.includes("example.com")?"blocked":"?"));const i=new Image();i.onload=i.onerror=()=>setTimeout(()=>r("open"),500);i.src="https://example.com/x.png";}); let page="hidden"; try{ parent.document.title; page="visible"; }catch{} t.textContent=["plays "+localStorage.n,out,page].join(" | ");`) });
+/** The PC's text is drawn, not written, so it is read from the machine inside the player's frame. */
+const saysPc = (page: Page, t: string) => expect.poll(async () => { for (const f of page.frames().slice(1)) { const x = await f.evaluate(() => (window as any).vm?.screen_adapter?.get_text_screen?.().join("\n") ?? "").catch(() => ""); if (x) return x; } return ""; }, { timeout: 30_000 }).toContain(t);
+/** Measured against the stage inside the frame. */
+const inFrame = async (page: Page, where: string) => expect(async () => { const b = (await page.locator("#laFrame").boundingBox())!; const c = await page.frameLocator("#laFrame").locator("canvas").first().evaluate((e) => { const r = e.getBoundingClientRect(); const st = document.getElementById("stage")!; return { W: st.clientWidth, H: st.clientHeight, x: r.x, y: r.y, w: r.width, h: r.height }; }); const say = `${where} ${JSON.stringify({ b, c })}`; expect(Math.abs(b.width - c.W) + Math.abs(b.height - c.H), say).toBeLessThan(2.1); expect(Math.abs(c.x + c.w / 2 - c.W / 2), say).toBeLessThan(2); expect(Math.abs(c.y + c.h / 2 - c.H / 2), say).toBeLessThan(2); expect(Math.min(c.W - c.w, c.H - c.h), say).toBeGreaterThan(-1); expect(Math.min(c.W - c.w, c.H - c.h), say).toBeLessThan(3); }).toPass({ timeout: 8_000 });
+
+test("layout: every tab of the portable file fits every window size", async ({ page }) => {
+  await hermetic(page); await page.goto(url()); const bad: string[] = [];
+  for (const t of await page.getByRole("tab").all()) { if (!(await t.isVisible())) continue; const name = await t.innerText(); await t.click(); for (const [size, v] of Object.entries(SIZES)) { await page.setViewportSize(v); await page.waitForTimeout(80); for (const x of await layoutProblems(page)) bad.push(`${x} [${name}, ${size}]`); } await page.setViewportSize(SIZES.phone); }
+  expect(bad).toEqual([]);
+});
+test.describe(() => {
+// scale 1: Chromium lays out a frame that has a process of its own at half size when a scale of 2 is only emulated (a bare page shows it too; a real scale does not)
+test.use({ deviceScaleFactor: 1 });
+test("launch: in the portable file the screen is centred, fills the window on request, and moves to a new tab", async ({ page, context }) => {
+  await hermetic(page); await engines(page); await page.goto(url()); await page.getByRole("tab", { name: "Launch" }).click(); await page.locator("#laPresets").getByRole("button", { name: "MikeOS" }).click(); await saysPc(page, "Welcome to MikeOS");
+  for (const [n, v] of Object.entries(SIZES)) { await page.setViewportSize(v); await inFrame(page, n); expect(await layoutProblems(page), n).toEqual([]); if (process.env.SHOTS) { await page.locator("#laPlayer").scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.SHOTS}/portable-page-${n.replaceAll(" ", "-")}.png` }); } }
+  await page.locator("#laFull").click(); await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe("laPlayer"); await inFrame(page, "full screen"); await expect(page.locator("#laFull")).toHaveText("Leave full screen"); await page.locator("#laFull").click(); await expect(page.locator("#laFull")).toHaveText("Full screen");
+  await page.evaluate(() => Object.defineProperty(document, "fullscreenEnabled", { value: false })); await page.locator("#laFull").click(); // as on an iPhone
+  for (const [n, v] of Object.entries(SIZES)) { await page.setViewportSize(v); await inFrame(page, `${n}, filling`); const b = (await page.locator("#laPlayer").boundingBox())!; expect([b.x, b.y, b.width, b.height], n).toEqual([0, 0, v.width, v.height]); expect(await page.evaluate(() => [[3, 3], [innerWidth - 3, 3], [3, innerHeight - 3], [innerWidth - 3, innerHeight - 3]].every(([x, y]) => document.getElementById("laPlayer")!.contains(document.elementFromPoint(x!, y!)))), `${n}: nothing over it`).toBe(true); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/portable-${n.replaceAll(" ", "-")}.png` }); expect(await layoutProblems(page, "#laPlayer"), n).toEqual([]); }
+  await page.locator("#laFull").click(); await page.setViewportSize(SIZES.laptop); context.on("page", (p) => void hermetic(p).then(() => engines(p)));
+  const [tab] = await Promise.all([context.waitForEvent("page"), page.locator("#laBar").getByRole("button", { name: "Open in a new tab" }).click()]);
+  await saysPc(tab, "MikeOS"); await inFrame(tab, "new tab"); await expect(page.locator("#laPlayer")).toBeHidden(); const v = tab.viewportSize()!, b = (await tab.locator("#laPlayer").boundingBox())!; expect([b.width, b.height]).toEqual([v.width, v.height]);
+  await Promise.all([tab.waitForEvent("close"), tab.locator("#laBar").getByRole("button", { name: "Close" }).click()]);
+});
+});
+
 test("launch: the portable file runs a console game, an operating system and a web game on a phone, and keeps their saves", async ({ page }) => {
   const errors = await hermetic(page); await engines(page); await page.goto(url()); await page.getByRole("tab", { name: "Launch" }).click();
   expect((await page.locator("#laDrop").boundingBox())!.y, "on a phone the tool comes before the chat settings").toBeLessThan(500);
@@ -420,8 +447,8 @@ test("launch: the portable file runs a console game, an operating system and a w
   await open("game.zip", WEB_GAME); await started(); await expect(frame.locator("#t")).toHaveText("plays 1 | blocked | hidden"); await page.waitForTimeout(1000); await close();
   await page.locator("#laList").getByRole("button", { name: "Play" }).click(); await started(); await expect(frame.locator("#t")).toHaveText("plays 2 | blocked | hidden"); await close();
   await open("red.nes", nesRom()); await started(); await page.locator("#laBar").getByRole("button", { name: "Save" }).click(); await expect(page.locator("#laNote")).toHaveText("Saved"); await close();
-  await page.locator("#laPresets").getByRole("button", { name: "MikeOS" }).click(); await started(); await expect(frame.locator("#screen")).toContainText("Welcome to MikeOS", { timeout: 30_000 });
-  await page.locator("#laKeys").getByRole("button", { name: "Enter" }).tap(); await expect(frame.locator("#screen")).toContainText("KERNEL.BIN"); await close();
+  await page.locator("#laPresets").getByRole("button", { name: "MikeOS" }).click(); await started(); await saysPc(page, "Welcome to MikeOS");
+  await page.locator("#laKeys").getByRole("button", { name: "Enter" }).tap(); await saysPc(page, "KERNEL.BIN"); await close();
   await expect(page.locator("#laList li")).toHaveCount(3); noErrors(errors);
 });
 test("launch in the Claude artifact: with other hosts refused, web games run and the engines say why they cannot", async ({ page }) => {

@@ -2394,7 +2394,7 @@ dependencies = [
 
 [[package]]
 name = "omniforge-re"
-version = "1.11.0"
+version = "1.12.0"
 dependencies = [
  "keyring",
  "rand",

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { noErrors, mockModelSettings, mockProvider, prepare } from "./helpers";
 
 const UI_TOKEN = "ui-token-for-e2e-0123456789abcdef";

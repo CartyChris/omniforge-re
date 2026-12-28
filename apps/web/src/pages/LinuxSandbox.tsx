@@ -261,7 +261,7 @@ export default function LinuxSandbox() {
       <Card><CardBody className="flex flex-wrap items-center gap-2 p-3">
         <Download className="size-4 text-muted" aria-hidden />
         <span className="text-sm">Download from the VM</span>
-        <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); void download(); }}>
+        <form className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap" onSubmit={(e) => { e.preventDefault(); void download(); }}>
           <Input aria-label="Path in the VM to download" className="h-8 min-w-0 flex-1" placeholder="/root/work/output.tar or a name in /root/work" value={dlPath} onChange={(e) => setDlPath(e.target.value)} />
           <Button size="xs" type="submit" variant="secondary" disabled={!ready || busy || !dlPath.trim()}>Download</Button>
         </form>

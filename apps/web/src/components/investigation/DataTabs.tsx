@@ -104,7 +104,7 @@ export function FeaturesTab({ inv }: { inv: Investigation }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3"><Filter value={q} onChange={setQ} placeholder="Filter features…" /><Segmented size="sm" value={cat} onChange={setCat} options={[{ value: "all", label: "All" }, ...cats.slice(0, 6).map((c) => ({ value: c, label: c }))]} className="max-w-full overflow-x-auto" /></div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{rows.map((f) => <Card key={f.id} interactive onClick={() => setSel(f)} className="space-y-2.5 p-4"><div className="flex items-start justify-between gap-2"><h3 className="text-sm font-semibold">{f.name}</h3><KindBadge kind={f.provenance} /></div><p className="line-clamp-3 text-[13px] text-muted">{f.description}</p><div className="flex items-center justify-between"><Badge>{f.category}</Badge><ConfidenceBar value={f.confidence} /></div></Card>)}</div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{rows.map((f) => <Card key={f.id} interactive onClick={() => setSel(f)} className="space-y-2.5 p-4"><div className="flex items-start justify-between gap-2"><h3 className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{f.name}</h3><KindBadge kind={f.provenance} /></div><p className="line-clamp-3 text-[13px] text-muted">{f.description}</p><div className="flex items-center justify-between"><Badge>{f.category}</Badge><ConfidenceBar value={f.confidence} /></div></Card>)}</div>
       <FeatureDialog inv={inv} f={sel} onClose={() => setSel(null)} />
     </div>
   );

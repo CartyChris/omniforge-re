@@ -1,16 +1,20 @@
 /** A virtual machine's live screen (VNC through the desktop engine). Loaded only when a machine is opened. */
 import { useEffect, useRef, useState } from "react";
-import { Expand, Keyboard, Pause, Play, Power, RotateCcw, Square, X } from "lucide-react";
+import { ExternalLink, Keyboard, Pause, Play, Power, RotateCcw, Square, X } from "lucide-react";
 import RFB from "@novnc/novnc";
 import { Button } from "@/components/ui/primitives";
 import { wsUrl } from "@/lib/hostterm";
 import type { Bridge } from "@/lib/bridge";
 import { host, type Machine, type ScreenTicket } from "@/lib/launch/host";
-import { Tool } from "./Player";
+import { useFullScreen } from "@/lib/launch/useFullScreen";
+import { openTab, tabLabel } from "@/lib/launch/tab";
+import { cn } from "@/lib/utils";
+import { Bar, COVER, FullTool, STAGE, Tool, useMedia } from "./Player";
 
-export default function Screen({ bridge, machine, first, onClose, onChanged }: { bridge: Bridge; machine: Machine; first?: ScreenTicket; onClose: () => void; onChanged: () => void }) {
+export default function Screen({ bridge, machine, first, alone, onClose, onChanged }: { bridge: Bridge; machine: Machine; first?: ScreenTicket; alone?: boolean; onClose: () => void; onChanged: () => void }) {
   const el = useRef<HTMLDivElement>(null); const box = useRef<HTMLElement>(null); const rfb = useRef<RFB | null>(null); const ticket = useRef(first);
   const [state, setState] = useState<"connecting" | "open" | "lost">("connecting"); const [run, setRun] = useState(machine.state); const [note, setNote] = useState(""); const [attempt, setAttempt] = useState(0); const [log, setLog] = useState("");
+  const { cover, full, big, toggle } = useFullScreen(box, alone); const side = useMedia("(orientation: landscape) and (max-height: 500px)") && big;
   useEffect(() => {
     let on = true; let again: ReturnType<typeof setTimeout>;
     void (async () => {
@@ -25,10 +29,11 @@ export default function Screen({ bridge, machine, first, onClose, onChanged }: {
   }, [attempt, machine.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (a: string) => { setNote(""); try { setRun((await host.action(bridge, machine.id, a)).state); onChanged(); } catch (e) { setNote((e as Error).message); } rfb.current?.focus(); };
   return (
-    <section ref={box} aria-label={`${machine.name} screen`} className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface">
-      <header className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
-        <h2 className="mr-auto min-w-0 truncate text-sm font-medium">{machine.name}</h2>
-        <span aria-live="polite" className="text-[13px] text-muted">{note || (run === "exited" ? "Turned off" : state === "open" ? (run === "paused" ? "Paused" : "Running") : state === "connecting" ? "Connecting" : "Reconnecting")}</span>
+    <section ref={box} aria-label={`${machine.name} screen`} className={cn("flex overflow-hidden bg-surface", side ? "flex-row" : "flex-col", big ? "size-full" : "rounded-xl border border-line", cover && COVER)}>
+      <Bar side={side} title={machine.name} note={note || (run === "exited" ? "Turned off" : state === "open" ? (run === "paused" ? "Paused" : "Running") : state === "connecting" ? "Connecting" : "Reconnecting")} window={<>
+        {!alone && <Tool label={tabLabel()} onClick={() => void openTab(machine.name, () => `#/play/vm/${machine.id}`, async () => null, onClose).catch((e: Error) => setNote(e.message))}><ExternalLink /></Tool>}
+        <FullTool full={full} alone={alone} onClick={() => void toggle()} />
+        <Tool label="Hide the screen (the machine keeps running)" onClick={onClose}><X /></Tool></>}>
         {run !== "exited" && <>
           <Tool label="Send Ctrl+Alt+Del" onClick={() => { rfb.current?.sendCtrlAltDel(); rfb.current?.focus(); }}><Keyboard /></Tool>
           <Tool label={run === "paused" ? "Resume" : "Pause"} onClick={() => void act(run === "paused" ? "resume" : "pause")}>{run === "paused" ? <Play /> : <Pause />}</Tool>
@@ -37,10 +42,8 @@ export default function Screen({ bridge, machine, first, onClose, onChanged }: {
           {machine.hasCdrom && <Button size="xs" variant="ghost" onClick={() => void act("eject")}>Eject CD</Button>}
           <Tool label="Turn off now" onClick={() => { if (confirm("Turn the machine off now? Work that is not saved inside it is lost.")) void host.close(bridge, machine.id).then(() => { onChanged(); onClose(); }, (e: Error) => setNote(e.message)); }}><Square /></Tool>
         </>}
-        <Tool label="Full screen" onClick={() => void box.current?.requestFullscreen?.()}><Expand /></Tool>
-        <Tool label="Hide the screen (the machine keeps running)" onClick={onClose}><X /></Tool>
-      </header>
-      <div className="relative bg-black" style={{ aspectRatio: "4 / 3", maxHeight: "calc(100dvh - 11rem)" }}>
+      </Bar>
+      <div className="relative min-h-0 min-w-0 flex-1 bg-black" style={big ? undefined : STAGE}>
         <div ref={el} className="absolute inset-0" data-testid="vm-screen" />
         {run === "exited" && <div className="absolute inset-0 grid place-items-center bg-black/85 p-6 text-sm text-white"><div className="max-w-lg space-y-2"><p>The machine is off.</p>{log && <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs text-white/80">{log}</pre>}</div></div>}
       </div>

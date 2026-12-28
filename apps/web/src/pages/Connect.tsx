@@ -191,7 +191,7 @@ export default function ConnectPage() {
         {envKeys && !envKeys.length && <p className="text-xs text-muted" data-testid="connect-env-status">No known API key variables were found in your shell environment.</p>}
         {envKeys && envKeys.length > 0 && <>
           <ul className="space-y-1.5" aria-label="Environment keys">{envKeys.map((k) => { const preset = presetForEnvKey(k.name, k.provider); const can = k.present && !!preset; return <li key={k.name} className="flex flex-wrap items-center gap-2 text-[13px]" data-testid="env-key">
-            <label className="flex min-w-0 items-center gap-2"><Checkbox aria-label={`Import ${k.name}`} disabled={!can} checked={chosen.has(k.name)} onCheckedChange={(v) => setChosen((cur) => { const n = new Set(cur); if (v) n.add(k.name); else n.delete(k.name); return n; })} /><code className="font-mono text-[12px]">{k.name}</code></label>
+            <label className="flex min-w-0 items-center gap-2"><Checkbox aria-label={`Import ${k.name}`} disabled={!can} checked={chosen.has(k.name)} onCheckedChange={(v) => setChosen((cur) => { const n = new Set(cur); if (v) n.add(k.name); else n.delete(k.name); return n; })} /><code className="min-w-0 font-mono text-[12px] [overflow-wrap:anywhere]">{k.name}</code></label>
             {k.masked && <code className="font-mono text-xs text-faint">{k.masked}</code>}
             <span className="text-xs text-muted">{!k.present ? "not set" : preset ? `→ ${presetLabel(preset)}` : "no matching provider"}</span>
           </li>; })}</ul>

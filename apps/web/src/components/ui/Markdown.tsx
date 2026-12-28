@@ -7,7 +7,7 @@ function inl(nodes: Inline[], k = ""): ReactNode[] {
   return nodes.map((n, i) => {
     const key = `${k}${i}`;
     if (n.t === "text") return <Fragment key={key}>{n.v}</Fragment>;
-    if (n.t === "code") return <code key={key} className="rounded bg-elevated px-1 py-0.5 font-mono text-[0.85em]">{n.v}</code>;
+    if (n.t === "code") return <code key={key} className="rounded bg-elevated px-1 py-0.5 font-mono text-[0.85em] [overflow-wrap:anywhere]">{n.v}</code>;
     if (n.t === "strong") return <strong key={key} className="font-semibold text-fg">{inl(n.c, key)}</strong>;
     if (n.t === "em") return <em key={key}>{inl(n.c, key)}</em>;
     const external = /^https?:/i.test(n.href);

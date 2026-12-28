@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { strFromU8, unzipSync } from "fflate";
-import { expect, test, type Download, type Route } from "@playwright/test";
+import { expect, test, type Download, type Route } from "./test";
 import { mockModelSettings, mockProvider, noErrors, prepare } from "./helpers";
 
 const say = (route: Route, text: string) => route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" },

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "./test";
 import { mockModelSettings, mockProvider, noErrors, prepare } from "./helpers";
 
 /** Paste and drop anything into every prompt box: screenshots arrive at the provider as image parts, text files as fenced text. */

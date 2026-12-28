@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "./test";
 import { mockModelSettings, mockProvider, noErrors, prepare, underProductionCsp } from "./helpers";
 
 // Every test boots a real Linux kernel (unkernel, WebAssembly) in the page: nothing here is mocked except the AI model.

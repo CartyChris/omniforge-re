@@ -314,3 +314,12 @@ regex, Mach-O speed and worker-cancel fixes were not mutated.
 
 ## Known gaps / not done
 See FEATURES.md rows marked N or P. Blocked by environment: Vercel deploy to the user's account (connector bound to another team); Apple signing (no certificate); live cloud-model and OSV.dev calls (no keys / egress).
+
+## 1.12: fits every screen, full screen, new tab
+- Reported from an iPhone: the Launch picture was off-centre and cropped, had black stripes, and took 40% of the width sideways; Launch and Workspace panned sideways. The old width test measured the document, but pages scroll inside `<main>`, so it could never fail. New checker measures `<main>`, text against its boxes, and silent cuts: 26 of 26 pages failed on the old code.
+- Shared causes, fixed once: a grid without columns grows with its longest line (base rule `minmax(0, 1fr)`), segmented controls did not wrap, header chips did, file fields and long words had no limit.
+- PC engine: v86 drew text as HTML in the phone's fallback font (uneven rows, hence the stripes) and scaled a box that started off-centre. Now drawn on a canvas with the PC's font and sized by the page. The stage used `aspect-ratio` with a `max-height`, which Safari satisfies by narrowing the box; now it has a height.
+- Found by the new checks, not reported: DOS and console pictures grew taller than their box when a phone was turned (the frame's implicit grid row grew with the canvas).
+- A frame that said it was half its size on an emulated phone looked like our bug and is not: Chromium does this to a frame with its own process when a scale of 2 is only emulated. Shown with a real scale of 2 (668 drawn, 668 reported). That test runs at scale 1.
+- New tab: the tab opens on the click itself (browsers allow it only then) and waits; the first page saves, leaves the program in the library's database, and only then closes its own. The new page does not start the app: its recovery would mark the first page's work as interrupted.
+- The desktop shell was compiled and run on Linux: a settings address was refused, the program window opened at its page, the keychain was refused to it. Its engine was a stand-in there.

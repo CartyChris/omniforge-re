@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "./test";
 import { animationsDone, mockModelSettings, mockProvider, noErrors, prepare, underProductionCsp } from "./helpers";
 
 /**

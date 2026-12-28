@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { BACKGROUNDS } from "../src/lib/backgrounds";
 import { bgFrames, bgRendererOf, bgStrayPixels, chooseBackground, noErrors, prepare, watchCsp } from "./helpers";
 

@@ -1,10 +1,11 @@
 /** Programs the user added, their files and their saved games. Kept in a database of their own: a disk image can be larger than everything else in the app together. */
 import { useEffect, useState } from "react";
-import { createStore, del, get, set, update } from "idb-keyval";
+import { createStore, del, get, keys, set, update } from "idb-keyval";
 import { sha256Hex, type LaunchSaves, type LaunchSettings, type LaunchWay } from "@omniforge/core";
 import { reportStorageProblem } from "@/lib/storage";
 
 export interface LaunchItem { id: string; name: string; size: number; title: string; way: LaunchWay; settings: LaunchSettings; addedAt: number; playedAt: number; /** A program that comes with an engine: nothing is stored for it but its saves. */ preset?: string; /** What is saved, so the list need not read the saves themselves. */ saved?: { at: number; state: boolean; game: boolean } }
+export interface Hand { item: LaunchItem; /** Only when the library has no copy of it. */ file?: Blob; discs?: { media: "cdrom" | "disk" | "floppy"; name: string; file: Blob }[]; fresh?: boolean; /** The Wine download, which the single-file version keeps only while it is open. */ wineZip?: File; at?: number }
 const store = createStore("omniforge-launch", "kv");
 const ITEMS = "items", FIRMWARE = "firmware";
 const listeners = new Set<() => void>(); const changed = () => listeners.forEach((f) => f());
@@ -36,12 +37,18 @@ export const library = {
   },
   async dropState(id: string) { await update<LaunchSaves>(`save.${id}`, (cur = {}) => { const { state: _old, ...rest } = cur; return rest; }, store); },
   async remove(id: string) { await guarded("items", () => update<LaunchItem[]>(ITEMS, (cur = []) => cur.filter((x) => x.id !== id), store)); await del(`file.${id}`, store); await del(`save.${id}`, store); changed(); },
+  /** Leaves a program for the page that is being opened for it. One that nobody came for is dropped the next time. */
+  async hand(token: string, h: Hand) {
+    for (const k of await keys<string>(store)) if (String(k).startsWith("hand.")) { const old = await get<Hand>(k, store); if (!old?.at || Date.now() - old.at > 600_000) await del(k, store); }
+    const file = h.file && !(await get<Blob>(`file.${h.item.id}`, store)) ? h.file : undefined; await guarded("hand", () => set(`hand.${token}`, { ...h, file, at: Date.now() }, store));
+  },
+  async take(token: string): Promise<Hand | null> { const h = await get<Hand>(`hand.${token}`, store); if (!h) return null; await del(`hand.${token}`, store); return { ...h, file: h.file ?? (await get<Blob>(`file.${h.item.id}`, store)) }; },
   firmware: async (): Promise<Record<string, Blob>> => (await get<Record<string, Blob>>(FIRMWARE, store)) ?? {},
   async addFirmware(name: string, file: Blob) { await guarded("firmware", () => update<Record<string, Blob>>(FIRMWARE, (cur = {}) => ({ ...cur, [name]: file }), store)); changed(); },
   async removeFirmware(name: string) { await update<Record<string, Blob>>(FIRMWARE, (cur = {}) => { const { [name]: _gone, ...rest } = cur; return rest; }, store); changed(); },
 };
 export function useLibrary() {
   const [items, setItems] = useState<LaunchItem[] | null>(null); const [firmware, setFirmware] = useState<string[]>([]);
-  useEffect(() => { let on = true; const load = () => { void library.list().then((x) => on && setItems(x), () => on && setItems([])); void library.firmware().then((f) => on && setFirmware(Object.keys(f)), () => {}); }; load(); listeners.add(load); return () => { on = false; listeners.delete(load); }; }, []);
+  useEffect(() => { let on = true; const load = () => { void library.list().then((x) => on && setItems(x), () => on && setItems([])); void library.firmware().then((f) => on && setFirmware(Object.keys(f)), () => {}); }; load(); listeners.add(load); window.addEventListener("focus", load); return () => { on = false; listeners.delete(load); window.removeEventListener("focus", load); }; }, []);
   return { items, firmware };
 }

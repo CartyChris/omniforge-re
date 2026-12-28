@@ -72,7 +72,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
     const btns = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")]; const at = btns.indexOf(e.target as HTMLButtonElement); if (at < 0) return;
     e.preventDefault(); const i = (at + step + btns.length) % btns.length; btns[i]!.focus(); onChange(options[i]!.value);
   };
-  return <div role="radiogroup" onKeyDown={onKey} className={cn("inline-flex rounded-lg border border-line bg-bg p-0.5", className)}>{options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.title} onClick={() => onChange(o.value)} className={cn("rounded-md font-medium transition", size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-[13px]", value === o.value ? "bg-overlay text-fg shadow-sm" : "text-muted hover:text-fg")}>{o.label}</button>)}</div>;
+  return <div role="radiogroup" onKeyDown={onKey} className={cn("inline-flex max-w-full flex-wrap rounded-lg border border-line bg-bg p-0.5", className)}>{options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} title={o.title} onClick={() => onChange(o.value)} className={cn("rounded-md font-medium transition", size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-[13px]", value === o.value ? "bg-overlay text-fg shadow-sm" : "text-muted hover:text-fg")}>{o.label}</button>)}</div>;
 }
 export function CopyButton({ text, label = "Copy", className }: { text: string; label?: string; className?: string }) {
   const [done, setDone] = React.useState(false);

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { animationsDone, mockModelSettings, mockProvider, noErrors, prepare } from "./helpers";
 
 type Call = { method: string; path: string; body: any };

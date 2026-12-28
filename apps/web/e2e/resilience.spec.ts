@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { noErrors, prepare } from "./helpers";
 
 /** Things that used to lose work or break the app: two tabs on one project, a damaged backup, a page file missing after a deploy. */

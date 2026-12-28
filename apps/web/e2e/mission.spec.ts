@@ -3,7 +3,7 @@
  * (fixtures/mock-llm.mjs → e2Script). The mock is a plumbing stand-in: it follows the mission ledger it is shown, quotes one
  * real and one fabricated sentence when asked to cite, and its judge passes what it is asked to check.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { mockModelSettings, mockProvider, noErrors, prepare } from "./helpers";
 
 async function open(page: Page, prefs?: Record<string, unknown>) {

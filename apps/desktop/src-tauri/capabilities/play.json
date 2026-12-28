@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "play",
+  "description": "A window that shows one launched program. It may reach the local engine (which serves the program's isolated frame), leave a log line, and close itself after saving. No keychain, folders or links.",
+  "windows": ["play-*"],
+  "permissions": ["core:event:default", "core:window:allow-destroy", "allow-bridge-info", "allow-log-event"]
+}

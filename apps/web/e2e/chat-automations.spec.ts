@@ -1,4 +1,4 @@
-import { expect, test, type Route } from "@playwright/test";
+import { expect, test, type Route } from "./test";
 import { mockModelSettings, mockProvider, noErrors, prepare } from "./helpers";
 
 /** The AI Chat orchestrator driving OmniForge's own automations: stack guide, Code Runners, the workspace secret scan, and a

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { strToU8, zipSync } from "fflate";
 import { mockModelSettings, mockProvider, noErrors, prepare } from "./helpers";
 

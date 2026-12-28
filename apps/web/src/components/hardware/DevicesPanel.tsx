@@ -173,7 +173,7 @@ export function BluetoothPanel() {
               <li key={ch.uuid} className="flex flex-wrap items-center gap-2"><span className="font-mono text-[11px] text-muted">{ch.uuid}</span><span className="text-[11px] text-faint">{ch.props.join(", ")}</span>
                 {ch.props.includes("read") && <Button size="xs" variant="ghost" onClick={() => read(s, ch)}>Read</Button>}
                 {(ch.props.includes("notify") || ch.props.includes("indicate")) && <Button size="xs" variant={ch.notifying ? "soft" : "ghost"} onClick={() => notify(s, ch)}>{ch.notifying ? "Stop notify" : "Notify"}</Button>}
-                {ch.value && <code className="text-[11px]" data-testid="gatt-value">{Array.from(ch.value, (b) => hexByte(b)).join(" ")} {/^[\x20-\x7e]*$/.test(new TextDecoder().decode(ch.value)) ? `“${new TextDecoder().decode(ch.value)}”` : ""}{ch.value.length === 1 ? ` (${ch.value[0]})` : ""}</code>}
+                {ch.value && <code className="text-[11px] [overflow-wrap:anywhere]" data-testid="gatt-value">{Array.from(ch.value, (b) => hexByte(b)).join(" ")} {/^[\x20-\x7e]*$/.test(new TextDecoder().decode(ch.value)) ? `“${new TextDecoder().decode(ch.value)}”` : ""}{ch.value.length === 1 ? ` (${ch.value[0]})` : ""}</code>}
               </li>
             ))}</ul></li>
         ))}</ul>}

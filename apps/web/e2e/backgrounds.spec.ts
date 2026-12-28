@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./test";
 import { BACKGROUNDS } from "../src/lib/backgrounds";
 import { SCENE_PAIRS, themeById } from "../src/lib/themes";
 import { CSP_ORIGIN, bgFrames as frames, bgLayer as layer, bgRendererOf as rendererOf, bgStrayPixels as strayPixels, chooseBackground as chooseInSettings, noErrors, prepare, watchCsp } from "./helpers";

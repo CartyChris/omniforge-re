@@ -4,7 +4,7 @@
  * gate + command-risk judge, Juice-1 (MagicPath) designs, and orchestrator-defined agents in AI Chat.
  * Only third-party services are mocked: TypeSafe and Juice via the browser's /api/forward request (whose shape is asserted).
  */
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page, type Route } from "./test";
 import { mockModelSettings, mockProvider, noErrors, prepare } from "./helpers";
 
 type Msg = { role: string; content: string; tool_call_id?: string };

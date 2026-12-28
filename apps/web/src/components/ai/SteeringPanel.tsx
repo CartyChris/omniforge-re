@@ -88,7 +88,7 @@ export function SteeringPanel({ scopeId, scopeLabel = "This chat", className, al
           {(cur.notes?.length || (scoped && inherited.notes?.length)) ? (
             <ul className="flex flex-wrap gap-1.5" aria-label="Steering notes">
               {scoped && inherited.notes?.map((n) => <li key={`g:${n}`} className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted" title="From the default for all chats">{n}</li>)}
-              {cur.notes?.map((n, i) => <li key={`${i}:${n}`} className="flex items-center gap-1 rounded-full border border-line bg-bg py-0.5 pl-2.5 pr-1 text-xs text-fg">{n}<button type="button" aria-label={`Remove note ${n}`} className="grid size-5 place-items-center rounded-full text-muted hover:bg-overlay hover:text-fg" onClick={() => set({ notes: cur.notes!.filter((_, j) => j !== i) })}><X className="size-3" /></button></li>)}
+              {cur.notes?.map((n, i) => <li key={`${i}:${n}`} className="flex max-w-full items-center gap-1 rounded-2xl border border-line bg-bg py-0.5 pl-2.5 pr-1 text-xs text-fg"><span className="min-w-0 [overflow-wrap:anywhere]">{n}</span><button type="button" aria-label={`Remove note ${n}`} className="grid size-5 shrink-0 place-items-center rounded-full text-muted hover:bg-overlay hover:text-fg" onClick={() => set({ notes: cur.notes!.filter((_, j) => j !== i) })}><X className="size-3" /></button></li>)}
             </ul>
           ) : null}
         </div>
