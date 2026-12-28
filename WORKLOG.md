@@ -296,5 +296,21 @@ regex, Mach-O speed and worker-cancel fixes were not mutated.
   that changes in between is not caught; a folder's own git clean filters can run; very large exports are built in memory; very
   large binaries still block the page while they are parsed; a restore keeps what it could read rather than undoing everything.
 
+## 1.11: Launch
+
+- **Design:** the app downloads each engine file from a pinned address, checks its SHA-256 and hands the bytes to a sandboxed page
+  with an opaque origin and no network. Only messages come back: progress, saves, pictures. Saves live in their own database.
+- **Mac app:** the engine runs the user's own QEMU without a window and shows its private VNC socket in the page. Disk images that
+  point at other files are refused before any tool opens them. Wine, emulators and apps open in their own windows. Files are
+  addressed by id, apps only from the installed list, and every start is approved first.
+- **Found while testing with real programs:** Mr.Boom's published core crashes and Craft's shaders do not compile for the web, so
+  neither is offered; five engines that need data folders were removed for the same reason. Wine's desktop ignored the chosen
+  screen size. Chromium queues range requests for one address behind each other, which stalled the 98 MB Windows engine: those
+  requests now skip the HTTP cache, and a download that stops for 45 s says so. The start press for a game without a file is
+  timed in frames, because RetroArch reads keys once per frame.
+- **Artifact and portable file:** the same tab in both. On phones the tool now comes before the chat settings on every tab but Chat.
+- **Not verified:** a real Mac, hardware acceleration, WebKit, QEMU's non-PC machines, consoles other than NES, claude.ai's own
+  sandbox. **Left out:** CheerpJ (proprietary), Space Cadet (unclear licence), and any commercial game, firmware or system image.
+
 ## Known gaps / not done
 See FEATURES.md rows marked N or P. Blocked by environment: Vercel deploy to the user's account (connector bound to another team); Apple signing (no certificate); live cloud-model and OSV.dev calls (no keys / egress).

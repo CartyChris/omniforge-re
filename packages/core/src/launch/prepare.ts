@@ -102,7 +102,7 @@ export async function prepareLaunch(r: LaunchRequest, engine: { name: string; by
       for (const d of r.discs ?? []) if (d.media === "cdrom" && !cdrom) { cdrom = "disc.iso"; put("wine/disc.iso", await u8(d.file)); }
       if (program && /\.msi$/i.test(program)) { args = `/i "${program}"${args ? ` ${args}` : ""}`; program = "msiexec"; }
       if (saves.files) put("wine/overlay.zip", saves.files);
-      return { engine: "wine", files, options: { width, height, ...(s.desktop || !program ? { desktop: true } : { program }), ...(args ? { args } : {}), ...(workingDir ? { workingDir } : {}), ...(cdrom ? { cdrom } : {}) } };
+      return { engine: "wine", files, options: { width, height, ...(s.desktop || !program ? { program: "explorer.exe", args: `/desktop=shell,${width}x${height}` } : { program, ...(args ? { args } : {}) }), ...(workingDir ? { workingDir } : {}), ...(cdrom ? { cdrom } : {}) } };
     }
     case "flash": {
       let b = await need(); let name = plain(r.name);

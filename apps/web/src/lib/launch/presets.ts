@@ -11,5 +11,5 @@ export const PRESETS = [
   P("dos", "DOS prompt", "DOSBox, ready for commands", { engine: "dos", where: "browser", label: "DOSBox", why: "" }),
   P("2048", "2048", "The sliding number puzzle", retro("2048")),
   P("anarch", "Anarch", "A free first-person shooter", retro("anarch")),
-  P("mrboom", "Mr.Boom", "Bombs and mazes, up to 8 players", retro("mrboom")),
+  P("gong", "Gong", "Table tennis against the computer", retro("gong")),
 ];

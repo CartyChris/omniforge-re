@@ -74,13 +74,22 @@ test("Launch: a Flash movie and a game that needs no file run", async ({ page })
   await expect.poll(() => share(page, (r, g, b) => r > 150 && g > 140 && b > 120), { timeout: 20_000 }).toBeGreaterThan(0.2);
 });
 
-test("Launch: the other ready-made games start too", async ({ page }) => {
+test("Launch: the other ready-made programs start too", async ({ page }) => {
   await engines(page); await open(page);
-  for (const name of ["Anarch", "Mr.Boom"]) {
-    await page.getByRole("button", { name: new RegExp(`^${name.replace(".", "\\.")}`) }).click(); await running(page);
-    // RetroArch's menu is dark with a green frame; a game shows many colours
-    await expect.poll(() => share(page, (r, g, b) => Math.max(r, g, b) > 60 && !(g > r + 30 && g > b + 30)), { timeout: 20_000, message: name }).toBeGreaterThan(0.08); await page.getByTestId("launch-frame").screenshot({ path: path.join(test.info().outputDir, `${name}.png`) }); await close(page);
+  for (const [name, is, least] of [
+    ["Anarch", (r, g, b) => Math.max(r, g, b) > 60 && !(g > r + 30 && g > b + 30), 0.08], // RetroArch's own menu (dark, green) has 0.057
+    ["Gong", (r, g, b) => b > 30 && b < 80 && r < 20 && g < 20, 0.3], // its dark blue field
+    ["DOS prompt", (r, g, b) => b > 120 && r < 110 && g < 110, 0.05], // DOSBox's blue welcome box
+  ] as [string, (r: number, g: number, b: number) => boolean, number][]) {
+    await page.getByRole("button", { name: new RegExp(`^${name}`) }).click(); await running(page);
+    await expect.poll(() => share(page, is), { timeout: 20_000, message: name }).toBeGreaterThan(least); await page.getByTestId("launch-frame").screenshot({ path: path.join(test.info().outputDir, `${name}.png`) }); await close(page);
   }
+});
+
+test("Launch: the Windows desktop starts with its own programs and fills its screen", async ({ page }) => {
+  test.setTimeout(150_000); await engines(page); await open(page);
+  await page.getByRole("button", { name: /^Windows-style desktop/ }).click(); await running(page, 90_000);
+  await expect.poll(() => share(page, (r, g, b) => r < 45 && g > 95 && g < 125 && b > 135 && b < 165), { timeout: 60_000 }).toBeGreaterThan(0.6); await page.waitForTimeout(3000); await page.getByTestId("launch-frame").screenshot({ path: path.join(test.info().outputDir, "desktop.png") });
 });
 
 test("Launch: a web game runs without the network or the app's data, and keeps its own settings", async ({ page }) => {

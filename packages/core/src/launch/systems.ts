@@ -75,8 +75,6 @@ export const RETRO_SYSTEMS: RetroSystem[] = [
   s("vgm", "Game music player", "Game engine", "rae", "gme", "nsf nsfe spc gbs vgm vgz hes kss sap ay gym"),
   s("2048", "2048", "Game engine", "rae", "2048", "", { standalone: true }),
   s("anarch", "Anarch (free Doom-like)", "Game engine", "rae", "anarch", "", { standalone: true }),
-  s("mrboom", "Mr.Boom (Bomberman-like)", "Game engine", "rae", "mrboom", "", { standalone: true }),
-  s("craft", "Craft (Minecraft-like)", "Game engine", "rae", "craft", "", { standalone: true }),
   s("gong", "Gong (Pong)", "Game engine", "rae", "gong", "", { standalone: true }),
 ];
 export const systemById = (id: string): RetroSystem | undefined => RETRO_SYSTEMS.find((x) => x.id === id);

@@ -66,3 +66,20 @@ The Computer use section runs **unkernel** (https://github.com/pithings/unkernel
 The built app ships, next to the image in `unkernel/`: `LICENSE-GPL-2.0.txt`, `LICENSE-MIT.txt`, unkernel's `THIRD-PARTY.md` and `NOTICE.txt` (the source offer). `scripts/license-audit.mjs` fails the build's audit if any of them is missing or if the unkernel version changes without review.
 
 The Apache License 2.0 text: https://www.apache.org/licenses/LICENSE-2.0
+
+## Launch: engines
+
+The engines below are not part of the app or its installers. The user's browser downloads them, unmodified, from the publisher's own
+address when a program first needs one, and each file is checked against its SHA-256 (`packages/core/src/launch/engines.generated.ts`).
+They run as separate programs in an isolated page.
+
+- **v86 0.5.530** — BSD-2-Clause, https://github.com/copy/v86 (with SeaBIOS and VGABIOS, LGPL, sources linked there).
+- **Boxedwine 26R2** (with Wine 11, LGPL-2.1) — GPL-2.0, https://github.com/danoon2/Boxedwine.
+- **js-dos emulators 8.5.3** (DOSBox, DOSBox-X) — GPL-2.0, https://github.com/js-dos/emulators.
+- **EmulatorJS 4.2.3** — GPL-3.0, https://github.com/EmulatorJS/EmulatorJS; its cores under their own licences, linked there.
+- **RetroArch 1.22.2 and libretro cores** — GPL-3.0 and the cores' own licences, https://github.com/libretro; web build https://github.com/arianrhodsandlot/retroarch-emscripten-build.
+- **Nostalgist 0.23.0** — MIT, https://github.com/arianrhodsandlot/nostalgist.
+- **Ruffle 0.8.0** — MIT or Apache-2.0, https://github.com/ruffle-rs/ruffle.
+- **MikeOS** — BSD-style, https://github.com/mig-hub/mikeOS and https://mikeos.sourceforge.net.
+
+Part of the app: **noVNC 1.7.0** — MPL-2.0, https://github.com/novnc/noVNC, unmodified. QEMU is the user's own installation.
