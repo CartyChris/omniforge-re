@@ -153,7 +153,8 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "name=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           V="v$(node -p 'require("./apps/desktop/src-tauri/tauri.conf.json").version')"
           echo "name=$V" >> "$GITHUB_OUTPUT"
-          if gh release view "$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "release $V exists; nothing to publish"; echo "publish=false" >> "$GITHUB_OUTPUT"; else echo "publish=true" >> "$GITHUB_OUTPUT"; fi
+          # a draft is what an upload that broke off leaves behind: it is finished, not taken for a release
+          if [ "$(gh release view "$V" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then echo "release $V exists; nothing to publish"; echo "publish=false" >> "$GITHUB_OUTPUT"; else echo "publish=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/download-artifact@v4
         if: steps.tag.outputs.publish == 'true'
         with: { path: dist, merge-multiple: true }

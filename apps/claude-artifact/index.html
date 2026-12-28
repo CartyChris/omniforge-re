@@ -73,8 +73,8 @@ button,select,textarea,input{font:inherit;color:inherit}
 .top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px max(4vw,16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--surface)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.01em}
 .brand b{color:var(--acc)}
-.tabs{display:flex;gap:4px;background:var(--elev);padding:3px;border-radius:10px;margin-left:auto}
-.tabs button{border:0;background:none;padding:7px 14px;border-radius:8px;cursor:pointer;color:var(--muted);font-weight:600}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;background:var(--elev);padding:3px;border-radius:10px;margin-left:auto}
+.tabs button{flex:none;border:0;background:none;padding:7px 14px;border-radius:8px;cursor:pointer;color:var(--muted);font-weight:600}
 .tabs button[aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.15)}
 .wrap{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;padding:16px max(4vw,16px,env(safe-area-inset-right,0px)) 16px max(4vw,16px,env(safe-area-inset-left,0px));height:calc(100% - 62px)}
 .rig{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;overflow:auto;display:flex;flex-direction:column;gap:14px}
@@ -125,7 +125,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
 .failed{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border:1px solid var(--bad);border-radius:12px;padding:10px 14px;font-size:14px;overflow-wrap:anywhere}
 .failed span{flex:1 1 14em}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer;background:var(--acc);color:var(--accfg);white-space:nowrap;transition:transform .1s}.btn{overflow-wrap:break-word}@media (max-width:480px){.btn{white-space:normal}}.keysbtn{flex:none}.comp .btn{flex:none;white-space:nowrap}.comp textarea{min-width:0}
+.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer;background:var(--acc);color:var(--accfg);white-space:nowrap;transition:transform .1s}.btn{overflow-wrap:break-word}@media (max-width:480px),(max-height:500px){.btn{white-space:normal}}.keysbtn{flex:none}.comp .btn{flex:none;white-space:nowrap}.comp textarea{min-width:0}
 .btn:active{transform:scale(.97)}
 .btn.ghost{background:var(--elev);color:var(--ink)}
 .btn.stop{background:var(--bad);color:#fff}
@@ -214,8 +214,8 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
 @media(max-width:560px){
   .top{gap:8px 10px;padding:max(10px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px))}
   .brand{flex:1}
-  .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;order:3}
-  .tabs button{padding:10px 4px;min-height:44px}
+  .tabs{width:100%;order:3}
+  .tabs button{flex:1 0 30%;min-width:max-content;padding:10px 4px;min-height:44px}
   .wrap{gap:10px;padding:10px max(10px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))}
   .log,.lab{padding:12px}
   .comp{padding:10px}
