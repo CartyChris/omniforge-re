@@ -5,7 +5,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { ASSET_FILES, assembleAssets } from "../../packages/structure/assets.mjs";
 import { runtimeAssets } from "./scripts/runtime-assets.mjs";
-import { CSP, PREVIEW_CSP, PREVIEW_PATH } from "./scripts/csp.mjs";
+import { CSP, LAUNCH_CSP, LAUNCH_PATH, PREVIEW_CSP, PREVIEW_PATH } from "./scripts/csp.mjs";
 import { buildPortable } from "../../scripts/build-artifact.mjs";
 
 /**
@@ -21,6 +21,11 @@ function productionCspPreview(): Plugin {
       server.middlewares.use((req, res, next) => { res.setHeader("content-security-policy", (req.url ?? "").split("?")[0] === PREVIEW_PATH ? PREVIEW_CSP : CSP); next(); });
     },
   };
+}
+/** The page launched programs run in always gets its own policy, in development too: that is what keeps a program off the network. */
+function launchFramePolicy(): Plugin {
+  const use = (server: { middlewares: { use(fn: (req: { url?: string }, res: { setHeader(k: string, v: string): void }, next: () => void) => void): unknown } }) => { server.middlewares.use((req, res, next) => { if ((req.url ?? "").split("?")[0] === LAUNCH_PATH) res.setHeader("content-security-policy", LAUNCH_CSP); next(); }); };
+  return { name: "omniforge-launch-frame-policy", configureServer: use, configurePreviewServer: use };
 }
 
 /** Serves (dev) and emits (build) the tree-sitter runtime + grammars under /tree-sitter/, fetched by the analysis worker only when a repo has Python/Go/Java/Rust/C# source. */
@@ -79,7 +84,7 @@ function portableSingleFile(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwind(), treeSitterAssets(), codeRunnerAssets(), productionCspPreview(), portableSingleFile()],
+  plugins: [react(), tailwind(), treeSitterAssets(), codeRunnerAssets(), productionCspPreview(), launchFramePolicy(), portableSingleFile()],
   define: { __RUNTIME_VERSIONS__: JSON.stringify(RUNTIMES.versions), __APP_VERSION__: JSON.stringify(APP_VERSION) },
   resolve: { alias: { "@codesandbox/nodebox": path.resolve(__dirname, "src/lib/nodebox-stub.ts"), "@": path.resolve(__dirname, "src") } }, // Nodebox: licence forbids our use; see nodebox-stub.ts
   server: { host: "0.0.0.0", port: 5173, strictPort: true, allowedHosts: ["workspace-ijwhnkin.v0.build"], proxy: { "/api": { target: "http://127.0.0.1:8787", changeOrigin: false } } },

@@ -22,6 +22,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.2.8",
     "@mlc-ai/web-llm": "0.2.89",
     "@monaco-editor/react": "^4.7.0",
+    "@novnc/novnc": "1.7.0",
     "@omniforge/core": "workspace:*",
     "@omniforge/structure": "workspace:*",
     "@radix-ui/react-checkbox": "^1.3.3",

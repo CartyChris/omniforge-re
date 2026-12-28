@@ -9,7 +9,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { analyzeSnapshot, assessRip, AGENT_CLIS, buildAgentPrompt, claudeAgentArgs, planAgentRun, type AgentCliId, discoverLocalServices, effective, investigateSource, type AgentEvent, type Investigation } from "@omniforge/core";
 import { analyzeHandler, binaryFetchHandler, probeHandler } from "../handlers.js";
-import { unkernelDebianHandler } from "../unkernel-distro.js";
+import { boxedwineHandler, unkernelDebianHandler } from "../unkernel-distro.js";
+import { LAUNCH_FRAME } from "../launch-frame.generated.js";
+import { LAUNCH_POLICY } from "../../../../apps/web/scripts/csp.mjs";
 import { binreStatus, runDeepAnalysis, type DeepTool } from "./binre.js";
 import { HttpError, UserError, bytesToB64, err, json, readJson, sse } from "../http.js";
 import { BlockedUrlError, ProviderError, RightsError } from "@omniforge/core";
@@ -193,6 +195,10 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
     if (is("POST", "/bridge/binary/fetch")) { need(p, "analyze"); return binaryFetchHandler(req, { mode: "local" }); }
     // Computer use: the Debian image of the pinned unkernel release, as byte ranges (one fixed upstream file; public, like /bridge/health)
     if (is("GET", "/bridge/unkernel/debian") || is("HEAD", "/bridge/unkernel/debian")) return unkernelDebianHandler(req);
+    // Launch: the pinned Wine archive the same way, and the page programs run in. The desktop webview applies the app's own policy to every page it
+    // bundles, which would forbid the engines' scripts, so there the frame comes from the engine with the frame's own policy. Both are public files.
+    if (is("GET", "/bridge/launch/boxedwine") || is("HEAD", "/bridge/launch/boxedwine")) return boxedwineHandler(req);
+    if (is("GET", "/bridge/launch/frame")) return new Response(LAUNCH_FRAME, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": `${LAUNCH_POLICY}; frame-ancestors tauri://localhost http://tauri.localhost https://tauri.localhost`, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-cache" } });
     if (is("GET", "/bridge/binre/status")) { need(p, "rea"); return json(await binreStatus()); }
     if (is("POST", "/bridge/binre/analyze")) {
       need(p, "rea"); const b = await readJson(req, 180_000_000);
@@ -456,7 +462,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
       const origin = headers.get("origin");
       const cors: Record<string, string> = {};
       const pubPath = url.pathname === "/bridge/health" ? "*" : url.pathname === "/bridge/pair" ? origin : null;
-      const distro = url.pathname === "/bridge/unkernel/debian"; // read by the in-page Linux kernel with Range requests
+      const distro = url.pathname === "/bridge/unkernel/debian" || url.pathname === "/bridge/launch/boxedwine"; // read by the in-page Linux kernel with Range requests
       const allowed = pubPath ?? auth.allowOrigin(origin);
       if (allowed) Object.assign(cors, { "access-control-allow-origin": allowed, vary: "Origin", "access-control-allow-headers": `authorization, content-type, x-omniforge-bridge${distro ? ", range" : ""}`, "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-max-age": "600" });
       let response: Response;

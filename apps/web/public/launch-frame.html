@@ -42,6 +42,7 @@
   XMLHttpRequest.prototype.open = function (m, u, ...rest) { const n = isLocal(u) ? null : lookup(u); if (n === null && !isLocal(u)) missing(u); return xopen.call(this, "GET", n !== null ? blobUrl(n) : isLocal(u) ? u : "data:,", ...(rest.length ? rest : [true])); };
   const RealWorker = window.Worker; if (RealWorker) window.Worker = function (u, o) { const n = isLocal(u) ? null : lookup(u); return new RealWorker(n !== null ? blobUrl(n) : u, o); };
   const script = (name) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = blobUrl(name) || ""; s.onload = ok; s.onerror = () => no(new Error(`Could not start ${name}`)); document.head.append(s); });
+  const whole = (b) => (b instanceof ArrayBuffer ? b : b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer);
   const bytes = async (x) => (x instanceof Uint8Array ? x : new Uint8Array(x instanceof Blob ? await x.arrayBuffer() : x));
 
   /* ---- sound for engines that hand over raw samples ---- */
@@ -60,7 +61,7 @@
     async pc(o) {
       await script("v86/libv86.js");
       const box = el("div", { id: "pcbox" }); el("div", { id: "screen" }, box); el("canvas", { className: "px" }, box).style.display = "none";
-      const c = { wasm_path: BASE + "v86/v86.wasm", memory_size: o.memoryMb * 1048576, vga_memory_size: 16 * 1048576, screen_container: box, bios: { buffer: files.get("v86/seabios.bin") }, vga_bios: { buffer: files.get("v86/vgabios.bin") }, autostart: true, acpi: !!o.acpi, disable_speaker: false };
+      const c = { wasm_path: BASE + "v86/v86.wasm", memory_size: o.memoryMb * 1048576, vga_memory_size: 16 * 1048576, screen_container: box, bios: { buffer: whole(files.get("v86/seabios.bin")) }, vga_bios: { buffer: whole(files.get("v86/vgabios.bin")) }, autostart: true, acpi: !!o.acpi, disable_speaker: false };
       for (const [k, v] of Object.entries(o.media)) c[k] = { buffer: v }; // cdrom, hda, hdb, fda, bzimage, initrd
       if (o.boot) c.boot_order = { cdrom: 0x213, disk: 0x312, floppy: 0x321 }[o.boot];
       if (o.state) c.initial_state = { buffer: o.state };
@@ -94,7 +95,7 @@
       // the program's window is drawn on the second canvas, which lies over the first; the first one takes the mouse and keyboard
       const wrap = el("div"); wrap.style.cssText = "position:relative;max-width:none;max-height:none"; const cv = el("canvas", { id: "canvas", tabIndex: 0 }, wrap); const top2 = el("canvas", { id: "boxedwine-webgl-canvas-0" }, wrap); top2.style.cssText = "position:absolute;left:0;top:0;pointer-events:none"; cv.addEventListener("contextmenu", (e) => e.preventDefault());
       const q = ["root=root.zip", "rootBase=" + encodeURIComponent(BASE + "wine/"), "appBase=" + encodeURIComponent(BASE + "wine/"), "overlayBase=" + encodeURIComponent(BASE + "wine/"), "cdromBase=" + encodeURIComponent(BASE + "wine/"), "storage=memory", "rootfs=memory", "auto=true", "audioBackend=sdl", "wine-override=nomono", `resolution=${o.width}x${o.height}`];
-      if (files.has("wine/app.zip")) q.push("app=app.zip"); if (files.has("wine/overlay.zip")) q.push("overlay=overlay.zip"); if (o.program) q.push("p=" + o.program); if (o.args) q.push("args=" + o.args); if (o.workingDir) q.push("w=" + o.workingDir); if (o.desktop) q.push("desktop=true"); if (o.cdrom) q.push("cdrom=d:" + o.cdrom); if (o.sound === false) q.push("sound=false");
+      if (files.has("wine/app.zip")) q.push("app=app.zip"); if (files.has("wine/overlay.zip")) q.push("overlay=overlay.zip"); if (o.program) q.push("p=" + encodeURIComponent(o.program)); if (o.args) q.push("args=" + encodeURIComponent(o.args)); if (o.workingDir) q.push("w=" + encodeURIComponent(o.workingDir)); if (o.desktop) q.push("desktop=true"); if (o.cdrom) q.push("cdrom=e:" + o.cdrom); if (o.sound === false) q.push("sound=false");
       await script("wine/fsfs.js"); await script("wine/boxedwine-shell.js"); // `Config` and `Module` are global names of that script
       (0, eval)(`Config.urlParams=${JSON.stringify(q.join("&"))};Module.locateFile=(p)=>${JSON.stringify(BASE + "wine/")}+p;`);
       let log = ""; const orig = console.log; console.log = (...a) => { log = (log + a.join(" ") + "\n").slice(-20000); orig(...a); };

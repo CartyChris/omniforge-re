@@ -11,3 +11,11 @@ export const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; st
  */
 export const PREVIEW_CSP = "sandbox allow-scripts allow-modals allow-pointer-lock allow-forms allow-popups; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: https:; style-src 'unsafe-inline' data: https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src https:; worker-src blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 export const PREVIEW_PATH = "/preview-frame.html";
+
+/**
+ * launch-frame.html, where launched programs and games run. Opaque origin like the preview, and stricter: no network at all. The app downloads
+ * and checks the engines, then posts the bytes in; the engines compile WebAssembly and build their own scripts, so eval and blob: are needed.
+ */
+export const LAUNCH_POLICY = "sandbox allow-scripts allow-modals allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob: data:; connect-src blob: data:; style-src 'unsafe-inline' blob:; img-src blob: data:; media-src blob: data:; font-src blob: data:; frame-src 'none'; object-src 'none'; base-uri https://launch.invalid; form-action 'none'";
+export const LAUNCH_CSP = `${LAUNCH_POLICY}; frame-ancestors 'self'`;
+export const LAUNCH_PATH = "/launch-frame.html";

@@ -9,6 +9,7 @@
  * a range larger than MAX_RANGE is refused, so a response stays within a serverless function's payload limit (the page
  * reads the image with prefetch off: ranges of at most 4 MiB).
  */
+import { BOXEDWINE } from "../../core/src/launch/engines.generated.js";
 import { DISTROS, RELEASE_BASE } from "../../../apps/web/scripts/unkernel-distros.mjs";
 
 export const DEBIAN_UPSTREAM = `${RELEASE_BASE}/${DISTROS.debian.file}`;
@@ -28,7 +29,7 @@ export function parseRange(h: string | null, size = DEBIAN_SIZE): [number, numbe
   return start < size && end >= start ? [start, end] : null;
 }
 
-export interface DistroProxyOptions { fetch?: typeof fetch; upstream?: string; size?: number; /** Hosted route: refuse browsers on other sites (the desktop page is on another origin than its engine, so not there). */ sameOrigin?: boolean; timeoutMs?: number }
+export interface DistroProxyOptions { fetch?: typeof fetch; upstream?: string; size?: number; /** The file's SHA-256: the ?v= a page may ask for. */ sha256?: string; /** Hosted route: refuse browsers on other sites (the desktop page is on another origin than its engine, so not there). */ sameOrigin?: boolean; timeoutMs?: number }
 
 /** True when a browser says the request comes from another site's page. Requests without these headers (old browsers, tools) pass. */
 function crossSite(req: Request): boolean {
@@ -47,11 +48,11 @@ export async function unkernelDebianHandler(req: Request, o: DistroProxyOptions 
   // ?v=<image sha256> names one exact image, so the browser may keep its ranges for good (private: a shared cache that ignores Range would hand one
   // range to another request); without it the URL outlives a version change
   const v = new URL(req.url).searchParams.get("v");
-  if (v !== null && v !== DISTROS.debian.sha256) return fail(404, "That version of the image is not served here");
+  if (v !== null && v !== (o.sha256 ?? DISTROS.debian.sha256)) return fail(404, "That version of the image is not served here");
   const cache: Record<string, string> = v ? { "cache-control": "private, max-age=31536000, immutable", vary: "Range" } : { "cache-control": "no-store" };
   if (req.method === "HEAD") return new Response(null, { status: 200, headers: { "accept-ranges": "bytes", "content-length": String(size), "content-type": "application/octet-stream", ...cache, ...exposed } });
   const range = parseRange(req.headers.get("range"), size);
-  if (!range) return fail(416, "Send one byte range (Range: bytes=START-END); the whole 78 MB image is not served in one response", { "content-range": `bytes */${size}`, ...exposed });
+  if (!range) return fail(416, "Send one byte range (Range: bytes=START-END); the whole file is not served in one response", { "content-range": `bytes */${size}`, ...exposed });
   if (range[1] - range[0] + 1 > MAX_RANGE) return fail(416, `A range may be at most ${MAX_RANGE} bytes`, { "content-range": `bytes */${size}`, ...exposed });
   const rangeHeader = `bytes=${range[0]}-${range[1]}`;
   // github.com → a signed, short-lived URL on its asset storage; followed here, by hand, so the next hop is checked
@@ -60,7 +61,7 @@ export async function unkernelDebianHandler(req: Request, o: DistroProxyOptions 
   try {
     let url = upstream;
     for (let hop = 0; ; hop++) {
-      res = await f(url, { headers: { range: rangeHeader, "user-agent": "omniforge-re-unkernel-proxy" }, redirect: "manual", signal });
+      res = await f(url, { headers: { range: rangeHeader, "user-agent": "omniforge-re-download-proxy" }, redirect: "manual", signal });
       if (res.status < 300 || res.status >= 400) break;
       const loc = res.headers.get("location"); await res.body?.cancel().catch(() => {});
       if (!loc || hop >= 3) return fail(502, "The release download redirected too often");
@@ -77,3 +78,6 @@ export async function unkernelDebianHandler(req: Request, o: DistroProxyOptions 
   for (const k of ["etag", "last-modified"]) { const v = res.headers.get(k); if (v) h.set(k, v); }
   return new Response(res.body, { status: 206, headers: h });
 }
+
+/** GET/HEAD /api/launch/boxedwine and /bridge/launch/boxedwine: the pinned Boxedwine (Wine) archive, the same way. The page checks each file's SHA-256. */
+export const boxedwineHandler = (req: Request, o: DistroProxyOptions = {}): Promise<Response> => unkernelDebianHandler(req, { upstream: BOXEDWINE.url, size: BOXEDWINE.size, sha256: BOXEDWINE.sha256, ...o });

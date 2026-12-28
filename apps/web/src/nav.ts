@@ -1,4 +1,4 @@
-import { Binary, Bot, Boxes, Cable, CircuitBoard, CodeXml, Combine, Cpu, GitFork, History, LayoutDashboard, MessagesSquare, Microscope, MonitorCog, Play, Plug, Puzzle, Rocket, ScanSearch, Settings, SquareTerminal, UsersRound, Wand2, Wrench, type LucideIcon } from "lucide-react";
+import { Binary, Bot, Boxes, Cable, CircuitBoard, CodeXml, Combine, Cpu, GitFork, History, LayoutDashboard, MessagesSquare, Microscope, Gamepad2, MonitorCog, Play, Plug, Puzzle, Rocket, ScanSearch, Settings, SquareTerminal, UsersRound, Wand2, Wrench, type LucideIcon } from "lucide-react";
 
 export interface NavItem { id: string; to: string; label: string; short?: string; icon: LucideIcon; chord: string; desc: string; mobile?: boolean }
 export const NAV: NavItem[] = [
@@ -16,6 +16,7 @@ export const NAV: NavItem[] = [
   { id: "workspace", to: "/workspace", label: "Code Workspace", short: "Code", icon: CodeXml, chord: "w", desc: "Editor, preview, terminal, git and tests", mobile: true },
   { id: "linux", to: "/linux", label: "Linux Sandbox", short: "Linux", icon: SquareTerminal, chord: "l", desc: "A free Linux VM in your browser — root shell, files, snapshots" },
   { id: "computer", to: "/computer", label: "Computer use", short: "Computer", icon: MonitorCog, chord: "v", desc: "A real Linux desktop in the browser that you and the AI drive: terminals, screen, files, testing recipes" },
+  { id: "launch", to: "/launch", label: "Launch", icon: Gamepad2, chord: "z", desc: "Run apps, games and other operating systems: Windows and DOS programs, consoles, disk images, virtual machines" },
   { id: "binary", to: "/binary", label: "Binary Lab", short: "Binary", icon: Binary, chord: "b", desc: "ELF, PE, Mach-O and WebAssembly: headers, sections, imports, strings, entropy, hex, disassembly, call graph, AI explanations; Ghidra/radare2 on desktop" },
   { id: "runtimes", to: "/runtimes", label: "Code Runners", short: "Run", icon: Play, chord: "u", desc: "Run Python, JS/TS, React, SQL, Lua, Ruby in the browser; Rust, Go, C/C++, Java … via Compiler Explorer" },
   { id: "tools", to: "/tools", label: "Dev Tools", short: "Tools", icon: Wrench, chord: "t", desc: "JSON, JWT, regex, diff, hashes, colours, cron, HTTP client and more" },
