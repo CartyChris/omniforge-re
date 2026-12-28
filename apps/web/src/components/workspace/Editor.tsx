@@ -15,7 +15,8 @@ const lf = (s: string) => s.replace(/\r\n?/g, "\n");
 export function CodeEditor({ scope, jump, onJumped, path, value, onChange, readOnly, onMarkers }: { scope: string; jump?: { path: string; line: number } | null; onJumped?: () => void; path: string; value: string; onChange: (v: string) => void; readOnly?: boolean; onMarkers?: (m: { path: string; line: number; col: number; severity: "error" | "warning" | "info"; message: string }[]) => void }) {
   const theme = useApp((s) => s.settings.theme);
   const latest = useRef({ value, jump }); latest.current = { value, jump }; const ed = useRef<CodeInstance | null>(null);
-  const go = () => { const j = latest.current.jump; if (!j || j.path !== path || !ed.current) return; ed.current.setPosition({ lineNumber: j.line, column: 1 }); ed.current.revealLineInCenter(j.line); ed.current.focus(); onJumped?.(); };
+  // at once, not animated: a resize while the editor opens would cancel the animation and leave the file at its top
+  const go = () => { const j = latest.current.jump; if (!j || j.path !== path || !ed.current) return; ed.current.setPosition({ lineNumber: j.line, column: 1 }); ed.current.layout(); ed.current.revealLineInCenter(j.line, monaco.editor.ScrollType.Immediate); ed.current.focus(); onJumped?.(); };
   useEffect(go, [jump]); // eslint-disable-line react-hooks/exhaustive-deps
   const mounted = (e: CodeInstance) => {
     ed.current = e; const m = e.getModel(); const now = latest.current.value;

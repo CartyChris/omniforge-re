@@ -289,6 +289,9 @@ regex, Mach-O speed and worker-cancel fixes were not mutated.
   again; the key still works when storage is blocked. `chat.test.mjs` covers this and now runs in CI.
 - **Tests:** the contrast proofs in `glass.test.ts` blocked the test runner for over 60 s, which made it exit 1 with every
   test green. They now look up 8-bit colours in a table and give the runner a turn between tests.
+- **Found while testing the merged result:** Local Models scrolled sideways on phones (a new test walks every page at 390 px);
+  opening a search result sometimes left the file at its top, because the scroll was animated and a resize cancelled it (2 of
+  12 runs under CPU load before the fix, 0 of 16 after); the artifact glass test sampled the panel's light rim, not the panel.
 - **Still open:** the hosted Debian route has no rate limit; `git clone` checks the address before connecting, so a DNS answer
   that changes in between is not caught; a folder's own git clean filters can run; very large exports are built in memory; very
   large binaries still block the page while they are parsed; a restore keeps what it could read rather than undoing everything.
