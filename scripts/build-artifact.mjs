@@ -205,9 +205,13 @@ async function launchBlock() {
   const html = fs.readFileSync(path.join(WEB, "public/launch-frame.html"), "utf8"); if (!html.includes("<head>")) fail("launch-frame.html has no <head>");
   const frame = html.replace("<head>", () => `<head><meta http-equiv="Content-Security-Policy" content="${policy}">`);
   const stub = { name: "stub", setup(b) { // the library module also has a React hook and the web app's storage notice: neither exists here
+    // only core's launch modules: its index would bring every analyser along (1 MB)
+    b.onResolve({ filter: /^@omniforge\/core$/ }, () => ({ path: "core", namespace: "launch" }));
+    b.onLoad({ filter: /.*/, namespace: "launch" }, () => { const dir = path.join(ROOT, "packages/core/src/launch"); return { resolveDir: dir, loader: "js", contents: fs.readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => `export * from "./${f}";`).join("\n") }; });
     b.onResolve({ filter: /^(react|@\/lib\/storage)$/ }, (a) => ({ path: a.path, namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export const useEffect=()=>{},useState=(v)=>[v,()=>{}],reportStorageProblem=()=>{};", loader: "js" })); } };
   const r = await esbuild().build({ ...common, tsconfig: path.join(WEB, "tsconfig.json"), format: "iife", globalName: "OFLaunch", entryPoints: [path.join(ROOT, "apps/claude-artifact/launch-entry.ts")], plugins: [...(common.plugins ?? []), stub] });
+  if (r.outputFiles[0].text.length > 200_000) fail(`the launch code is ${r.outputFiles[0].text.length} bytes: something large was imported by accident`);
   return noScriptClose(`var OF_LAUNCH_FRAME=${JSON.stringify(frame).replaceAll("<", "\\u003c")};\n${r.outputFiles[0].text}`, "launch");
 }
 
