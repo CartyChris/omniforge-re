@@ -73,7 +73,7 @@
       return { state: () => vm.save_state(), pause: () => vm.stop(), resume: () => vm.run(), reset: () => vm.restart(), text: () => vm.screen_adapter && vm.screen_adapter.get_text_screen ? vm.screen_adapter.get_text_screen().join("\n") : "",
         // the PC writes straight into the bytes it was given; a disk read piece by piece from a file keeps its changes inside the saved state
         disk: async () => { const d = o.media.hda || o.media.fda; if (!(d instanceof ArrayBuffer)) throw new Error(d ? "This disk is too large to copy out. Save the machine's state instead" : "There is no disk to save"); return d.slice(0); },
-        key: (code, down) => dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code, key: code, keyCode: DOM[code] || 0, which: DOM[code] || 0, bubbles: true })) };
+        key: synth(document.body) }; // v86 listens on the window but looks at the element the event came from
     },
     async dos(o) {
       await script("dos/emulators.js"); const E = window.emulators; E.pathPrefix = BASE + "dos/";
@@ -127,7 +127,7 @@
       await script("nostalgist/nostalgist.umd.js"); const cv = el("canvas", { id: "canvas", className: "fit" });
       const f = (n) => new File([files.get(n)], n.split("/").pop());
       const n = await window.Nostalgist.launch({ element: cv, core: { name: o.core, js: f("rae/core.js"), wasm: f("rae/core.wasm") }, ...(o.name ? { rom: new File([files.get("games/" + o.name)], o.name) } : {}), ...(o.biosNames ? { bios: o.biosNames.map((b) => new File([files.get("bios/" + b)], b)) } : {}), ...(o.sram ? { sram: new Blob([o.sram]) } : {}), ...(o.state ? { state: new Blob([o.state]) } : {}), respondToGlobalEvents: true, retroarchConfig: { menu_driver: "rgui", input_menu_toggle_gamepad_combo: 0 } });
-      if (!o.name) { await new Promise((ok) => setTimeout(ok, 600)); await n.press({ button: "a", time: 120 }); } // a game that is the core itself: choose "Start Core", the first menu line
+      if (!o.name) { const key = synth(document); for (const [wait, down] of [[1000, true], [250, false], [400, null]]) { await new Promise((ok) => setTimeout(ok, wait)); if (down !== null) key("Enter", down); } } // a game that is the core itself: choose "Start Core", the first menu line
       return { ...(o.name ? { state: async () => bytes((await n.saveState()).state), loadState: (b) => n.loadState(new Blob([b])) } : {}), sram: async () => { const s = o.name ? await n.saveSRAM().catch(() => null) : null; return s ? bytes(s) : null; }, pause: () => n.pause(), resume: () => n.resume(), reset: () => n.restart(), canvas: cv, key: synth(document) };
     },
     async web(o) { return webApp(o.entry); },

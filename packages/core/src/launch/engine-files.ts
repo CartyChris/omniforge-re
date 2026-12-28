@@ -41,7 +41,8 @@ async function pool<T>(items: T[], width: number, job: (x: T, i: number) => Prom
 const CHUNK = 4 * 1024 * 1024;
 export async function loadEngineFiles(names: string[], o: LoadOptions = {}): Promise<{ name: string; bytes: Uint8Array }[]> {
   const f = o.fetch ?? fetch.bind(globalThis); const total = downloadSize(names); let done = 0; const out = new Map<string, Uint8Array>();
-  const add = (n: number, file: string) => { done += n; o.onProgress?.({ done, total, file }); };
+  let told = 0; // a page redraws on every report: ten a second are plenty, one per 64 KB chunk made a 98 MB download take a minute
+  const add = (n: number, file: string) => { done += n; const now = Date.now(); if (now - told < 100 && done < total) return; told = now; o.onProgress?.({ done, total, file }); };
   const once = async (name: string): Promise<Uint8Array> => {
     const e = ENGINE_FILES[name]; let got = 0; const count = (n: number) => { got += n; add(n, name); };
     try {
@@ -51,7 +52,8 @@ export async function loadEngineFiles(names: string[], o: LoadOptions = {}): Pro
       else {
         if (!o.wineUrl) throw new Error("the Wine archive has to be added by hand here");
         raw = new Uint8Array(len); const parts = Array.from({ length: Math.ceil(len / CHUNK) }, (_, i) => i * CHUNK);
-        await pool(parts, 3, async (at) => { const n = Math.min(CHUNK, len - at); const res = await f(o.wineUrl!, { signal: o.signal, headers: { range: `bytes=${start + at}-${start + at + n - 1}` } }); if (res.status !== 206) throw new Error(`the server answered HTTP ${res.status}`); raw.set(await body(res, n, count), at); });
+        // no-store: Chromium lets only one request at a time use a URL's cache entry, so parallel ranges would wait 20 s for each other
+        await pool(parts, 3, async (at) => { const n = Math.min(CHUNK, len - at); const res = await f(o.wineUrl!, { signal: o.signal, cache: "no-store", headers: { range: `bytes=${start + at}-${start + at + n - 1}` } }); if (res.status !== 206) throw new Error(`the server answered HTTP ${res.status}`); raw.set(await body(res, n, count), at); });
       }
       return w.deflate ? inflateSync(raw, { out: new Uint8Array(w.size) }) : raw;
     } catch (err) { add(-got, name); throw err; }

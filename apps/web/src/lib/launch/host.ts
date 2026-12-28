@@ -4,7 +4,7 @@ import { BridgeError, type Bridge } from "@/lib/bridge";
 
 export interface HostInfo {
   platform: string; arch: string; accel: string[]; qemu: { installed: { arch: string; bin: string; version: string }[]; img: string | null; hint: string };
-  wine: { id: string; name: string; path: string; bottles?: string[] }[]; emulators: { id: string; name: string; path: string; handles: string[] }[]; openSupported: boolean;
+  wine: { id: string; name: string; path: string; bottles?: string[] }[]; emulators: { id: string; name: string; path: string; handles: string[] }[]; openSupported: boolean; /** A virtual machine can play sound here. */ sound: boolean;
 }
 export interface HostFile { id: string; name: string; size: number }
 export interface Machine { id: string; name: string; arch: string; startedAt: number; state: "starting" | "running" | "paused" | "exited"; accel: string; memoryMb: number; cpus: number; network: boolean; hasCdrom: boolean; exitCode?: number }

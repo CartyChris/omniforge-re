@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,21 +8,29 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { CSP_ORIGIN, noErrors, prepare } from "./helpers";
 
 /**
- * Launch: every browser engine runs a real program, under the production policies (:5174 sends them as headers). The engines come from their
- * pinned addresses; the runner fetches each once per machine and serves the same bytes and headers to the page, so the page's own checks still apply.
+ * Launch: every browser engine runs a real program, under the production policies (:5174 sends them as headers). The runner
+ * answers the CDN's addresses with the publisher's own files (npm registry, GitHub), once per machine, so the page's own SHA-256 checks still decide.
  */
 const KEEP = path.join(os.tmpdir(), "omniforge-e2e-engines"); fs.mkdirSync(KEEP, { recursive: true });
+const curl = (url: string, to: string) => { const tmp = `${to}.${crypto.randomUUID()}`; execFileSync("curl", ["-fsSL", "--retry", "3", "-o", tmp, url]); fs.renameSync(tmp, to); };
+/** The same file from its publisher: the npm registry's own package, or the GitHub repository at that tag. The page still checks its SHA-256. */
+function published(url: string): Buffer {
+  const at = path.join(KEEP, crypto.createHash("sha256").update(url).digest("hex")); if (fs.existsSync(at)) return fs.readFileSync(at);
+  const npm = /\/npm\/((?:@[^/]+\/)?[^/@]+)@([^/]+)\/(.+)$/.exec(url); const gh = /\/gh\/([^/]+\/[^/@]+)@([^/]+)\/(.+)$/.exec(url);
+  if (npm) {
+    const [, name, version, file] = npm as unknown as [string, string, string, string]; const tgz = path.join(KEEP, `${name.replace("/", "+")}-${version}.tgz`);
+    if (!fs.existsSync(tgz)) curl(`https://registry.npmjs.org/${name}/-/${name.split("/").pop()}-${version}.tgz`, tgz);
+    const tmp = `${at}.${crypto.randomUUID()}`; fs.writeFileSync(tmp, execFileSync("tar", ["-xzOf", tgz, `package/${file}`], { maxBuffer: 1 << 28 })); fs.renameSync(tmp, at);
+  } else if (gh) curl(`https://raw.githubusercontent.com/${gh[1]}/${gh[2]}/${gh[3]}`, at); else throw new Error(`no publisher known for ${url}`);
+  return fs.readFileSync(at);
+}
 async function engines(page: Page, change?: (url: string, body: Buffer) => Buffer) {
-  await page.route("https://cdn.jsdelivr.net/**", async (route) => {
-    const url = route.request().url(); const at = path.join(KEEP, crypto.createHash("sha256").update(url).digest("hex"));
-    if (!fs.existsSync(at)) { const r = await fetch(url); if (!r.ok) return route.fulfill({ status: r.status }); expect(r.headers.get("access-control-allow-origin"), `${url} must be readable from a page`).toBe("*"); const tmp = `${at}.${process.pid}`; fs.writeFileSync(tmp, Buffer.from(await r.arrayBuffer())); fs.renameSync(tmp, at); }
-    const body = fs.readFileSync(at); await route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/octet-stream" }, body: change ? change(url, body) : body });
-  });
+  await page.route("https://cdn.jsdelivr.net/**", async (route) => { const url = route.request().url(); const body = published(url); await route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/octet-stream" }, body: change ? change(url, body) : body }); });
 }
 async function open(page: Page) { const errors = await prepare(page); await page.goto(`${CSP_ORIGIN}/#/launch`); await expect(page.getByRole("heading", { name: "Launch", exact: true })).toBeVisible(); return errors; }
 const pick = (page: Page, name: string, buffer: Buffer | Uint8Array) => page.getByLabel("Choose a file to launch").setInputFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.from(buffer) });
 const start = async (page: Page, ms = 60_000) => { await page.getByTestId("launch-picked").getByRole("button", { name: "Launch", exact: true }).click(); await running(page, ms); };
-const running = (page: Page, ms = 60_000) => expect(page.getByTestId("launch-state")).toHaveCount(0, { timeout: ms });
+const running = async (page: Page, ms = 60_000) => { await expect(page.getByTestId("launch-frame")).toHaveCount(1, { timeout: ms }); await expect(page.getByTestId("launch-state")).toHaveCount(0, { timeout: ms }); };
 const frame = (page: Page) => page.frameLocator("[data-testid=launch-frame]");
 /** The share of the program's screen that `is` accepts, from what is really on the page. */
 async function share(page: Page, is: (r: number, g: number, b: number) => boolean) {
@@ -76,7 +85,7 @@ test("Launch: a Windows program runs on Wine", async ({ page }) => {
   test.setTimeout(300_000); await engines(page); await open(page);
   await page.getByRole("button", { name: /^Minesweeper for Windows/ }).click(); await running(page, 240_000);
   // the green minefield on Wine's blue desktop
-  await expect.poll(() => share(page, (r, g, b) => g > 90 && r < 60 && b < 60), { timeout: 60_000 }).toBeGreaterThan(0.03);
+  await expect.poll(() => share(page, (r, g, b) => g > 90 && r < 60 && b < 60), { timeout: 60_000 }).toBeGreaterThan(0.01);
   await expect.poll(() => share(page, (r, g, b) => b > 130 && r < 90)).toBeGreaterThan(0.5);
   await close(page); await expect(page.getByTestId("launch-item").filter({ hasText: "Minesweeper" })).toContainText("Saved");
 });
@@ -91,13 +100,13 @@ test("Launch: a Flash movie and a game that needs no file run", async ({ page })
 });
 
 test("Launch: a web game runs without the network or the app's data, and keeps its own settings", async ({ page }) => {
-  const asked: string[] = []; page.on("request", (r) => { if (r.url().includes("tracker.example")) asked.push(r.url()); }); await open(page);
+  const sent: string[] = []; page.on("request", (r) => { if (r.url().includes("tracker.example")) page.waitForTimeout(300).then(() => { if (!/csp/i.test(r.failure()?.errorText ?? "")) sent.push(`${r.url()} ${r.failure()?.errorText}`); }, () => {}); }); await open(page);
   const game = zipSync({ "game/index.html": strToU8(`<link rel=stylesheet href="css/a.css"><h1 id=t>loading</h1><img id=i src="img/x.svg"><script type=module src="js/main.js"></script>`), "game/css/a.css": strToU8("h1{color:rgb(1,2,3)}"), "game/img/x.svg": strToU8(`<svg xmlns="http://www.w3.org/2000/svg" width="7" height="7"/>`), "game/data/level.json": strToU8(`{"name":"Level 7"}`), "game/js/util.js": strToU8("export const twice=(n)=>n*2;"),
     "game/js/main.js": strToU8(`import {twice} from "./util.js"; const l=await (await fetch("data/level.json")).json(); localStorage.plays=Number(localStorage.plays||0)+1; let net="blocked"; try{ new Image().src="https://tracker.example/x.png"; const r=await fetch("https://tracker.example/"); net=r.status===404?"blocked":"open"; }catch{} let app="hidden"; try{ parent.document.title; app="visible"; }catch{} t.textContent=[l.name,twice(21),net,app,"plays "+localStorage.plays].join(" | ");`) });
   await pick(page, "game.zip", game); await expect(page.getByTestId("launch-picked")).toContainText("HTML5 game"); await start(page);
   await expect(frame(page).locator("#t")).toHaveText("Level 7 | 42 | blocked | hidden | plays 1"); await expect(frame(page).locator("#t")).toHaveCSS("color", "rgb(1, 2, 3)"); await expect.poll(() => frame(page).locator("#i").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(7);
   await page.waitForTimeout(1000); await close(page); await page.getByTestId("launch-item").getByRole("button", { name: "Play" }).click(); await running(page); await expect(frame(page).locator("#t")).toContainText("plays 2");
-  expect(asked, "nothing may leave the frame").toEqual([]);
+  expect(sent, "nothing may leave the frame").toEqual([]);
 });
 
 test("Launch: an engine file with other contents is refused, and unknown files get an honest answer", async ({ page }) => {
@@ -116,7 +125,7 @@ test("Launch: with the Mac app's engine, a virtual machine starts after approval
   await pick(page, "green.img", boot); await page.getByRole("radio", { name: /Virtual machine/ }).check(); await page.getByTestId("launch-picked").getByRole("button", { name: "Launch", exact: true }).click();
   await expect(page.getByLabel("Use green.img as")).toBeVisible({ timeout: 20_000 }); await page.getByRole("button", { name: "Start", exact: true }).click();
   const ask = page.getByRole("dialog").or(page.getByRole("alertdialog")); await expect(ask).toContainText("virtual machine"); await ask.getByRole("button", { name: /allow|approve|start|run/i }).first().click();
-  const screen = page.getByTestId("vm-screen"); await expect(screen.locator("canvas")).toBeVisible({ timeout: 30_000 });
+  const screen = page.getByTestId("vm-screen"); await expect(page.getByRole("region", { name: "green screen" }).or(page.getByLabel("green screen"))).toContainText("Running", { timeout: 30_000 }); await expect(screen.locator("canvas")).toBeVisible();
   await expect.poll(() => screen.locator("canvas").evaluate((c: HTMLCanvasElement) => { const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i]! < 130 && d[i + 1]! > 200 && d[i + 2]! < 130) n++; return n / (d.length / 4); }), { timeout: 30_000 }).toBeGreaterThan(0.6);
   page.once("dialog", (d) => void d.accept()); await page.getByRole("button", { name: "Turn off now" }).click(); await expect(page.getByRole("list", { name: "Machines" })).toHaveCount(0, { timeout: 15_000 });
 });

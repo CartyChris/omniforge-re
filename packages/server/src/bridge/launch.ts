@@ -238,7 +238,7 @@ export class LaunchHub {
     const apps = this.bundles();
     const [accel, installed, emulators] = await Promise.all([this.accel(), Promise.all(QEMU_ARCHES.map(async (a) => { const bin = this.bin(a.bin); if (!bin) return null; const r = await exec(bin, ["--version"]); return r.code === 0 ? { arch: a.id, bin, version: /version (\d[\w.]*)/.exec(r.stdout)?.[1] ?? "" } : null; })), this.emulators(apps)]);
     const list = installed.filter((x) => x !== null);
-    return { platform: this.platform, arch: this.arch, accel, qemu: { installed: list, img: this.bin("qemu-img"), hint: list.length ? "" : this.installHint }, wine: this.wine(apps), emulators, openSupported: !!this.opener() };
+    return { platform: this.platform, arch: this.arch, accel, qemu: { installed: list, img: this.bin("qemu-img"), hint: list.length ? "" : this.installHint }, wine: this.wine(apps), emulators, openSupported: !!this.opener(), sound: !!this.audio() };
   }
 
   /* ---- files ---- */
