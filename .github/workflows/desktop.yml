@@ -6,9 +6,9 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths: ["apps/desktop/**", "packages/server/**", "apps/web/**", ".github/workflows/desktop.yml"]
+    paths: ["apps/desktop/**", "packages/**", "apps/web/**", "apps/claude-artifact/**", "scripts/build-artifact.mjs", ".github/workflows/desktop.yml"]
   pull_request:
-    paths: ["apps/desktop/**", "packages/server/**", "apps/web/**", ".github/workflows/desktop.yml"]
+    paths: ["apps/desktop/**", "packages/**", "apps/web/**", "apps/claude-artifact/**", "scripts/build-artifact.mjs", ".github/workflows/desktop.yml"]
 permissions: { contents: write }
 concurrency:
   group: "desktop-${{ github.ref }}"
