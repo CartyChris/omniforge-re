@@ -9,6 +9,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { imageHeaderProblem, imageInfoProblem, relayScreen, safeFileName, type LaunchHubOptions } from "../src/bridge/launch";
 import { startBridge, type Bridge } from "../src/bridge/server";
 import type { WsConn } from "../src/bridge/ws";
+import { LAUNCH_POLICY } from "../../../apps/web/scripts/csp.mjs";
+import { BOXEDWINE } from "../../core/src/launch/engines.generated";
+import { boxedwineHandler } from "../src/unkernel-distro";
 import { connectWs, type TestWs } from "./wsclient";
 
 const TOKEN = "launch-test-token-0123456789abcdef";
@@ -262,4 +265,20 @@ describe.runIf(has("qemu-system-x86_64") && has("qemu-img"))("REAL QEMU", () => 
     expect((await api("POST", `/bridge/launch/machines/${ok.j.machine.id}/ticket`)).status).toBe(409); expect((await api("GET", `/bridge/launch/machines/${ok.j.machine.id}/log`)).status).toBe(200); expect((await api("DELETE", `/bridge/launch/machines/${ok.j.machine.id}`)).status).toBe(200);
     const err = await api("POST", "/bridge/launch/machines", { arch: "x86_64", memoryMb: 32, machine: "no-such-board", cdromId: cd.j.id }); expect(err).toMatchObject({ status: 502, j: { error: expect.stringMatching(/unsupported machine type/) } });
   }, 60_000);
+});
+
+describe("what programs in the page run on", () => {
+  it("the Mac app's copy of the frame is the web app's file, sandboxed without a network and framed only by the app", async () => {
+    execFileSync(process.execPath, [path.resolve(__dirname, "../../../scripts/launch-frame.mjs"), "--check"], { stdio: "pipe" });
+    const { bridge } = await start(); const r = await fetch(`${bridge.url}/bridge/launch/frame`); const csp = r.headers.get("content-security-policy")!;
+    expect(await r.text()).toBe(fs.readFileSync(path.resolve(__dirname, "../../../apps/web/public/launch-frame.html"), "utf8"));
+    expect(csp.startsWith(LAUNCH_POLICY)).toBe(true); expect(csp).toMatch(/^sandbox allow-scripts/); expect(csp).not.toMatch(/allow-same-origin|https?:\/\/(?!launch\.invalid|tauri\.localhost)/); expect(csp).toMatch(/connect-src blob: data:;/); expect(csp).toMatch(/frame-ancestors tauri:\/\/localhost /);
+  });
+  it("the Windows engine proxy reads only its one pinned file, by range, and refuses a different one", async () => {
+    const asked: string[] = []; const up = (total: number) => (async (u: string | URL, i?: RequestInit) => { asked.push(String(u)); const [a, b] = /(\d+)-(\d+)/.exec(new Headers(i?.headers).get("range") ?? "")!.slice(1).map(Number) as [number, number]; return new Response(new Uint8Array(b - a + 1).fill(7), { status: 206, headers: { "content-range": `bytes ${a}-${b}/${total}`, "content-length": String(b - a + 1) } }); }) as typeof fetch;
+    const req = () => new Request("http://app/api/launch/boxedwine?url=https://evil.example/x", { headers: { range: "bytes=0-99" } });
+    const ok = await boxedwineHandler(req(), { fetch: up(BOXEDWINE.size) }); expect(ok.status).toBe(206); expect((await ok.arrayBuffer()).byteLength).toBe(100); expect(asked).toEqual([BOXEDWINE.url]);
+    expect((await boxedwineHandler(req(), { fetch: up(BOXEDWINE.size + 1) })).status).toBe(502);
+    expect((await boxedwineHandler(new Request("http://app/x", { method: "POST" }), { fetch: up(BOXEDWINE.size) })).status).toBe(405);
+  });
 });

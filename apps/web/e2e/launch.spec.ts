@@ -1,32 +1,13 @@
-import { execFileSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { CSP_ORIGIN, noErrors, prepare } from "./helpers";
+import { CSP_ORIGIN, engines, nesRom, noErrors, prepare } from "./helpers";
 
 /**
  * Launch: every browser engine runs a real program, under the production policies (:5174 sends them as headers). The runner
  * answers the CDN's addresses with the publisher's own files (npm registry, GitHub), once per machine, so the page's own SHA-256 checks still decide.
  */
-const KEEP = path.join(os.tmpdir(), "omniforge-e2e-engines"); fs.mkdirSync(KEEP, { recursive: true });
-const curl = (url: string, to: string) => { const tmp = `${to}.${crypto.randomUUID()}`; execFileSync("curl", ["-fsSL", "--retry", "3", "-o", tmp, url]); fs.renameSync(tmp, to); };
-/** The same file from its publisher: the npm registry's own package, or the GitHub repository at that tag. The page still checks its SHA-256. */
-function published(url: string): Buffer {
-  const at = path.join(KEEP, crypto.createHash("sha256").update(url).digest("hex")); if (fs.existsSync(at)) return fs.readFileSync(at);
-  const npm = /\/npm\/((?:@[^/]+\/)?[^/@]+)@([^/]+)\/(.+)$/.exec(url); const gh = /\/gh\/([^/]+\/[^/@]+)@([^/]+)\/(.+)$/.exec(url);
-  if (npm) {
-    const [, name, version, file] = npm as unknown as [string, string, string, string]; const tgz = path.join(KEEP, `${name.replace("/", "+")}-${version}.tgz`);
-    if (!fs.existsSync(tgz)) curl(`https://registry.npmjs.org/${name}/-/${name.split("/").pop()}-${version}.tgz`, tgz);
-    const tmp = `${at}.${crypto.randomUUID()}`; fs.writeFileSync(tmp, execFileSync("tar", ["-xzOf", tgz, `package/${file}`], { maxBuffer: 1 << 28 })); fs.renameSync(tmp, at);
-  } else if (gh) curl(`https://raw.githubusercontent.com/${gh[1]}/${gh[2]}/${gh[3]}`, at); else throw new Error(`no publisher known for ${url}`);
-  return fs.readFileSync(at);
-}
-async function engines(page: Page, change?: (url: string, body: Buffer) => Buffer) {
-  await page.route("https://cdn.jsdelivr.net/**", async (route) => { const url = route.request().url(); const body = published(url); await route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/octet-stream" }, body: change ? change(url, body) : body }); });
-}
 async function open(page: Page) { const errors = await prepare(page); await page.goto(`${CSP_ORIGIN}/#/launch`); await expect(page.getByRole("heading", { name: "Launch", exact: true })).toBeVisible(); return errors; }
 const pick = (page: Page, name: string, buffer: Buffer | Uint8Array) => page.getByLabel("Choose a file to launch").setInputFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.from(buffer) });
 const start = async (page: Page, ms = 60_000) => { await page.getByTestId("launch-picked").getByRole("button", { name: "Launch", exact: true }).click(); await running(page, ms); };
@@ -39,12 +20,6 @@ async function share(page: Page, is: (r: number, g: number, b: number) => boolea
 }
 const close = async (page: Page) => { await page.getByRole("button", { name: "Close", exact: true }).click(); await expect(page.getByTestId("launch-frame")).toHaveCount(0, { timeout: 30_000 }); };
 
-/** A 16 KB NES cartridge that paints the screen red and counts in its battery memory. */
-function nesRom() {
-  const prg = Buffer.alloc(16384, 0xea); Buffer.from("78d8a2ff9aa9008d00208d01202c022010fb2c022010fba93f8d0620a9008d0620a9168d0720a93f8d0620a9008d0620a9088d0120a9008d05208d0520ee00604c3dc0", "hex").copy(prg);
-  const loop = prg.indexOf(Buffer.from("ee0060", "hex")); prg.writeUInt16LE(0xc000 + loop, loop + 4); for (const v of [0x3ffa, 0x3ffc, 0x3ffe]) prg.writeUInt16LE(0xc000, v);
-  return Buffer.concat([Buffer.from("4e45531a010102000000000000000000", "hex"), prg, Buffer.alloc(8192)]);
-}
 /** Writes FILE.TXT with "OK" in it, then fills a 320×200 screen with light red and waits for a key. */
 const dosProgram = () => { const code = "b43c31c9ba0000cd2189c3b440b90200ba0000cd21b43ecd21b81300cd10b800a08ec031ffb900fab00cf3aab400cd16b80300cd10b44ccd21"; const b = Buffer.from(code, "hex"); const at = 0x100 + b.length; b.writeUInt16LE(at, 5); b.writeUInt16LE(at + 9, 17); return Buffer.concat([b, Buffer.from("FILE.TXT\0OK", "latin1")]); };
 
@@ -97,6 +72,15 @@ test("Launch: a Flash movie and a game that needs no file run", async ({ page })
   await page.getByRole("button", { name: /^2048/ }).click(); await running(page);
   // the board, not RetroArch's black and green menu
   await expect.poll(() => share(page, (r, g, b) => r > 150 && g > 140 && b > 120), { timeout: 20_000 }).toBeGreaterThan(0.2);
+});
+
+test("Launch: the other ready-made games start too", async ({ page }) => {
+  await engines(page); await open(page);
+  for (const name of ["Anarch", "Mr.Boom"]) {
+    await page.getByRole("button", { name: new RegExp(`^${name.replace(".", "\\.")}`) }).click(); await running(page);
+    // RetroArch's menu is dark with a green frame; a game shows many colours
+    await expect.poll(() => share(page, (r, g, b) => Math.max(r, g, b) > 60 && !(g > r + 30 && g > b + 30)), { timeout: 20_000, message: name }).toBeGreaterThan(0.08); await page.getByTestId("launch-frame").screenshot({ path: path.join(test.info().outputDir, `${name}.png`) }); await close(page);
+  }
 });
 
 test("Launch: a web game runs without the network or the app's data, and keeps its own settings", async ({ page }) => {

@@ -1,3 +1,8 @@
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { drawPalette, hullSamples } from "../src/lib/backgrounds";
 import { parseColor, relLuminance } from "../src/lib/themes";
@@ -121,4 +126,28 @@ export async function bgStrayPixels(page: Page) {
     }
     return { n, bad, drawn, worst };
   }, { png, lo, hi, bg });
+}
+
+/* ---- launch engines: the CDN's addresses answered with the publisher's own files (npm registry, GitHub), fetched once per machine ---- */
+const KEEP = path.join(os.tmpdir(), "omniforge-e2e-engines"); fs.mkdirSync(KEEP, { recursive: true });
+const curl = (url: string, to: string) => { const tmp = `${to}.${crypto.randomUUID()}`; execFileSync("curl", ["-fsSL", "--retry", "3", "-o", tmp, url]); fs.renameSync(tmp, to); };
+/** The same file from its publisher: the npm registry's own package, or the GitHub repository at that tag. The page still checks its SHA-256. */
+function published(url: string): Buffer {
+  const at = path.join(KEEP, crypto.createHash("sha256").update(url).digest("hex")); if (fs.existsSync(at)) return fs.readFileSync(at);
+  const npm = /\/npm\/((?:@[^/]+\/)?[^/@]+)@([^/]+)\/(.+)$/.exec(url); const gh = /\/gh\/([^/]+\/[^/@]+)@([^/]+)\/(.+)$/.exec(url);
+  if (npm) {
+    const [, name, version, file] = npm as unknown as [string, string, string, string]; const tgz = path.join(KEEP, `${name.replace("/", "+")}-${version}.tgz`);
+    if (!fs.existsSync(tgz)) curl(`https://registry.npmjs.org/${name}/-/${name.split("/").pop()}-${version}.tgz`, tgz);
+    const tmp = `${at}.${crypto.randomUUID()}`; fs.writeFileSync(tmp, execFileSync("tar", ["-xzOf", tgz, `package/${file}`], { maxBuffer: 1 << 28 })); fs.renameSync(tmp, at);
+  } else if (gh) curl(`https://raw.githubusercontent.com/${gh[1]}/${gh[2]}/${gh[3]}`, at); else throw new Error(`no publisher known for ${url}`);
+  return fs.readFileSync(at);
+}
+export async function engines(page: Page, change?: (url: string, body: Buffer) => Buffer) {
+  await page.route("https://cdn.jsdelivr.net/**", async (route) => { const url = route.request().url(); const body = published(url); await route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/octet-stream" }, body: change ? change(url, body) : body }); });
+}
+/** A 16 KB NES cartridge that paints the screen red and counts in its battery memory. */
+export function nesRom() {
+  const prg = Buffer.alloc(16384, 0xea); Buffer.from("78d8a2ff9aa9008d00208d01202c022010fb2c022010fba93f8d0620a9008d0620a9168d0720a93f8d0620a9008d0620a9088d0120a9008d05208d0520ee00604c3dc0", "hex").copy(prg);
+  const loop = prg.indexOf(Buffer.from("ee0060", "hex")); prg.writeUInt16LE(0xc000 + loop, loop + 4); for (const v of [0x3ffa, 0x3ffc, 0x3ffe]) prg.writeUInt16LE(0xc000, v);
+  return Buffer.concat([Buffer.from("4e45531a010102000000000000000000", "hex"), prg, Buffer.alloc(8192)]);
 }

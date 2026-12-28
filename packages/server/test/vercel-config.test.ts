@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CSP, PREVIEW_CSP } from "../../../apps/web/scripts/csp.mjs";
+import { CSP, LAUNCH_CSP, PREVIEW_CSP } from "../../../apps/web/scripts/csp.mjs";
 import { vercelConfig, type VercelRoute } from "../../../apps/web/scripts/vercel-config.mjs";
 
 /** Effective headers for a path under Build Output API v3 semantics: anchored `src`, `continue` routes merge headers (later wins), stop at `handle`. */
@@ -61,4 +61,10 @@ describe("Vercel config.json (Build Output API v3)", () => {
     expect(headersFor(config.routes, "/portable.html")).toEqual({ ...security, "cache-control": "no-cache", "content-disposition": 'attachment; filename="omniforge-portable.html"' });
     for (const path of ["/", "/portable.htmlx", "/assets/portable.html"]) expect(headersFor(config.routes, path)["content-disposition"], path).toBeUndefined();
   });
+});
+
+it("launch-frame.html alone gets the launch policy: sandboxed, no network, revalidated", () => {
+  const routes = vercelConfig(CSP, PREVIEW_CSP, LAUNCH_CSP).routes; const h = headersFor(routes, "/launch-frame.html");
+  expect(h["content-security-policy"]).toBe(LAUNCH_CSP); expect(h["cache-control"]).toBe("no-cache"); expect(LAUNCH_CSP).toMatch(/^sandbox allow-scripts/); expect(LAUNCH_CSP).not.toContain("allow-same-origin");
+  for (const p of ["/", "/launch-frame.htm", "/x/launch-frame.html", "/preview-frame.html"]) expect(headersFor(routes, p)["content-security-policy"]).not.toBe(LAUNCH_CSP);
 });

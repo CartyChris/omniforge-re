@@ -72,17 +72,12 @@ export const RETRO_SYSTEMS: RetroSystem[] = [
   s("doom", "Doom engine", "Game engine", "ejs", "prboom", "wad iwad pwad"),
   s("wolf3d", "Wolfenstein 3D engine", "Game engine", "rae", "ecwolf", "wl6 n3d sod sdm wl1 pk3"),
   s("quake", "Quake engine", "Game engine", "rae", "tyrquake", "pak"),
-  s("quake2", "Quake II engine", "Game engine", "rae", "vitaquake2", "", { note: "Add the game's baseq2 folder as a .zip" }),
-  s("cavestory", "Cave Story engine", "Game engine", "rae", "nxengine", "", { note: "Add the freeware game's folder as a .zip" }),
   s("vgm", "Game music player", "Game engine", "rae", "gme", "nsf nsfe spc gbs vgm vgz hes kss sap ay gym"),
   s("2048", "2048", "Game engine", "rae", "2048", "", { standalone: true }),
   s("anarch", "Anarch (free Doom-like)", "Game engine", "rae", "anarch", "", { standalone: true }),
   s("mrboom", "Mr.Boom (Bomberman-like)", "Game engine", "rae", "mrboom", "", { standalone: true }),
   s("craft", "Craft (Minecraft-like)", "Game engine", "rae", "craft", "", { standalone: true }),
-  s("dice", "DICE (discrete-logic arcade)", "Arcade", "rae", "dice", ""),
   s("gong", "Gong (Pong)", "Game engine", "rae", "gong", "", { standalone: true }),
-  s("xrick", "xrick (Rick Dangerous engine)", "Game engine", "rae", "xrick", "", { standalone: true, note: "Needs its data.zip" }),
-  s("jnb", "Jump 'n Bump", "Game engine", "rae", "jumpnbump", "", { note: "Needs jumpbump.dat" }),
 ];
 export const systemById = (id: string): RetroSystem | undefined => RETRO_SYSTEMS.find((x) => x.id === id);
 export const systemsForExt = (ext: string): RetroSystem[] => RETRO_SYSTEMS.filter((x) => x.exts.includes(ext));

@@ -15,7 +15,7 @@ const V86 = "0.5.530", V86_COMMIT = "02983caf881d0f6b45552d112bf71487185ec33f", 
 const EJS = "4.2.3", RAE = "v1.22.2-1", BOXED = "https://github.com/danoon2/Boxedwine/releases/download/26.1.1/Boxedwine-26R2-Web.zip";
 
 const EJS_CORES = "81 a5200 beetle_vb cap32 crocods desmume2015 fbalpha2012_cps1 fbalpha2012_cps2 fbneo fceumm fuse gambatte gearcoleco genesis_plus_gx handy mame2003_plus mednafen_ngp mednafen_pce mednafen_pcfx mednafen_wswan melonds mgba mupen64plus_next nestopia opera parallel_n64 pcsx_rearmed picodrive prboom prosystem puae smsplus snes9x stella2014 vice_x64 vice_x128 vice_xpet vice_xplus4 vice_xvic virtualjaguar yabause".split(" ");
-const RAE_CORES = "2048 anarch arduous bk chailove craft dice ecwolf freechaf galaksija gme gong gw jaxe jumpnbump lowresnx lutro minivmac mrboom mu nxengine o2em pocketcdg quasi88 retro8 squirreljme theodore tic80 tyrquake uw8 uzem vaporspec vecx vitaquake2 wasm4 x1 xrick".split(" ");
+const RAE_CORES = "2048 anarch arduous bk chailove craft ecwolf freechaf galaksija gme gong gw jaxe lowresnx lutro minivmac mrboom mu o2em pocketcdg quasi88 retro8 squirreljme theodore tic80 tyrquake uw8 uzem vaporspec vecx wasm4 x1".split(" ");
 
 /** name -> url. A name starting with "?" may be missing upstream (the core is then left out). */
 const files = {

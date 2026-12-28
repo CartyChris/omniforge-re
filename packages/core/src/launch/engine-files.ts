@@ -12,6 +12,7 @@ export interface LoadOptions {
   fetch?: typeof fetch; cache?: EngineCache; signal?: AbortSignal; onProgress?: (p: EngineProgress) => void;
   /** This app's own range proxy for the Wine archive: GitHub's download sends no CORS headers, so a page cannot read it directly. */
   wineUrl?: string;
+  stallMs?: number;
   /** Or the archive itself, picked by the user. Its entries are checked like any download. */
   wineZip?: Blob;
 }
@@ -27,11 +28,14 @@ export async function sha256Hex(b: Uint8Array): Promise<string> {
   return hex(subtle ? new Uint8Array(await subtle.digest("SHA-256", b as Uint8Array<ArrayBuffer>)) : sha256(b));
 }
 
-async function body(res: Response, size: number, onBytes: (n: number) => void): Promise<Uint8Array> {
+/** A connection that delivers nothing for this long is given up, and the file is tried once more. */
+export const STALL_MS = 45_000;
+async function alive<T>(p: Promise<T>, ms: number): Promise<T> { let t: ReturnType<typeof setTimeout>; try { return await Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error("the connection stopped")), ms); })]); } finally { clearTimeout(t!); } }
+async function body(res: Response, size: number, onBytes: (n: number) => void, stall: number): Promise<Uint8Array> {
   const out = new Uint8Array(size); let at = 0;
   if (!res.body) { const b = new Uint8Array(await res.arrayBuffer()); onBytes(b.length); return b; }
   const r = res.body.getReader();
-  for (;;) { const { value, done } = await r.read(); if (done) break; if (at + value.length > size) { await r.cancel().catch(() => {}); throw new Error("it is larger than expected"); } out.set(value, at); at += value.length; onBytes(value.length); }
+  for (;;) { const { value, done } = await alive(r.read(), stall).catch((e) => { void r.cancel().catch(() => {}); throw e; }); if (done) break; if (at + value.length > size) { await r.cancel().catch(() => {}); throw new Error("it is larger than expected"); } out.set(value, at); at += value.length; onBytes(value.length); }
   if (at !== size) throw new Error(`it stopped after ${at} of ${size} bytes`);
   return out;
 }
@@ -40,20 +44,20 @@ async function pool<T>(items: T[], width: number, job: (x: T, i: number) => Prom
 
 const CHUNK = 4 * 1024 * 1024;
 export async function loadEngineFiles(names: string[], o: LoadOptions = {}): Promise<{ name: string; bytes: Uint8Array }[]> {
-  const f = o.fetch ?? fetch.bind(globalThis); const total = downloadSize(names); let done = 0; const out = new Map<string, Uint8Array>();
+  const f = o.fetch ?? fetch.bind(globalThis); const stall = o.stallMs ?? STALL_MS; const total = downloadSize(names); let done = 0; const out = new Map<string, Uint8Array>();
   let told = 0; // a page redraws on every report: ten a second are plenty, one per 64 KB chunk made a 98 MB download take a minute
   const add = (n: number, file: string) => { done += n; const now = Date.now(); if (now - told < 100 && done < total) return; told = now; o.onProgress?.({ done, total, file }); };
   const once = async (name: string): Promise<Uint8Array> => {
     const e = ENGINE_FILES[name]; let got = 0; const count = (n: number) => { got += n; add(n, name); };
     try {
-      if (e) { const res = await f(e.url, { signal: o.signal, credentials: "omit", referrerPolicy: "no-referrer" }); if (!res.ok) throw new Error(`the server answered HTTP ${res.status}`); return await body(res, e.size, count); }
+      if (e) { const res = await alive(f(e.url, { signal: o.signal, credentials: "omit", referrerPolicy: "no-referrer" }), stall); if (!res.ok) throw new Error(`the server answered HTTP ${res.status}`); return await body(res, e.size, count, stall); }
       const w = wineFile(name)!; const [start, len] = [w.range[0]!, w.range[1]!]; let raw: Uint8Array;
       if (o.wineZip) { raw = new Uint8Array(await o.wineZip.slice(start, start + len).arrayBuffer()); count(raw.length); }
       else {
         if (!o.wineUrl) throw new Error("the Wine archive has to be added by hand here");
         raw = new Uint8Array(len); const parts = Array.from({ length: Math.ceil(len / CHUNK) }, (_, i) => i * CHUNK);
         // no-store: Chromium lets only one request at a time use a URL's cache entry, so parallel ranges would wait 20 s for each other
-        await pool(parts, 3, async (at) => { const n = Math.min(CHUNK, len - at); const res = await f(o.wineUrl!, { signal: o.signal, cache: "no-store", headers: { range: `bytes=${start + at}-${start + at + n - 1}` } }); if (res.status !== 206) throw new Error(`the server answered HTTP ${res.status}`); raw.set(await body(res, n, count), at); });
+        await pool(parts, 3, async (at) => { const n = Math.min(CHUNK, len - at); const res = await alive(f(o.wineUrl!, { signal: o.signal, cache: "no-store", headers: { range: `bytes=${start + at}-${start + at + n - 1}` } }), stall); if (res.status !== 206) throw new Error(`the server answered HTTP ${res.status}`); raw.set(await body(res, n, count, stall), at); });
       }
       return w.deflate ? inflateSync(raw, { out: new Uint8Array(w.size) }) : raw;
     } catch (err) { add(-got, name); throw err; }
