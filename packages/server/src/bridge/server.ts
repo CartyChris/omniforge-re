@@ -31,7 +31,8 @@ import type { Deobfuscator } from "@omniforge/core";
 import { scanSkills } from "./skills.js";
 import { SandboxError, SandboxRuns, prepareSandbox } from "./sandbox.js";
 import { TerminalError, TerminalHub, type TerminalHubOptions } from "./terminal.js";
-import { acceptWebSocket, rejectUpgrade } from "./ws.js";
+import { acceptWebSocket, rejectUpgrade, type WsConn } from "./ws.js";
+import { LaunchHub, type LaunchHubOptions } from "./launch.js";
 import { ContainerError, Containers, detectContainerRuntimes, envKeyList, gatherHardware, loginShellKeys } from "./machine.js";
 import { KNOWN_ENV_NAMES, type ContainerEngineId, type HardwareInfo } from "@omniforge/core";
 import os from "node:os";
@@ -48,8 +49,10 @@ import { secretScanEngineName } from "@omniforge/core";
 
 installNativeSecretScan(); // Rust/WebAssembly secret scanning in the desktop engine
 
-export interface BridgeOptions { port?: number; uiToken?: string; version?: string; allowedOrigins?: string[]; jobsDir?: string; reaDir?: string; /** tests only: drive this executable as "Claude Code" instead of the installed one */ agentCliPath?: string; /** tests only: drive these executables as the named agent CLIs */ agentCliPaths?: Record<string, string>; /** tests only: home folder to scan for Agent Skills */ skillsHome?: string; /** tests only: the OWASP Noir binary */ noirBin?: string; /** tests only: how sign-in pages are opened and codes exchanged */ openUrl?: (url: string) => void; oauthFetch?: typeof fetch; /** tests only: terminal limits, login shell for env-key sync, container runtime binaries, Ollama address */ terminal?: TerminalHubOptions; envShell?: string; containerBins?: Partial<Record<ContainerEngineId, string | null>>; ollamaUrl?: string; /** tests only: device-scan roots/binaries and discovery targets */ devices?: ScanOptions; discover?: DiscoverOptions }
-export interface Bridge { url: string; port: number; auth: BridgeAuth; roots: Roots; jobs: JobManager; terminals: TerminalHub; close(): Promise<void> }
+export interface BridgeOptions { port?: number; uiToken?: string; version?: string; allowedOrigins?: string[]; jobsDir?: string; reaDir?: string; /** tests only: drive this executable as "Claude Code" instead of the installed one */ agentCliPath?: string; /** tests only: drive these executables as the named agent CLIs */ agentCliPaths?: Record<string, string>; /** tests only: home folder to scan for Agent Skills */ skillsHome?: string; /** tests only: the OWASP Noir binary */ noirBin?: string; /** tests only: how sign-in pages are opened and codes exchanged */ openUrl?: (url: string) => void; oauthFetch?: typeof fetch; /** tests only: terminal limits, login shell for env-key sync, container runtime binaries, Ollama address */ terminal?: TerminalHubOptions; envShell?: string; containerBins?: Partial<Record<ContainerEngineId, string | null>>; ollamaUrl?: string; /** tests only: device-scan roots/binaries and discovery targets */ devices?: ScanOptions; discover?: DiscoverOptions; /** tests only: where uploads go and which programs count as installed for the emulated machines and native launches */ launch?: LaunchHubOptions }
+export interface Bridge { url: string; port: number; auth: BridgeAuth; roots: Roots; jobs: JobManager; terminals: TerminalHub; launch: LaunchHub; close(): Promise<void> }
+
+const UPLOAD_PATH = "/bridge/launch/files", SCREEN_PATH = "/bridge/launch/ws";
 
 const ndjson = (lines: Iterable<string>) => { const enc = new TextEncoder(); const it = lines[Symbol.iterator](); return new Response(new ReadableStream<Uint8Array>({ pull(c) { const n = it.next(); if (n.done) c.close(); else c.enqueue(enc.encode(n.value)); } }), { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } }); };
 
@@ -65,7 +68,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
   let renderer: PlaywrightRenderer | null = null;
   const getRenderer = () => (renderer ??= new PlaywrightRenderer({ allowPrivate: true }));
   const agentRuns = new AgentRuns(); const mcpHub = new McpHub(); const sandbox = new SandboxRuns();
-  const terminals = new TerminalHub(o.terminal); const containers = new Containers({ bins: o.containerBins });
+  const terminals = new TerminalHub(o.terminal); const containers = new Containers({ bins: o.containerBins }); const launch = new LaunchHub(o.launch);
   let hwCache: { at: number; data: HardwareInfo } | null = null;
   let devCache: { at: number; key: string; data: DeviceScan } | null = null; let discovering: Promise<unknown> | null = null;
   const oauth = new Map<string, { verifier: string; at: number; key?: string; error?: string }>();
@@ -79,7 +82,8 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
   let rejectLogged = 0;
   const version = o.version ?? "0.1.0";
 
-  const route = async (req: Request, p: Principal | null, url: URL): Promise<Response> => {
+  /** `raw` is the unread request body of a file upload (the one route that is streamed instead of buffered). */
+  const route = async (req: Request, p: Principal | null, url: URL, raw?: http.IncomingMessage): Promise<Response> => {
     const m = req.method, pathn = url.pathname;
     const is = (method: string, pat: string | RegExp) => m === method && (typeof pat === "string" ? pathn === pat : pat.test(pathn));
     const ui = (): Principal => { if (!p) throw new AuthError(401, "Not authenticated."); if (p.kind !== "ui") throw new AuthError(403, "This action can only be approved from the OmniForge desktop app."); return p; };
@@ -414,6 +418,23 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
       }, req);
     }
     if ((mm = pathn.match(/^\/bridge\/containers\/([a-zA-Z0-9][a-zA-Z0-9_.-]{0,127})\/stop$/)) && m === "POST") { ui(); const b = await readJson(req, 2000).catch(() => ({})); const rt = await containers.runtime(b.engine); return json(await containers.stop(rt, mm[1]!)); }
+    /* ---- emulated computers (QEMU, screen over WebSocket) and native programs: desktop app only ---- */
+    if (is("GET", "/bridge/launch/host")) { ui(); return json(await launch.host()); }
+    if (is("GET", "/bridge/launch/apps")) { ui(); return json({ apps: await launch.apps() }); }
+    if (is("GET", "/bridge/launch/files")) { ui(); return json({ files: launch.files() }); }
+    if (is("POST", UPLOAD_PATH)) { ui(); const size = url.searchParams.get("size"); if (size !== null && !/^\d{1,15}$/.test(size)) return err("size must be the file's length in bytes"); return json(await launch.upload(raw!, url.searchParams.get("name") ?? "", size === null ? undefined : Number(size))); }
+    if ((mm = pathn.match(/^\/bridge\/launch\/files\/([a-f0-9]{16})$/)) && m === "DELETE") { ui(); launch.removeFile(mm[1]!); return json({ ok: true }); }
+    if (is("POST", "/bridge/launch/disks")) { ui(); const b = await readJson(req, 2000); return json(await launch.createDisk(String(b.name ?? ""), Number(b.gb))); }
+    if (is("GET", "/bridge/launch/machines")) { ui(); return json({ machines: launch.machines() }); }
+    if (is("POST", "/bridge/launch/machines")) { const pr = ui(); const info = await launch.start(await readJson(req, 20_000)); return json({ machine: info, ...launch.ticket(info.id, pr.origin ?? null), wsPath: SCREEN_PATH }); }
+    if ((mm = pathn.match(/^\/bridge\/launch\/machines\/([a-f0-9]{16})(?:\/(ticket|action|log))?$/))) {
+      const pr = ui(); const id = mm[1]!; const sub = mm[2];
+      if (!sub && m === "DELETE") { await launch.stop(id); return json({ ok: true }); }
+      if (sub === "ticket" && m === "POST") return json({ ...launch.ticket(id, pr.origin ?? null), wsPath: SCREEN_PATH });
+      if (sub === "action" && m === "POST") { const b = await readJson(req, 2000); return json(await launch.action(id, String(b.action ?? ""))); }
+      if (sub === "log" && m === "GET") return json({ log: launch.log(id) });
+    }
+    if (is("POST", "/bridge/launch/native")) { ui(); return json(await launch.native(await readJson(req, 60_000))); }
     if (is("GET", "/bridge/skills")) { ui(); return json(scanSkills(o.skillsHome)); }
     if (is("GET", "/bridge/changes")) { ui(); return json({ changes: readChanges(), backups: listBackups() }); }
     if (is("POST", "/bridge/restore")) { ui(); const b = await readJson(req, 2000); return json({ restored: restoreBackup(String(b.dir)) }); }
@@ -423,8 +444,10 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
   const server = http.createServer(async (nreq, nres) => {
     const chunks: Buffer[] = [];
     let size = 0;
-    nreq.on("data", (c: Buffer) => { size += c.length; if (size <= 60_000_000) chunks.push(c); });
-    nreq.on("end", async () => {
+    // disk images are many GB: an upload is answered while its body is still arriving, everything else is read first
+    const upload = nreq.method === "POST" && requestUrl(nreq)?.pathname === UPLOAD_PATH;
+    if (!upload) nreq.on("data", (c: Buffer) => { size += c.length; if (size <= 60_000_000) chunks.push(c); });
+    const handle = async () => {
       // "GET //" or a Host with a space makes URL() throw; here that would be an unhandled rejection that ends the engine, and any web page can send the first one
       const url = requestUrl(nreq);
       if (!url) { nres.writeHead(400, { "content-type": "application/json" }); return void nres.end('{"error":"Invalid request URL or Host header"}'); }
@@ -448,7 +471,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
           const ctrl = new AbortController();
           nres.on("close", () => { if (!nres.writableFinished) ctrl.abort(); });
           const req = new Request(url, { method: nreq.method, headers, body, signal: ctrl.signal });
-          response = await route(req, principal, url);
+          response = await route(req, principal, url, upload ? nreq : undefined);
         }
       } catch (e) {
         const user = (e instanceof Error && /^(?:Not a valid image|Invalid container|The workspace folder must|Turning the network off)/.test(e.message)) || e instanceof UserError || e instanceof BlockedUrlError || e instanceof RightsError || e instanceof ProviderError;
@@ -458,6 +481,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
         // Access-control rejections are logged (never tokens or bodies) so "the app can't connect" is diagnosable from engine.log.
         else if (e instanceof AuthError && rejectLogged++ < 60) console.error(`[bridge] rejected ${status} ${nreq.method} ${url.pathname} origin=${origin ?? "-"} host=${headers.get("host") ?? "-"}: ${(e as Error).message}`);
       }
+      if (upload) nreq.resume(); // a refused upload: read and drop the rest, so the client gets the reason instead of a reset connection
       const h: Record<string, string> = { ...cors };
       response.headers.forEach((v, k) => (h[k] = k === "vary" && h.vary ? `${h.vary}, ${v}` : v));
       nres.writeHead(response.status, h);
@@ -465,10 +489,12 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
       const reader = response.body.getReader();
       nres.once("close", () => void reader.cancel().catch(() => {})); // a client that left never drains: stop the source now
       try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (nres.destroyed) break; if (!nres.write(value)) await new Promise<void>((r) => { const go = () => { nres.off("drain", go); nres.off("close", go); r(); }; nres.once("drain", go); nres.once("close", go); if (nres.destroyed) go(); }); } } catch { /* client went away */ } finally { nres.end(); reader.cancel().catch(() => {}); }
-    });
+    };
+    if (upload) void handle(); else nreq.on("end", handle);
   });
+  server.requestTimeout = 6 * 3600_000; // Node's 5 minutes would cut off a large disk image copied to a slow drive
 
-  // WebSocket terminals: Host must be loopback, Origin must be one the bridge trusts, and a single-use ticket minted by an authenticated
+  // WebSocket terminals and machine screens: Host must be loopback, Origin must be one the bridge trusts, and a single-use ticket minted by an authenticated
   // desktop-app request (bound to that request's origin) must be presented. Rejections are logged without the ticket.
   server.on("upgrade", (nreq, socket, head) => {
     socket.on("error", () => socket.destroy()); // a reset during a refused handshake must not be an uncaught error
@@ -476,20 +502,21 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
     if (!url) return rejectUpgrade(socket, 400, "Invalid request URL or Host header");
     const origin = typeof nreq.headers.origin === "string" ? nreq.headers.origin : null;
     const deny = (status: number, msg: string) => { if (rejectLogged++ < 60) console.error(`[bridge] rejected ws ${status} ${url.pathname} origin=${origin ?? "-"}: ${msg}`); rejectUpgrade(socket, status, msg); };
-    if (url.pathname !== "/bridge/term/ws") return deny(404, "Not found");
+    const screen = url.pathname === SCREEN_PATH;
+    if (url.pathname !== "/bridge/term/ws" && !screen) return deny(404, "Not found");
     if (!auth.hostOk(nreq.headers.host ?? null)) return deny(403, "Bad Host header");
     if (origin && !auth.allowOrigin(origin)) return deny(403, "Origin not allowed");
-    let s;
-    try { s = terminals.redeem(url.searchParams.get("ticket"), origin); } catch (e) { return deny(e instanceof TerminalError ? e.status : 400, (e as Error).message); }
-    const ws = acceptWebSocket(nreq, socket, head); if (ws) terminals.attach(s, ws);
+    let attach: (ws: WsConn) => void;
+    try { const t = url.searchParams.get("ticket"); if (screen) attach = launch.screen(t, origin); else { const s = terminals.redeem(t, origin); attach = (ws) => terminals.attach(s, ws); } } catch (e) { return deny(e instanceof TerminalError || e instanceof HttpError ? e.status : 400, (e as Error).message); }
+    const ws = acceptWebSocket(nreq, socket, head); if (ws) attach(ws);
   });
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(o.port ?? 0, "127.0.0.1", resolve); });
   const port = (server.address() as import("node:net").AddressInfo).port;
   auth = new BridgeAuth({ port, uiToken: o.uiToken, staticOrigins: o.allowedOrigins });
   void path;
   return {
-    url: `http://127.0.0.1:${port}`, port, auth, roots, jobs, terminals,
-    async close() { await terminals.closeAll(); await containers.stopAll(); await sandbox.closeAll(); await mcpHub.closeAll(); await agentRuns.closeAll(); await jobs.shutdown(); await renderer?.close(); await new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }); },
+    url: `http://127.0.0.1:${port}`, port, auth, roots, jobs, terminals, launch,
+    async close() { await terminals.closeAll(); await launch.closeAll(); await containers.stopAll(); await sandbox.closeAll(); await mcpHub.closeAll(); await agentRuns.closeAll(); await jobs.shutdown(); await renderer?.close(); await new Promise<void>((r) => { server.closeAllConnections?.(); server.close(() => r()); }); },
   };
 }
 export type { Investigation };

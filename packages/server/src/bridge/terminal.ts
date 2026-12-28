@@ -15,13 +15,34 @@ export interface TerminalHubOptions { maxSessions?: number; idleMs?: number; scr
 
 export class TerminalError extends Error { constructor(public status: number, message: string) { super(message); } }
 
+/** Single-use, short-lived tickets for opening a WebSocket, bound to the origin that asked (shared with the emulated machines' screens). */
+export class Tickets {
+  private tickets = new Map<string, { target: string; origin: string | null; expires: number }>();
+  constructor(private ttl = 30_000, private what = "terminal") {}
+  issue(target: string, origin: string | null): { ticket: string; expiresAt: number } {
+    const now = Date.now(); for (const [k, t] of this.tickets) if (t.expires < now) this.tickets.delete(k);
+    const ticket = crypto.randomBytes(24).toString("hex"); const expiresAt = now + this.ttl;
+    this.tickets.set(ticket, { target, origin, expires: expiresAt });
+    return { ticket, expiresAt };
+  }
+  /** Validate and consume a ticket. Throws TerminalError(401/403). */
+  redeem(ticket: string | null, origin: string | null): string {
+    const t = ticket ? this.tickets.get(ticket) : undefined;
+    if (!t || !/^[a-f0-9]{48}$/.test(ticket!)) throw new TerminalError(401, `Missing or invalid ${this.what} ticket.`);
+    this.tickets.delete(ticket!);
+    if (t.expires < Date.now()) throw new TerminalError(401, `The ${this.what} ticket expired; reconnect.`);
+    if ((t.origin ?? null) !== (origin ?? null)) throw new TerminalError(403, "This ticket was issued to a different origin.");
+    return t.target;
+  }
+}
+
 export class TerminalHub {
   private sessions = new Map<string, Session>();
-  private tickets = new Map<string, { sessionId: string; origin: string | null; expires: number }>();
+  private tickets: Tickets;
   private timer: NodeJS.Timeout;
-  readonly max: number; readonly idleMs: number; private scrollMax: number; private ticketTtl: number;
+  readonly max: number; readonly idleMs: number; private scrollMax: number;
   constructor(o: TerminalHubOptions = {}) {
-    this.max = o.maxSessions ?? 8; this.idleMs = o.idleMs ?? 30 * 60_000; this.scrollMax = o.scrollbackBytes ?? 256_000; this.ticketTtl = o.ticketTtlMs ?? 30_000;
+    this.max = o.maxSessions ?? 8; this.idleMs = o.idleMs ?? 30 * 60_000; this.scrollMax = o.scrollbackBytes ?? 256_000; this.tickets = new Tickets(o.ticketTtlMs);
     this.timer = setInterval(() => this.sweep(), Math.min(60_000, Math.max(250, this.idleMs / 4))); this.timer.unref();
   }
 
@@ -54,22 +75,11 @@ export class TerminalHub {
 
   /** A single-use ticket (valid `ticketTtlMs`) for attaching to a session, bound to the requesting page's origin. */
   ticket(sessionId: string, origin: string | null): { ticket: string; expiresAt: number } {
-    this.get(sessionId);
-    const now = Date.now(); for (const [k, t] of this.tickets) if (t.expires < now) this.tickets.delete(k);
-    const ticket = crypto.randomBytes(24).toString("hex"); const expiresAt = now + this.ticketTtl;
-    this.tickets.set(ticket, { sessionId, origin, expires: expiresAt });
-    return { ticket, expiresAt };
+    this.get(sessionId); return this.tickets.issue(sessionId, origin);
   }
 
   /** Validate and consume a ticket. Throws TerminalError(401/403/404). */
-  redeem(ticket: string | null, origin: string | null): Session {
-    const t = ticket ? this.tickets.get(ticket) : undefined;
-    if (!t || !/^[a-f0-9]{48}$/.test(ticket!)) throw new TerminalError(401, "Missing or invalid terminal ticket.");
-    this.tickets.delete(ticket!);
-    if (t.expires < Date.now()) throw new TerminalError(401, "The terminal ticket expired; reconnect.");
-    if ((t.origin ?? null) !== (origin ?? null)) throw new TerminalError(403, "This ticket was issued to a different origin.");
-    return this.get(t.sessionId);
-  }
+  redeem(ticket: string | null, origin: string | null): Session { return this.get(this.tickets.redeem(ticket, origin)); }
 
   /** Wire a WebSocket to a session. Protocol: server→client binary = terminal output, text = JSON {type:"hello"|"exit"};
    *  client→server text JSON {type:"input",data} | {type:"resize",cols,rows} | {type:"close"}. */

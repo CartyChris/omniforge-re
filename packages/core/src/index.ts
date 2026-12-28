@@ -108,6 +108,7 @@ export * from "./binary/index.js";
 export * from "./machine/hardware.js";
 export * from "./machine/envkeys.js";
 export * from "./machine/containers.js";
+export * from "./machine/qemu.js";
 export * from "./ai/continuation.js";
 export * from "./trace/journal.js";
 export * from "./craft/likeness.js";
