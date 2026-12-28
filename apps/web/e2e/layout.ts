@@ -2,9 +2,10 @@ import type { Page } from "@playwright/test";
 
 /**
  * What does not fit on the page as it stands. The document's own width says nothing here: pages scroll inside <main>, so a page wider
- * than the phone only shows up there. Three things are reported, each with the element and by how many pixels:
+ * than the phone only shows up there. Four things are reported, each with the element and by how many pixels:
  *  - wide:  something visible that reaches past the left or right edge of the window
  *  - spill: text that runs out of the box it is in, over whatever is next to it
+ *  - squeezed: a button narrower than its label and padding
  *  - cut:   text that is cut off with nothing to show that it was (no ellipsis, no way to scroll to it)
  * A row meant to be swiped sideways (its own overflow-x: auto or scroll, inside the window) may hold wider content; <main> may not.
  */
@@ -33,6 +34,8 @@ export async function layoutProblems(page: Page, root = "body"): Promise<string[
       const own = [...e.childNodes].filter((n) => n.nodeType === 3 && n.textContent!.trim()); if (!own.length || s.display === "inline" && !e.parentElement) continue;
       // where the text itself is drawn, not the box it was given
       const range = document.createRange(); let left = Infinity, right = -Infinity; for (const n of own) { range.selectNodeContents(n); for (const b of range.getClientRects()) if (b.width > 1) { left = Math.min(left, b.left); right = Math.max(right, b.right); } } if (right < left) continue;
+      // a button squeezed until its label eats the padding: still inside its box here, over the edge on a device with a wider font
+      if (e.tagName === "BUTTON" && s.textOverflow !== "ellipsis") { const room = r.width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth); if (right - left > room + 2) { out.push(`squeezed: ${name(e)} needs ${Math.round(right - left)}px and has ${Math.round(room)}px`); continue; } }
       for (let p: Element | null = e, own2 = true; p && p !== document.documentElement; p = p.parentElement, own2 = false) {
         const ps = S(p); if (ps.display === "inline" || ps.display === "contents") continue; if (xScroll(p)) break; const b = p.getBoundingClientRect(); const over = Math.max(right - b.right, b.left - left);
         if (clips(p)) { if (over > 1.5 && !(own2 && ps.textOverflow === "ellipsis") && !pageScroller(p)) { const el = e.parentElement; const kind = ps.webkitLineClamp !== "none" || ps.textOverflow === "ellipsis" || (el && S(el).textOverflow === "ellipsis"); if (!kind) out.push(`cut: ${name(e)} loses ${Math.round(over)}px in ${name(p).split(" ")[0]}`); } break; }

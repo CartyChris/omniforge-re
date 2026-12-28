@@ -418,8 +418,9 @@ const saysPc = (page: Page, t: string) => expect.poll(async () => { for (const f
 /** Measured against the stage inside the frame. */
 const inFrame = async (page: Page, where: string) => expect(async () => { const b = (await page.locator("#laFrame").boundingBox())!; const c = await page.frameLocator("#laFrame").locator("canvas").first().evaluate((e) => { const r = e.getBoundingClientRect(); const st = document.getElementById("stage")!; return { W: st.clientWidth, H: st.clientHeight, x: r.x, y: r.y, w: r.width, h: r.height }; }); const say = `${where} ${JSON.stringify({ b, c })}`; expect(Math.abs(b.width - c.W) + Math.abs(b.height - c.H), say).toBeLessThan(2.1); expect(Math.abs(c.x + c.w / 2 - c.W / 2), say).toBeLessThan(2); expect(Math.abs(c.y + c.h / 2 - c.H / 2), say).toBeLessThan(2); expect(Math.min(c.W - c.w, c.H - c.h), say).toBeGreaterThan(-1); expect(Math.min(c.W - c.w, c.H - c.h), say).toBeLessThan(3); }).toPass({ timeout: 8_000 });
 
-test("layout: every tab of the portable file fits every window size", async ({ page }) => {
+for (const wide of [false, true]) test(`layout: every tab of the portable file fits every window size${wide ? ", in a wider font too" : ""}`, async ({ page }) => {
   await hermetic(page); await page.goto(url()); const bad: string[] = [];
+  if (wide) await page.addStyleTag({ content: "body *{letter-spacing:.05em!important}" }); // the file uses the device's own font, and some are a tenth wider than others
   for (const t of await page.getByRole("tab").all()) { if (!(await t.isVisible())) continue; const name = await t.innerText(); await t.click(); for (const [size, v] of Object.entries(SIZES)) { await page.setViewportSize(v); await page.waitForTimeout(80); for (const x of await layoutProblems(page)) bad.push(`${x} [${name}, ${size}]`); } await page.setViewportSize(SIZES.phone); }
   expect(bad).toEqual([]);
 });

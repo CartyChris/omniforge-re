@@ -125,7 +125,7 @@ select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);ou
 .failed{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border:1px solid var(--bad);border-radius:12px;padding:10px 14px;font-size:14px;overflow-wrap:anywhere}
 .failed span{flex:1 1 14em}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer;background:var(--acc);color:var(--accfg);white-space:nowrap;transition:transform .1s}@media (max-width:480px){.btn{white-space:normal}}
+.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer;background:var(--acc);color:var(--accfg);white-space:nowrap;transition:transform .1s}.btn{overflow-wrap:break-word}@media (max-width:480px){.btn{white-space:normal}}.keysbtn{flex:none}.comp .btn{flex:none;white-space:nowrap}.comp textarea{min-width:0}
 .btn:active{transform:scale(.97)}
 .btn.ghost{background:var(--elev);color:var(--ink)}
 .btn.stop{background:var(--bad);color:#fff}
