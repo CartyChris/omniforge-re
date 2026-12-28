@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { CSP as csp, PREVIEW_CSP } from "./csp.mjs";
+import { CSP as csp, PREVIEW_CSP, LAUNCH_CSP } from "./csp.mjs";
 import { vercelConfig } from "./vercel-config.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -24,7 +24,7 @@ console.log("▶ building the web app");
 execFileSync("pnpm", ["--filter", "@omniforge/web", "build:ui"], { stdio: "inherit", cwd: root });
 fs.cpSync(path.join(root, "apps/web/dist"), path.join(out, "static"), { recursive: true });
 
-const FUNCTIONS = { "api/analyze": ["analyze", 300], "api/repo/inspect": ["repo-inspect", 60], "api/repo/files": ["repo-files", 120], "api/forward": ["forward", 300], "api/probe": ["probe", 30], "api/health": ["health", 10], "api/binary/fetch": ["binary-fetch", 120], "api/unkernel/debian": ["unkernel-debian", 60] };
+const FUNCTIONS = { "api/analyze": ["analyze", 300], "api/repo/inspect": ["repo-inspect", 60], "api/repo/files": ["repo-files", 120], "api/forward": ["forward", 300], "api/probe": ["probe", 30], "api/health": ["health", 10], "api/binary/fetch": ["binary-fetch", 120], "api/unkernel/debian": ["unkernel-debian", 60], "api/launch/boxedwine": ["launch-boxedwine", 60] };
 for (const [route, [entry, maxDuration]] of Object.entries(FUNCTIONS)) {
   const dir = path.join(out, "functions", `${route}.func`);
   console.log(`▶ bundling /${route}`);
@@ -38,6 +38,6 @@ for (const [route, [entry, maxDuration]] of Object.entries(FUNCTIONS)) {
   fs.writeFileSync(path.join(dir, ".vc-config.json"), JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", supportsResponseStreaming: true, maxDuration, shouldAddHelpers: false, shouldAddSourcemapSupport: false }, null, 2));
 }
 
-fs.writeFileSync(path.join(out, "config.json"), JSON.stringify(vercelConfig(csp, PREVIEW_CSP), null, 2));
+fs.writeFileSync(path.join(out, "config.json"), JSON.stringify(vercelConfig(csp, PREVIEW_CSP, LAUNCH_CSP), null, 2));
 const size = (d) => execFileSync("du", ["-sh", d]).toString().split("\t")[0];
 console.log(`✓ .vercel/output ready — static ${size(path.join(out, "static"))}, functions ${size(path.join(out, "functions"))}`);

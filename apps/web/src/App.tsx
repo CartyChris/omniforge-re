@@ -29,6 +29,7 @@ const Deployments = lazy(() => import("@/pages/Deployments"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const LinuxSandbox = lazy(() => import("@/pages/LinuxSandbox"));
 const ComputerUse = lazy(() => import("@/pages/ComputerUse"));
+const Launch = lazy(() => import("@/pages/Launch"));
 const DevTools = lazy(() => import("@/pages/DevTools"));
 const CodeRunners = lazy(() => import("@/pages/CodeRunners"));
 const HardwareLab = lazy(() => import("@/pages/HardwareLab"));
@@ -68,6 +69,7 @@ export default function App() {
             <Route path="workspace" element={<Workspace />} />
             <Route path="linux" element={<LinuxSandbox />} />
             <Route path="computer" element={<ComputerUse />} />
+          <Route path="launch" element={<Launch />} />
             <Route path="tools" element={<DevTools />} />
             <Route path="runtimes" element={<CodeRunners />} />
             <Route path="models" element={<LocalModels />} />

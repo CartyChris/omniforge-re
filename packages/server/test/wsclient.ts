@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 import type { Duplex } from "node:stream";
 
-export interface TestWs { texts: string[]; output: () => string; sendJson(o: unknown): void; close(): void; closed: Promise<void>; waitFor(re: RegExp, ms?: number): Promise<string>; waitText(pred: (s: string) => boolean, ms?: number): Promise<string> }
+export interface TestWs { texts: string[]; output: () => string; sendJson(o: unknown): void; sendBinary(b: Uint8Array): void; /** everything received in binary frames so far */ bytes(): Buffer; close(): void; closed: Promise<void>; waitFor(re: RegExp, ms?: number): Promise<string>; waitText(pred: (s: string) => boolean, ms?: number): Promise<string> }
 
 function frame(op: number, payload: Buffer): Buffer {
   const mask = crypto.randomBytes(4); const n = payload.length;
@@ -40,6 +40,7 @@ export function connectWs(port: number, path: string, headers: Record<string, st
       const ws: TestWs = {
         texts, output, closed,
         sendJson: (o) => socket.write(frame(1, Buffer.from(JSON.stringify(o)))),
+        sendBinary: (b) => socket.write(frame(2, Buffer.from(b))), bytes: () => Buffer.concat(bins),
         close: () => { socket.write(frame(8, Buffer.from([0x03, 0xe8]))); },
         waitFor: (re, ms = 10_000) => until(() => { const m = re.exec(output()); return m ? m[0] : undefined; }, ms, String(re)),
         waitText: (pred, ms = 10_000) => until(() => texts.find(pred), ms, "text message"),

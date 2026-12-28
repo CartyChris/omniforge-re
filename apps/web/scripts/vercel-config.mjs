@@ -12,7 +12,7 @@ export const IMMUTABLE = "public, max-age=31536000, immutable";
 export const NO_CACHE = "no-cache";
 
 /** @param {string} csp @param {string} [previewCsp] the policy for the sandboxed preview runner page (/preview-frame.html) only */
-export function vercelRoutes(csp, previewCsp) {
+export function vercelRoutes(csp, previewCsp, launchCsp) {
   if (typeof csp !== "string" || !csp.trim()) throw new Error("vercelRoutes needs a non-empty CSP");
   return [
     { src: "/(.*)", headers: { "content-security-policy": csp, ...SECURITY_HEADERS }, continue: true },
@@ -21,6 +21,7 @@ export function vercelRoutes(csp, previewCsp) {
     { src: "/theme-init\\.js", headers: { "cache-control": NO_CACHE }, continue: true },
     ...(previewCsp ? [{ src: "/preview-frame\\.html", headers: { "content-security-policy": previewCsp, "cache-control": NO_CACHE }, continue: true }] : []),
     // the portable single-file version runs from disk or the user's own server, not under this site's CSP: always a download
+    ...(launchCsp ? [{ src: "/launch-frame\\.html", headers: { "content-security-policy": launchCsp, "cache-control": NO_CACHE }, continue: true }] : []),
     { src: "/portable\\.html", headers: { "content-disposition": 'attachment; filename="omniforge-portable.html"', "cache-control": NO_CACHE }, continue: true },
     { src: "/api/(.*)", headers: { "cache-control": "no-store" }, continue: true },
     { handle: "filesystem" },
@@ -29,4 +30,4 @@ export function vercelRoutes(csp, previewCsp) {
 }
 
 /** @param {string} csp @param {string} [previewCsp] */
-export function vercelConfig(csp, previewCsp) { return { version: 3, routes: vercelRoutes(csp, previewCsp) }; }
+export function vercelConfig(csp, previewCsp, launchCsp) { return { version: 3, routes: vercelRoutes(csp, previewCsp, launchCsp) }; }

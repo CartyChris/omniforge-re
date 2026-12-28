@@ -199,6 +199,18 @@ async function computerBlock() {
   return `${js}\nOFComputer.UNKERNEL=${JSON.stringify(pin)};`;
 }
 
+/** The Launch tab: the web app's own launch code, and the isolated frame with its policy as a <meta> (a srcdoc frame has no headers of its own). */
+async function launchBlock() {
+  const { LAUNCH_POLICY } = await import("../apps/web/scripts/csp.mjs"); const policy = LAUNCH_POLICY.replace(/^sandbox [^;]*; /, ""); if (!policy.startsWith("default-src 'none'")) fail("the launch policy must start from nothing"); // <meta> cannot carry sandbox; the iframe attribute does
+  const html = fs.readFileSync(path.join(WEB, "public/launch-frame.html"), "utf8"); if (!html.includes("<head>")) fail("launch-frame.html has no <head>");
+  const frame = html.replace("<head>", () => `<head><meta http-equiv="Content-Security-Policy" content="${policy}">`);
+  const stub = { name: "stub", setup(b) { // the library module also has a React hook and the web app's storage notice: neither exists here
+    b.onResolve({ filter: /^(react|@\/lib\/storage)$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+    b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export const useEffect=()=>{},useState=(v)=>[v,()=>{}],reportStorageProblem=()=>{};", loader: "js" })); } };
+  const r = await esbuild().build({ ...common, tsconfig: path.join(WEB, "tsconfig.json"), format: "iife", globalName: "OFLaunch", entryPoints: [path.join(ROOT, "apps/claude-artifact/launch-entry.ts")], plugins: [...(common.plugins ?? []), stub] });
+  return noScriptClose(`var OF_LAUNCH_FRAME=${JSON.stringify(frame).replaceAll("<", "\\u003c")};\n${r.outputFiles[0].text}`, "launch");
+}
+
 const between = (src, begin, end, body) => {
   const i = src.indexOf(begin), j = src.indexOf(end);
   if (i < 0 || j < i) fail(`markers ${begin} … ${end} missing in index.html`);
@@ -212,6 +224,7 @@ export async function buildIndex(src = fs.readFileSync(HTML, "utf8")) {
   next = between(next, "<!--OF-IMPORTMAP-BEGIN-->", "<!--OF-IMPORTMAP-END-->", importMapBlock());
   next = between(next, "/*OF-BG3D-BEGIN*/", "/*OF-BG3D-END*/", await bg3dBlock());
   next = between(next, "/*OF-COMPUTER-BEGIN*/", "/*OF-COMPUTER-END*/", await computerBlock());
+  next = between(next, "/*OF-LAUNCH-BEGIN*/", "/*OF-LAUNCH-END*/", await launchBlock());
   return next;
 }
 

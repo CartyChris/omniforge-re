@@ -5,7 +5,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { BACKGROUNDS } from "../src/lib/backgrounds";
-import { noErrors, prepare } from "./helpers";
+import { zipSync, strToU8 } from "fflate";
+import { engines, nesRom, noErrors, prepare } from "./helpers";
 
 /**
  * The portable single-file build of the Claude artifact (scripts/build-artifact.mjs), opened straight from disk (file://) at a phone
@@ -408,4 +409,25 @@ test("work is kept: a half-typed message and the whole conversation come back af
   const md = fs.readFileSync(file!, "utf8");
   expect(md).toContain("message 1 "); expect(md).toContain("message 60 ");
   expect(errors).toEqual([]);
+});
+
+const WEB_GAME = zipSync({ "g/index.html": strToU8(`<h1 id=t>loading</h1><script type=module src="m.js"></script>`), "g/m.js": strToU8(`localStorage.n=Number(localStorage.n||0)+1; const out=await new Promise(r=>{addEventListener("securitypolicyviolation",e=>r(e.blockedURI.includes("example.com")?"blocked":"?"));const i=new Image();i.onload=i.onerror=()=>setTimeout(()=>r("open"),500);i.src="https://example.com/x.png";}); let page="hidden"; try{ parent.document.title; page="visible"; }catch{} t.textContent=["plays "+localStorage.n,out,page].join(" | ");`) });
+test("launch: the portable file runs a console game, an operating system and a web game on a phone, and keeps their saves", async ({ page }) => {
+  const errors = await hermetic(page); await engines(page); await page.goto(url()); await page.getByRole("tab", { name: "Launch" }).click();
+  expect((await page.locator("#laDrop").boundingBox())!.y, "on a phone the tool comes before the chat settings").toBeLessThan(500);
+  const frame = page.frameLocator("#laFrame"); const open = async (name: string, b: Uint8Array | Buffer) => { await page.locator("#laFile").setInputFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.from(b) }); await page.locator("#laPicked").getByRole("button", { name: "Launch" }).click(); };
+  const started = async () => { await expect(page.locator("#laFrame")).toHaveCount(1, { timeout: 60_000 }); await expect(page.locator("#laState")).toBeHidden({ timeout: 60_000 }); }; const close = async () => { await page.locator("#laBar").getByRole("button", { name: "Close" }).click(); await expect(page.locator("#laPlayer")).toBeHidden({ timeout: 30_000 }); };
+  await open("game.zip", WEB_GAME); await started(); await expect(frame.locator("#t")).toHaveText("plays 1 | blocked | hidden"); await page.waitForTimeout(1000); await close();
+  await page.locator("#laList").getByRole("button", { name: "Play" }).click(); await started(); await expect(frame.locator("#t")).toHaveText("plays 2 | blocked | hidden"); await close();
+  await open("red.nes", nesRom()); await started(); await page.locator("#laBar").getByRole("button", { name: "Save" }).click(); await expect(page.locator("#laNote")).toHaveText("Saved"); await close();
+  await page.locator("#laPresets").getByRole("button", { name: "MikeOS" }).click(); await started(); await expect(frame.locator("#screen")).toContainText("Welcome to MikeOS", { timeout: 30_000 });
+  await page.locator("#laKeys").getByRole("button", { name: "Enter" }).tap(); await expect(frame.locator("#screen")).toContainText("KERNEL.BIN"); await close();
+  await expect(page.locator("#laList li")).toHaveCount(3); noErrors(errors);
+});
+test("launch in the Claude artifact: with other hosts refused, web games run and the engines say why they cannot", async ({ page }) => {
+  const errors = await hermetic(page); await page.route("https://cdn.jsdelivr.net/npm/v86*/**", (r) => r.abort());
+  await page.route("http://artifact.test/**", (r) => r.fulfill(new URL(r.request().url()).pathname === "/index.html" ? { status: 200, headers: { "content-type": "text/html" }, body: fs.readFileSync(path.join(ROOT, "apps/claude-artifact/index.html")) } : { status: 404 }));
+  await page.goto("http://artifact.test/index.html"); await page.getByRole("tab", { name: "Launch" }).click(); await expect(page.locator("#laNote")).toContainText("claude.ai allows no other hosts");
+  await page.locator("#laFile").setInputFiles({ name: "g.zip", mimeType: "application/zip", buffer: Buffer.from(WEB_GAME) }); await page.locator("#laPicked").getByRole("button", { name: "Launch" }).click(); await expect(page.frameLocator("#laFrame").locator("#t")).toHaveText("plays 1 | blocked | hidden");
+  await page.locator("#laPresets").getByRole("button", { name: "2048" }).click(); await expect(page.locator("#laState")).toContainText("open the portable file or the web app"); await expect(page.locator("#laFrame")).toHaveCount(0); noErrors(errors);
 });
