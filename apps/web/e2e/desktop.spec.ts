@@ -75,7 +75,7 @@ test("desktop: AI plan writes into the folder, every command needs approval, git
   await page.getByText("changed").waitFor();
   await page.getByLabel("Commit message").fill("initial");
   await page.getByRole("button", { name: "Commit all" }).click();
-  await expect(page.getByText(/Left out \(look like secrets\)/)).toBeVisible();
+  const said = page.getByRole("status", { name: "Result of the last commit" }); await expect(said).toContainText("Not committed"); await expect(said.getByRole("listitem")).toContainText(".env: it looks like it holds secrets");
   const tracked = execFileSync("git", ["ls-tree", "-r", "--name-only", "HEAD"], { cwd: DIR, encoding: "utf8" }).split("\n");
   expect(tracked).toContain("SPEC.md"); expect(tracked).not.toContain(".env");
   noErrors(errors);

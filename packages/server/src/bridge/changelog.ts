@@ -2,6 +2,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { HttpError } from "../http.js";
+import type { Roots } from "./fsx.js";
 
 const home = () => process.env.OMNIFORGE_HOME ?? path.join(os.homedir(), ".omniforge");
 
@@ -31,6 +33,21 @@ export function backupFiles(files: string[]): { dir: string; saved: string[] } {
     saved.push(f);
   }
   return { dir, saved };
+}
+
+/**
+ * Throws unless `dir` is a backup OmniForge recorded and every file in it goes back into a folder that is approved for writing now.
+ * The path must be the recorded one, letter for letter, so "..", a link or a folder somebody else filled never gets as far as being read.
+ */
+export async function checkRestore(dir: string, roots: Pick<Roots, "list" | "resolve">): Promise<void> {
+  const known = readChanges().some((c) => c.backup === dir && !c.action.startsWith("restore")); // a restore's own record proves nothing
+  if (!known || path.dirname(dir) !== path.join(home(), "backups") || !fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new HttpError(403, "That is not a backup OmniForge recorded, so nothing was restored.");
+  for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(".origin"))) {
+    const origin = fs.readFileSync(path.join(dir, name), "utf8");
+    const root = roots.list().find((r) => r.writable && path.isAbsolute(origin) && path.normalize(origin) === origin && origin.startsWith(r.path + path.sep));
+    if (!root) throw new HttpError(403, `${origin} is not in a folder approved for writing, so nothing was restored. Approve its folder first, or copy the file back yourself from ${dir}.`);
+    await roots.resolve(root.id, path.relative(root.path, origin)); // refuses a link that leads out of the folder
+  }
 }
 
 /**

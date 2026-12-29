@@ -14,7 +14,7 @@ import { openSaveTarget, saveChunks } from "./saveFile";
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
 
 /** What a backup being written holds so far, and what could not be read for it. */
-interface Written { projects: number; runs: number; missing: string[]; /** projects not reached yet */ left: string[] }
+interface Written { projects: number; runs: number; missing: string[]; /** projects not reached yet */ left: string[]; /** in the file, but an import would not take all of them */ large: string[] }
 
 /** The backup's entries. Projects and runs are read from storage one at a time, each only when the one before it is written. */
 async function* backupEntries(w: Written, o: { history?: boolean; onProgress?: (message: string) => void }): AsyncGenerator<ZipEntry> {
@@ -33,7 +33,7 @@ async function* backupEntries(w: Written, o: { history?: boolean; onProgress?: (
       let name = `${slug(p.name)}-${p.id.slice(-6)}.omniforge.zip`; if (names.has(name)) name = `${slug(p.name)}-${slug(p.id)}.omniforge.zip`;
       names.add(name);
       yield { path: name, data: zipChunks(entries), store: true };
-      w.projects++;
+      w.projects++; if (entries[0]?.warning) w.large.push(`${p.name}: ${entries[0].warning}`);
     } catch { w.missing.push(i.name); }
     w.left.shift();
   }
@@ -46,9 +46,9 @@ async function* backupEntries(w: Written, o: { history?: boolean; onProgress?: (
       if (json) { yield { path: `history/${r.id}.json`, data: strToU8(json) }; w.runs++; }
     }
   }
-  yield { path: "BACKUP.txt", data: strToU8(`OmniForge RE backup — ${new Date().toISOString()}\n${w.projects} project(s) and ${w.runs} recorded run(s) (History).${w.missing.length ? `\nNOT INCLUDED (could not be read): ${w.missing.join(", ")}` : ""}\nRestore from Settings → Data → Restore backup. Credentials are never included.\n`) };
+  yield { path: "BACKUP.txt", data: strToU8(`OmniForge RE backup — ${new Date().toISOString()}\n${w.projects} project(s) and ${w.runs} recorded run(s) (History).${w.missing.length ? `\nNOT INCLUDED (could not be read): ${w.missing.join(", ")}` : ""}${w.large.length ? `\nCAN'T BE RESTORED WHOLE: ${w.large.join(" ")}` : ""}\nRestore from Settings → Data → Restore backup. Credentials are never included.\n`) };
 }
-const nothingYet = (): Written => ({ projects: 0, runs: 0, missing: [], left: [] });
+const nothingYet = (): Written => ({ projects: 0, runs: 0, missing: [], left: [], large: [] });
 
 /** The whole backup in memory (tests, and callers that need the bytes). `exportEverything` writes the same archive as it goes. */
 export async function buildBackup(o: { history?: boolean } = {}): Promise<{ bytes: Uint8Array; projects: number; runs: number; missing: string[] }> {
@@ -70,6 +70,7 @@ export async function exportEverything(): Promise<{ projects: number; runs: numb
   catch (e) {
     throw new Error(`The export stopped and no file was saved: ${(e as Error).message.replace(/\.$/, "")}.${w.left.length ? ` Not exported: ${some(w.left)}.` : ""} Nothing in this browser was changed.`);
   } finally { toast.dismiss(id); }
+  if (w.large.length) toast.warning(some(w.large), { duration: Infinity });
   if (w.missing.length) throw new Error(`Exported ${w.projects} project(s) and ${w.runs} recorded run(s), but these could not be read and are not in the file: ${w.missing.join(", ")}.`);
   return { projects: w.projects, runs: w.runs, missing: w.missing, size };
 }

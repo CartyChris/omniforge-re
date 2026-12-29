@@ -108,11 +108,11 @@ export function exportOneProject(p: Project): ExportFile {
 }
 
 /** The same file, written while it is built: use this for saving, so a very large project does not have to fit in memory twice. */
-export async function saveOneProject(p: Project): Promise<{ name: string; size: number }> {
+export async function saveOneProject(p: Project): Promise<{ name: string; size: number; warning?: string }> {
   const name = `${slug(p.name, "project")}-${p.id.slice(-6)}.omniforge.zip`;
   const entries = projectZipEntries(p);
   const expected = entries.reduce((n, e) => n + (e.size ?? 0), 0);
-  return { name, size: await saveChunks(await openSaveTarget(name, "application/zip", expected), zipChunks(entries)) };
+  return { name, size: await saveChunks(await openSaveTarget(name, "application/zip", expected), zipChunks(entries)), warning: entries[0]?.warning };
 }
 
 /** Save a built export as a download. */
