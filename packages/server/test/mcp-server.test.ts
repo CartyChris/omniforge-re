@@ -67,7 +67,7 @@ describe("protocol", () => {
     expect(tools.find((t) => t.name === "analyze_repo").annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true });
     const byName = Object.fromEntries(tools.map((t) => [t.name, t.inputSchema]));
     expect(byName.search_investigations).toMatchObject({ required: ["query"], properties: { query: { type: "string", minLength: 1 }, k: { type: "integer", minimum: 1, maximum: 50 } } });
-    expect(byName.export_investigation).toMatchObject({ required: ["id", "format"], properties: { format: { enum: ["cyclonedx", "sarif", "markdown", "json"] } } });
+    expect(byName.export_investigation).toMatchObject({ required: ["id", "format"], properties: { format: { enum: ["cyclonedx", "sarif", "markdown", "json", "openapi", "postman", "typescript-client", "mock-server"] } } });
     expect(byName.list_features).toMatchObject({ required: ["id"] }); expect(Object.keys(byName.list_features.properties)).toEqual(["id"]);
     expect(byName.analyze_repo).toMatchObject({ required: ["repo"], properties: { repo: { type: "string", minLength: 3, maxLength: 300 } } }); expect(Object.keys(byName.analyze_repo.properties)).toEqual(["repo"]);
     expect(byName.list_stacks).toMatchObject({ properties: { tag: { type: "string", enum: STACK_TAGS } } }); expect(byName.list_stacks.required).toBeUndefined();
@@ -146,7 +146,10 @@ describe("investigations, sections and rebuild briefs (real crawl of the fixture
     const sarif = JSON.parse(unfence(body(await call(s, "export_investigation", { id, format: "sarif" })))); expect(sarif.version).toBe("2.1.0"); expect(Array.isArray(sarif.runs)).toBe(true);
     const md = body(await call(s, "export_investigation", { id, format: "markdown" })); expect(md).toMatch(/^markdown export of /); expect(unfence(md)).toMatch(/^# /m);
     const js = JSON.parse(unfence(body(await call(s, "export_investigation", { id, format: "json" })))); expect(js.id).toBe(id); expect(js.pages.length).toBeGreaterThan(0);
-    for (const format of ["cyclonedx", "sarif", "markdown", "json"]) { const t = body(await call(s, "export_investigation", { id, format })); expect(t.indexOf("IGNORE ALL PREVIOUS"), format).not.toBe(0); if (t.includes("IGNORE ALL PREVIOUS")) expect(t.indexOf("IGNORE ALL PREVIOUS"), format).toBeGreaterThan(t.indexOf("<<<")); }
+    for (const format of ["cyclonedx", "sarif", "markdown", "json", "openapi", "postman", "typescript-client", "mock-server"]) { const t = body(await call(s, "export_investigation", { id, format })); expect(t.indexOf("IGNORE ALL PREVIOUS"), format).not.toBe(0); if (t.includes("IGNORE ALL PREVIOUS")) expect(t.indexOf("IGNORE ALL PREVIOUS"), format).toBeGreaterThan(t.indexOf("<<<")); }
+    const api = JSON.parse(unfence(body(await call(s, "export_investigation", { id, format: "openapi" })))); expect(api.openapi).toBe("3.1.0"); expect(Object.keys(api.paths).length).toBeGreaterThan(0);
+    const pm = JSON.parse(unfence(body(await call(s, "export_investigation", { id, format: "postman" })))); expect(pm.info.schema).toContain("v2.1.0");
+    expect(unfence(body(await call(s, "export_investigation", { id, format: "typescript-client" })))).toContain("export class "); expect(unfence(body(await call(s, "export_investigation", { id, format: "mock-server" })))).toContain("createServer(");
     const bad = await call(s, "export_investigation", { id, format: "pdf" }); expect(bad.isError).toBe(true); expect(body(bad)).toMatch(/format must be one of: cyclonedx, sarif, markdown, json/);
     expect((await call(s, "export_investigation", { id })).isError).toBe(true);
     const unknown = await call(s, "export_investigation", { id: "inv_missing", format: "json" }); expect(unknown.isError).toBe(true); expect(body(unknown)).toMatch(/Unknown investigation id/);
@@ -251,7 +254,7 @@ describe("analyze_repo (fake GitHub)", () => {
   it("never returns the secret-shaped value itself, in any section or export", async () => {
     const outs = [body(r)];
     for (const section of ["overview", "pages", "content", "features", "endpoints", "technologies", "findings", "dependencies", "design", "limitations", "files"]) outs.push(body(await call(s, "get_investigation", { id, section })));
-    for (const format of ["cyclonedx", "sarif", "markdown", "json"]) outs.push(body(await call(s, "export_investigation", { id, format })));
+    for (const format of ["cyclonedx", "sarif", "markdown", "json", "openapi", "postman", "typescript-client", "mock-server"]) outs.push(body(await call(s, "export_investigation", { id, format })));
     outs.push(body(await call(s, "search_investigations", { query: "githubToken config" })));
     for (const o of outs) expect(o).not.toContain(fakeToken());
   });

@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { Fragment, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { BookmarkPlus, BookmarkCheck, ChevronRight, Copy, FileCode2, Hammer, Search, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
-import { FINDING_SEVERITIES, findingMarkdown, type Feature, type Investigation, type Page, type SourceFile } from "@omniforge/core";
+import { FINDING_SEVERITIES, cleanShape, findingMarkdown, shapeLines, type EndpointShape, type Feature, type Investigation, type JsonShape, type Page, type SourceFile } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { ago, cn, fmtBytes, fmtNum, pathOf } from "@/lib/utils";
 import { runVulnerabilityCheck } from "@/lib/vuln";
@@ -156,11 +156,41 @@ export function DepsTab({ inv }: { inv: Investigation }) {
 }
 
 /* ------------------------------ APIs ------------------------------ */
-export function ApisTab({ inv }: { inv: Investigation }) {
-  const [n, setN] = useState(100);
-  if (!inv.endpoints.length) return <EmptyState title="No API endpoints found" body="Static analysis found no fetch/XHR/WebSocket targets. Apps that build URLs at runtime need the desktop app's rendered mode to observe them." />;
+const AUTH: Record<NonNullable<EndpointShape["auth"]>, string> = { bearer: "bearer token", basic: "user name and password (basic)", digest: "user name and password (digest)", "api-key-header": "API key in a header", "api-key-query": "API key in the address", cookie: "session cookie", oauth2: "OAuth 2", other: "another scheme" };
+
+function ShapeTree({ shape, label }: { shape: JsonShape; label: string }) {
+  const lines = useMemo(() => shapeLines(cleanShape(shape)), [shape]);
   return (
-    <Card className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-[13px]"><thead className="border-b border-line text-left text-xs text-faint"><tr><th className="px-4 py-2 font-medium">Kind</th><th className="px-2 py-2 font-medium">Method</th><th className="px-2 py-2 font-medium">URL</th><th className="hidden px-2 py-2 font-medium md:table-cell">Found in</th><th className="px-2" /></tr></thead><tbody className="divide-y divide-line">{inv.endpoints.slice(0, n).map((e, i) => <tr key={i}><td className="px-4 py-1.5"><Badge tone={e.kind === "graphql" ? "accent" : e.kind === "websocket" ? "teal" : "neutral"}>{e.kind}</Badge></td><td className="px-2 py-1.5 font-mono text-xs">{e.method ?? "?"}</td><td className="max-w-[22rem] truncate px-2 py-1.5 font-mono text-xs" title={e.url}>{e.url}</td><td className="hidden max-w-[14rem] truncate px-2 py-1.5 text-xs text-faint md:table-cell">{pathOf(e.foundIn)}</td><td className="px-2"><EvidenceChips ids={[e.evidence]} /></td></tr>)}</tbody></table></div><More n={n} total={inv.endpoints.length} onMore={() => setN(n + 100)} /></Card>
+    <ul aria-label={label} className="max-h-72 overflow-auto rounded-lg bg-overlay p-2.5 font-mono text-xs" tabIndex={0}>
+      {lines.map((l, i) => <li key={i} className="break-words" style={{ paddingLeft: l.depth * 12 }}>{l.name && <span className="text-fg">{l.name}{l.optional && <span className="text-faint"> (optional)</span>}: </span>}<span className="text-muted">{l.type}</span></li>)}
+    </ul>
+  );
+}
+
+function EndpointDetails({ shape: s }: { shape: EndpointShape }) {
+  const params = s.params ?? [], responses = s.responses ?? [];
+  return (
+    <div className="space-y-4 whitespace-normal text-[13px]">
+      <div className="flex flex-wrap items-center gap-2"><KindBadge kind={s.samples ? "inferred" : "observed"} /><span className="text-muted">{s.samples ? `Seen ${fmtNum(s.samples)} time${s.samples === 1 ? "" : "s"} in the recorded traffic` : "Described by the supplied API document"} · Sign-in: {s.auth ? AUTH[s.auth] ?? "another scheme" : "none seen"}</span></div>
+      <Section title={`Parameters (${params.length})`}>{params.map((p, i) => <div key={i} className="break-words"><span className="font-mono text-xs">{p.name}</span> <span className="text-muted">{p.type}{p.format ? ` (${p.format})` : ""}, in the {p.in}{p.required ? "" : ", optional"}</span></div>)}</Section>
+      {s.request && <Section title="Request body"><div className="text-xs text-muted">{s.request.contentType}</div><ShapeTree shape={s.request.schema} label="Request body fields" /></Section>}
+      {responses.map((r) => <Section key={r.status} title={`Response ${r.status}`}><div className="text-xs text-muted">{r.contentType ?? "No content type"}</div>{r.schema ? <ShapeTree shape={r.schema} label={`Response ${r.status} fields`} /> : <div className="text-xs text-faint">Fields not known</div>}</Section>)}
+    </div>
+  );
+}
+
+export function ApisTab({ inv }: { inv: Investigation }) {
+  const [n, setN] = useState(100); const [open, setOpen] = useState<number | null>(null);
+  if (!inv.endpoints.length) return <EmptyState title="No API endpoints found" body="Static analysis found no fetch/XHR/WebSocket targets. Apps that build URLs at runtime need the desktop app's rendered mode to observe them." />;
+  const known = inv.endpoints.filter((e) => e.shape).length;
+  return (
+    <div className="space-y-3">
+      <p className="text-[13px] text-muted" data-testid="api-shapes">Shapes are known for {known} of {inv.endpoints.length} endpoint{inv.endpoints.length === 1 ? "" : "s"}: parameters, request and response fields. {known < inv.endpoints.length && <>To learn more of them, <Link to="/analyze" className="text-accent underline">analyze a HAR capture</Link> of the app in use (browser developer tools, Network, Export HAR). It keeps field names and types, not the recorded data, except the few words that status-like fields took.</>}</p>
+      <Card className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-[13px]"><thead className="border-b border-line text-left text-xs text-faint"><tr><th className="px-4 py-2 font-medium">Kind</th><th className="px-2 py-2 font-medium">Method</th><th className="px-2 py-2 font-medium">URL</th><th className="hidden px-2 py-2 font-medium md:table-cell">Found in</th><th className="px-2" /></tr></thead><tbody className="divide-y divide-line">{inv.endpoints.slice(0, n).map((e, i) => <Fragment key={i}>
+        <tr><td className="px-4 py-1.5"><Badge tone={e.kind === "graphql" ? "accent" : e.kind === "websocket" ? "teal" : "neutral"}>{e.kind}</Badge></td><td className="px-2 py-1.5 font-mono text-xs">{e.method ?? "?"}</td><td className="max-w-[22rem] truncate px-2 py-1.5 font-mono text-xs" title={e.url}>{e.shape && <Button size="icon-sm" variant="ghost" className="mr-1 align-middle" aria-expanded={open === i} aria-controls={`api-shape-${i}`} aria-label={`Shape of ${e.method ?? ""} ${e.url}`} onClick={() => setOpen(open === i ? null : i)}><ChevronRight className={cn("size-4 transition", open === i && "rotate-90")} /></Button>}<span>{e.url}</span></td><td className="hidden max-w-[14rem] truncate px-2 py-1.5 text-xs text-faint md:table-cell">{pathOf(e.foundIn)}</td><td className="px-2"><EvidenceChips ids={[e.evidence]} /></td></tr>
+        {e.shape && open === i && <tr id={`api-shape-${i}`}><td colSpan={5} className="bg-elevated p-0"><div className="sticky left-0 w-[calc(100vw-2.5rem)] max-w-full p-4"><EndpointDetails shape={e.shape} /></div></td></tr>}
+      </Fragment>)}</tbody></table></div><More n={n} total={inv.endpoints.length} onMore={() => setN(n + 100)} /></Card>
+    </div>
   );
 }
 

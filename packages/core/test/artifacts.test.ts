@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { analyzeTechnicalArtifacts, detectArtifact, investigateSource, redactUrl } from "../src/index";
+import { analyzeTechnicalArtifacts, detectArtifact, redactUrl } from "../src/analyze/artifacts.js";
+import { investigateSource } from "../src/analyze/sourceInvestigation.js";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const file = (path: string, s: string) => ({ path, data: enc(s) });
@@ -49,6 +50,9 @@ describe("OpenAPI", () => {
     expect(a.endpoints.map((e) => `${e.method} ${e.url}`).sort()).toEqual(["GET https://api.pets.example/v1/owners/{id}", "GET https://api.pets.example/v1/pets", "POST https://api.pets.example/v1/pets"]);
     expect(a.endpoints.every((e) => a.evidence.some((x) => x.id === e.evidence))).toBe(true);
   });
+  it("gives each operation the shape the document describes, with nothing counted as seen", () => {
+    expect(a.endpoints.find((e) => e.method === "GET" && e.url.endsWith("/pets"))!.shape).toEqual({ pathTemplate: "/v1/pets", samples: 0, params: [{ name: "limit", in: "query", type: "string", required: false }], responses: [{ status: 200 }, { status: 400 }] });
+  });
   it("groups operations into features with inputs, outputs and error states", () => {
     const pets = a.features.find((f) => f.name === "API: pets")!;
     expect(pets.spec.inputs).toContain("query:limit");
@@ -72,6 +76,12 @@ describe("HAR privacy", () => {
     expect(dump).not.toContain("SECRET-BODY");
     expect(a.endpoints.find((e) => e.url.includes("/api/login"))!.url).toBe("https://app.example/api/login"); // query dropped entirely from the stored URL
     expect(redactUrl(`https://x.example/a?token=${fakeToken}&q=1`)).toBe("https://x.example/a?token=REDACTED&q=1");
+  });
+  it("reads a body for its shape only, and keeps the scheme of the credentials, not the credentials", () => {
+    expect(a.endpoints.find((e) => e.url.includes("/api/login"))!.shape).toEqual({ pathTemplate: "/api/login", samples: 1, auth: "bearer",
+      params: [{ name: "next", in: "query", type: "string", required: true }, { name: "token", in: "query", type: "string", required: true }],
+      request: { contentType: "application/json", schema: { type: "object", properties: { password: { type: "string" } }, required: ["password"] } },
+      responses: [{ status: 500, contentType: "application/json", schema: { type: "object", properties: { err: { type: "integer" } }, required: ["err"] } }] });
   });
   it("derives technologies, third parties and findings from what was actually captured", () => {
     expect(a.technologies.map((t) => t.name)).toContain("nginx");
