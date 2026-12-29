@@ -4,6 +4,7 @@
  * secret-shaped exists and where.
  */
 import { redactLeaks } from "./gitleaks";
+import { redactHardcoded } from "./hardcoded";
 
 interface SecretRule {
   name: string;
@@ -50,7 +51,7 @@ const CONFIG_FILE = /(?:^|\/)(?:\.env(?:\.[\w.-]+)?|[^/]+\.(?:env|ini|cfg|conf|p
 /**
  * Redaction for CONTENT THAT WE STORE (investigation files, recovered sources, exports). Unlike redactSecrets() this leaves
  * ordinary code alone: the loose "NAME = value" rule only applies to configuration files, where values are literals,
- * so `const API_KEY = process.env.API_KEY` in source is never rewritten.
+ * so `const API_KEY = process.env.API_KEY` in source is never rewritten. In code only a quoted literal counts (hardcoded.ts).
  */
 export function redactForStorage(path: string, text: string): { text: string; kinds: string[] } {
   const kinds: string[] = []; let out = text;
@@ -65,7 +66,9 @@ export function redactForStorage(path: string, text: string): { text: string; ki
   }
   const gl = redactLeaks(out, { path });
   for (const r of gl.rules) kinds.push(`gitleaks:${r}`);
-  return { text: gl.text, kinds: [...new Set(kinds)] };
+  const code = redactHardcoded(path, gl.text); // last, so that a key with a known format keeps its exact name
+  if (code.found) kinds.push("hard-coded-secret");
+  return { text: code.text, kinds: [...new Set(kinds)] };
 }
 
 export function findSecretLikeValues(text: string): string[] {
