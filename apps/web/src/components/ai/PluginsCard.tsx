@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FolderOpen, Github, Puzzle, TriangleAlert, Upload } from "lucide-react";
 import { pluginSummary, pluginsOf, type PluginBundle } from "@omniforge/core";
-import { installPlugins, installedPlugins, previewGithub, previewUpload, removePlugin, setPluginEnabled, subscribePlugins, type InstalledPlugin } from "@/lib/plugins";
+import { previewGithub, previewUpload } from "@/lib/pluginPreview";
+import { installPlugins, installedPlugins, removePlugin, setPluginEnabled, subscribePlugins, type InstalledPlugin } from "@/lib/plugins";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
 import { Switch } from "@/components/ui/overlay";
 

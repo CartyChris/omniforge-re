@@ -2,7 +2,7 @@
 import { collect, investigateSource, investigationFromScreenshot, parseScreenshotSpec, SCREENSHOT_PROMPT, uid, userContent, type Investigation, type ScreenshotSpec } from "@omniforge/core";
 import { useApp } from "./store";
 import { loadProviders, pickModel } from "./ai";
-import { fetchRepoSnapshot } from "./analyze";
+import { fetchRepoSnapshot } from "./repoSnapshot";
 import { ghToken } from "./github";
 
 /** Download a repository through the existing Repo Rip path and analyse its source like an upload. */

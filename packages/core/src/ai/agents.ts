@@ -8,10 +8,9 @@ import { now, uid } from "../util/index.js";
 import { redactSecrets } from "../util/redact.js";
 import { chooseModel, type RoutingPrefs, type TaskKind } from "./router.js";
 import { SECURITY_PREAMBLE, scanInjection, untrusted } from "./untrusted.js";
-import type { ImageAttachment } from "./orchestrator.js";
 import { skillTools, skillsSystemSection, type SkillPack } from "./skills.js";
 import { applySteering, isEmptySteering, normalizeSteering, type Steering } from "./steering.js";
-import { collect, type ChatRequest, type Message, type ModelInfo, type Provider, type ToolDef } from "./types.js";
+import { collect, type ChatRequest, type ImageAttachment, type Message, type ModelInfo, type Provider, type ToolDef } from "./types.js";
 
 export interface RoleSpec { label: string; kind: TaskKind; system: string; tools: string[] }
 

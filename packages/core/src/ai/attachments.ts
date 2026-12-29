@@ -9,8 +9,7 @@
  *
  * Everything here is pure (no DOM): the browser does the pixel work with these plans, and tests check the plans.
  */
-import type { ImageAttachment } from "./orchestrator.js";
-import type { ModelInfo } from "./types.js";
+import type { ImageAttachment, ModelInfo } from "./types.js";
 import { untrusted } from "./untrusted.js";
 
 export type AttachmentKind = "image" | "text" | "file";

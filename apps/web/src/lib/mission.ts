@@ -13,7 +13,8 @@ import {
 import { db, ls } from "./storage";
 import { useApp } from "./store";
 import { loadProviders, pickModel } from "./ai";
-import { crawlPage, fetchRepoSnapshot } from "./analyze";
+import { crawlPage } from "./analyze";
+import { fetchRepoSnapshot } from "./repoSnapshot";
 
 export interface ScopeState {
   mission?: Mission;
