@@ -10,6 +10,7 @@
  * reads the image with prefetch off: ranges of at most 4 MiB).
  */
 import { BOXEDWINE } from "../../core/src/launch/engines.generated.js";
+import { crossSite } from "./http.js";
 import { DISTROS, RELEASE_BASE } from "../../../apps/web/scripts/unkernel-distros.mjs";
 
 export const DEBIAN_UPSTREAM = `${RELEASE_BASE}/${DISTROS.debian.file}`;
@@ -30,15 +31,6 @@ export function parseRange(h: string | null, size = DEBIAN_SIZE): [number, numbe
 }
 
 export interface DistroProxyOptions { fetch?: typeof fetch; upstream?: string; size?: number; /** The file's SHA-256: the ?v= a page may ask for. */ sha256?: string; /** Hosted route: refuse browsers on other sites (the desktop page is on another origin than its engine, so not there). */ sameOrigin?: boolean; timeoutMs?: number }
-
-/** True when a browser says the request comes from another site's page. Requests without these headers (old browsers, tools) pass. */
-function crossSite(req: Request): boolean {
-  const site = req.headers.get("sec-fetch-site");
-  if (site) return site !== "same-origin" && site !== "none";
-  const origin = req.headers.get("origin");
-  if (!origin) return false;
-  try { return new URL(origin).host !== (req.headers.get("host") ?? new URL(req.url).host); } catch { return true; } // "null" and garbage
-}
 
 export async function unkernelDebianHandler(req: Request, o: DistroProxyOptions = {}): Promise<Response> {
   const f = o.fetch ?? fetch; const upstream = o.upstream ?? DEBIAN_UPSTREAM; const size = o.size ?? DEBIAN_SIZE;

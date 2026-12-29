@@ -8,7 +8,7 @@
  *  - project-level agent configuration (.claude/, .mcp.json, CLAUDE.md, AGENTS.md …): in an analysed repository this is untrusted input to a
  *    different tool (hooks and MCP servers execute commands); the run also passes `--setting-sources user`.
  */
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -17,16 +17,16 @@ import path from "node:path";
 import { claudeAgentArgs, createNormalizer, mcpConfigJson, normalizeClaudeLine, planAgentRun, type AgentCliId, type AgentEvent, type AgentRunPlanInput, type ClaudeAgentOptions } from "@omniforge/core";
 import { SECRET_FILE } from "./fsx.js";
 import { passEnvFor } from "./clis.js";
-import { augmentedPath, sanitizedEnv } from "./jobs.js";
+import { isolatedGit } from "./git.js";
+import { sanitizedEnv } from "./jobs.js";
 
 export const EXCLUDE_DIRS = new Set([".git", "node_modules", ".next", ".nuxt", ".svelte-kit", "dist", "build", "out", "target", ".venv", "venv", "__pycache__", ".turbo", ".cache", ".parcel-cache", "coverage", ".gradle", ".idea", ".vs", ".claude", ".cursor", ".codex", ".gemini", ".opencode", ".agents", ".windsurf", ".continue", ".aider.tags.cache.v3"]);
 export const EXCLUDE_FILES = /^(?:\.mcp\.json|CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|GEMINI\.md|\.DS_Store|\.aider[\w.-]*|opencode\.jsonc?|\.cursorrules|\.windsurfrules)$/i;
 export const LIMITS = { files: 20_000, fileBytes: 2_000_000, totalBytes: 200_000_000 };
 
-const git = (cwd: string, args: string[], input?: string) => new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-  const c = execFile("git", ["-c", "user.name=OmniForge RE", "-c", "user.email=omniforge@localhost", "-c", "core.autocrlf=false", "-c", "core.quotepath=off", "-c", "commit.gpgsign=false", ...args], { cwd, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, PATH: augmentedPath(), GIT_TERMINAL_PROMPT: "0" } }, (err, stdout, stderr) => resolve({ code: err ? (typeof (err as { code?: number }).code === "number" ? (err as { code?: number }).code! : 1) : 0, stdout: String(stdout), stderr: String(stderr) }));
-  if (input !== undefined) c.stdin?.end(input);
-});
+/** Added to every git call on a copy. The agent could have edited the copy's .git, so all of them go through `isolatedGit`. */
+const PLAIN = ["-c", "user.name=OmniForge RE", "-c", "user.email=omniforge@localhost", "-c", "core.autocrlf=false"];
+const gitIn = async (work: string, o: { init?: boolean } = {}) => { const g = await isolatedGit(work, o); return (args: string[]) => g([...PLAIN, ...args], { maxBuffer: 256 * 1024 * 1024 }); };
 const sha256 = (b: Buffer | string) => crypto.createHash("sha256").update(b).digest("hex");
 
 export interface Shadow { id: string; dir: string; work: string; rootPath: string; copied: number; bytes: number; skipped: { path: string; reason: string }[]; baseline: Map<string, string>; createdAt: number }
@@ -56,10 +56,11 @@ export async function createShadow(rootPath: string, o: { tmp?: string } = {}): 
   };
   try {
     await walk(rootReal, "");
-    const init = await git(work, ["init", "-q", "-b", "main"]);
+    const init = await (await gitIn(work, { init: true }))(["init", "-q", "-b", "main"]);
     if (init.code !== 0) throw new Error(`git is required for agent runs: ${init.stderr.trim().slice(0, 200) || "git init failed"}`);
-    await git(work, ["add", "-A", "-f"]);
-    const c = await git(work, ["commit", "-q", "--allow-empty", "-m", "baseline"]);
+    const git = await gitIn(work);
+    await git(["add", "-A", "-f"]);
+    const c = await git(["commit", "-q", "--allow-empty", "-m", "baseline"]);
     if (c.code !== 0) throw new Error(`could not create the baseline: ${c.stderr.trim().slice(0, 200)}`);
   } catch (e) { await fsp.rm(dir, { recursive: true, force: true }); throw e; }
   return s;
@@ -71,9 +72,11 @@ export const isExcludedDir = (name: string) => EXCLUDE_DIRS.has(name) || /^\.aid
 const underExcluded = (rel: string) => rel.split("/").slice(0, -1).some(isExcludedDir);
 
 export async function listChanges(s: Shadow): Promise<Change[]> {
-  await git(s.work, ["add", "-A", "-f"]);
-  const ns = await git(s.work, ["diff", "--cached", "--name-status", "--no-renames", "-z", "HEAD"]);
-  const nu = await git(s.work, ["diff", "--cached", "--numstat", "--no-renames", "-z", "HEAD"]);
+  const git = await gitIn(s.work);
+  await git(["read-tree", "--reset", "HEAD"]); // forgets repositories inside the copy that an earlier listing added: git would ask them for their status, under their own config
+  await git(["add", "-A", "-f"]);
+  const ns = await git(["diff", "--cached", "--name-status", "--no-renames", "-z", "HEAD"]);
+  const nu = await git(["diff", "--cached", "--numstat", "--no-renames", "-z", "HEAD"]);
   const counts = new Map<string, { a: number; d: number; bin: boolean }>();
   // numstat -z: "<add>\t<del>\t<path>\0"
   for (const rec of nu.stdout.split("\0").filter(Boolean)) { const m = rec.match(/^(\S+)\t(\S+)\t([\s\S]+)$/); if (m) counts.set(m[3]!, { a: m[1] === "-" ? 0 : Number(m[1]), d: m[2] === "-" ? 0 : Number(m[2]), bin: m[1] === "-" }); }
@@ -98,7 +101,7 @@ export async function listChanges(s: Shadow): Promise<Change[]> {
 
 export async function readSides(s: Shadow, rel: string): Promise<{ base: string | null; next: string | null; binary: boolean }> {
   const safe = rel.split("/").every((x) => x && x !== "..") && !path.isAbsolute(rel); if (!safe) throw new Error("Unsafe path");
-  const b = await git(s.work, ["show", `HEAD:${rel}`]);
+  const b = await (await gitIn(s.work))(["show", `HEAD:${rel}`]);
   let next: Buffer | null = null; try { const abs = path.join(s.work, rel); if ((await fsp.lstat(abs)).isFile()) next = await fsp.readFile(abs); } catch { /* deleted */ }
   const binary = (next ?? Buffer.from(b.stdout)).subarray(0, 8000).includes(0);
   return { base: b.code === 0 ? (binary ? "" : b.stdout) : null, next: next ? (binary ? "" : next.toString("utf8")) : null, binary };

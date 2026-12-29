@@ -22,6 +22,15 @@ export function sse(run: (send: (event: string, data: unknown) => void, signal: 
   return new Response(stream, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform", "x-accel-buffering": "no", connection: "keep-alive" } });
 }
 
+/** True when a browser says the request comes from another site's page. Requests without these headers (old browsers, tools, servers) pass. */
+export function crossSite(req: Request): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  if (site) return site !== "same-origin" && site !== "none";
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  try { return new URL(origin).host !== (req.headers.get("host") ?? new URL(req.url).host); } catch { return true; } // "null" and garbage
+}
+
 export async function readJson<T = any>(req: Request, maxBytes = 25_000_000): Promise<T> {
   const len = Number(req.headers.get("content-length") ?? 0);
   if (len > maxBytes) throw new HttpError(413, "Request body too large");

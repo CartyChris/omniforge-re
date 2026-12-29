@@ -196,6 +196,11 @@ describe("forward handler (hosted allow-list)", () => {
     const html = await forwardHandler(post("/api/forward", { url: "https://api.tryjuice.ai/v1/generations/gen_1/html", headers: { authorization: "Bearer jc", accept: "text/html" } }), { mode: "hosted", net: stub(seen) });
     expect(await html.text()).toBe("ok-body"); // the response body is streamed through, not buffered or size-capped
   });
+  it("refuses pages on other sites, because keys pass through; its own pages and servers pass", async () => {
+    const send = async (headers: Record<string, string>) => { const seen: unknown[] = []; const r = await forwardHandler(new Request("https://app.example/api/forward", { method: "POST", headers: { host: "app.example", ...headers }, body: JSON.stringify({ url: "https://api.openai.com/v1/x" }) }), { mode: "hosted", net: stub(seen as never) }); return [r.status, seen.length, r.headers.get("access-control-allow-origin")]; };
+    for (const h of [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }, { origin: "https://evil.example" }, { origin: "null" }, { "sec-fetch-site": "cross-site", origin: "https://app.example" }] as Record<string, string>[]) expect(await send(h), JSON.stringify(h)).toEqual([403, 0, null]);
+    for (const h of [{ "sec-fetch-site": "same-origin", origin: "https://app.example" }, { origin: "https://app.example" }, {}] as Record<string, string>[]) expect(await send(h), JSON.stringify(h)).toEqual([200, 1, null]);
+  });
   it("does not follow upstream redirects and passes status codes through", async () => {
     expect((await forwardHandler(post("/api/forward", { url: "https://api.openai.com/v1/x" }), { mode: "hosted", net: stub([], 302, { location: "http://internal/" }) })).status).toBe(502);
     expect((await forwardHandler(post("/api/forward", { url: "https://api.openai.com/v1/x" }), { mode: "hosted", net: stub([], 429, { "retry-after": "7" }) })).headers.get("retry-after")).toBe("7");
