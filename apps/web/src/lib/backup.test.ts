@@ -132,6 +132,7 @@ describe("undoing a restore", () => {
 describe("export everything", () => {
   /** The file the export wrote through the browser's save dialog, or why there is none. */
   const dialog = (fail?: number) => {
+    vi.stubGlobal("navigator", { storage: { estimate: async () => ({ usage: 5e9, usageDetails: { indexedDB: 1e9 } }) } });
     const s = { parts: [] as Uint8Array[], state: "open", asked: "" };
     vi.stubGlobal("showSaveFilePicker", async (o: { suggestedName: string }) => { s.asked = o.suggestedName; return { createWritable: async () => ({ write: async (c: Uint8Array) => { if (fail !== undefined && s.parts.length >= fail) throw new Error("disk full"); s.parts.push(c.slice()); }, close: async () => { s.state = "closed"; }, abort: async () => { s.state = "aborted"; } }) }; });
     return s;

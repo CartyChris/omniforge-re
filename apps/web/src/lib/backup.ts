@@ -63,8 +63,9 @@ const some = (xs: string[]) => `${xs.slice(0, 5).join(", ")}${xs.length > 5 ? ` 
 /** Write the backup to a file, one project at a time. Throws when anything is not in the file, saying what. */
 export async function exportEverything(): Promise<{ projects: number; runs: number; missing: string[]; size: number }> {
   const w = nothingYet(); const id = "export-everything";
-  const used = await globalThis.navigator?.storage?.estimate?.().then((e) => e.usage, () => undefined);
-  const target = await openSaveTarget(`omniforge-backup-${new Date().toISOString().slice(0, 10)}.zip`, "application/zip", used);
+  // what this app stores, without downloaded engines and models; only the browsers that can ask where to save report it
+  const used = await globalThis.navigator?.storage?.estimate?.().then((e) => (e as { usageDetails?: { indexedDB?: number } }).usageDetails?.indexedDB, () => undefined);
+  const target = await openSaveTarget(`omniforge-backup-${new Date().toISOString().slice(0, 10)}.zip`, "application/zip", used ?? 0);
   let size: number;
   try { size = await saveChunks(target, zipChunks(backupEntries(w, { onProgress: (m) => toast.loading(m, { id }) }), { level: 1 })); }
   catch (e) {
