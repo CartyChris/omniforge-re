@@ -121,7 +121,28 @@ export function diffSnapshots(a: Record<string, string>, b: Record<string, strin
   return { added, removed, changed };
 }
 
-const LIMITS = { files: 5000, totalBytes: 100_000_000 };
+/**
+ * What an import accepts, checked at export too so nobody finds out later. 400 MB: browsers hold a text of about 512 MB at most, and
+ * reading a project needs its size several times over. Above `ratioFrom`, a file that was squeezed further than `ratio` is a bomb, not a project.
+ */
+export const PROJECT_LIMITS = { files: 5000, totalBytes: 400_000_000, ratio: 200, ratioFrom: 100_000_000 };
+const mb = (n: number) => `${Math.ceil(n / 1e6).toLocaleString("en")} MB`;
+
+/** Size as UTF-8, without making the bytes. */
+function utf8Bytes(s: string): number {
+  let n = s.length;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c > 0x7f) n += c > 0x7ff && (c < 0xd800 || c > 0xdfff) ? 2 : 1; } // each half of a surrogate pair: 2 of its 4 bytes
+  return n;
+}
+
+/** Why an export with this project.json could not be imported whole, or null. */
+export function importWarning(json: string, files: number, limits: Partial<typeof PROJECT_LIMITS> = {}): string | null {
+  const o = { ...PROJECT_LIMITS, ...limits };
+  const bytes = json.length * 3 <= o.totalBytes ? 0 : utf8Bytes(json); // a character is at most 3 bytes per unit: most projects need no count
+  if (bytes > o.totalBytes) return `This project is ${mb(bytes)}, and OmniForge can import at most ${mb(o.totalBytes)}. The file holds everything, but it can't be imported again. Delete old checkpoints or large files and export once more.`;
+  if (files > o.files) return `This project has ${files.toLocaleString("en")} files, and an import keeps only the first ${o.files.toLocaleString("en")}. The exported file holds all of them.`;
+  return null;
+}
 
 /** Export as a ZIP: project.json (authoritative) + files/ for human access. */
 export function exportProject(p: Project): Uint8Array {
@@ -134,20 +155,29 @@ export function exportProject(p: Project): Uint8Array {
 }
 
 /** Import an untrusted project file (.zip export or raw project.json). */
-export function importProject(input: Uint8Array | string): Project {
-  let json: string;
+export function importProject(input: Uint8Array | string, limits: Partial<typeof PROJECT_LIMITS> = {}): Project {
+  const o = { ...PROJECT_LIMITS, ...limits }; let json: string;
+  const tooLarge = (n: number) => new ProjectImportError(`Project file too large: ${mb(n)}, and the limit is ${mb(o.totalBytes)}`);
   if (typeof input === "string") json = input;
   else if (input[0] === 0x50 && input[1] === 0x4b) {
-    let entries: Record<string, Uint8Array>;
+    let entries: Record<string, Uint8Array>; let found = false;
     try {
-      entries = unzipSync(input, { filter: (f) => f.name === "project.json" && f.originalSize < LIMITS.totalBytes });
+      // sizes are what the archive claims; fflate never writes more than that, so checking the claim bounds the memory
+      entries = unzipSync(input, { filter: (f) => {
+        if (f.name !== "project.json" || found) return false; // a second one of that name would only cost memory
+        found = true;
+        if (f.originalSize > o.totalBytes) throw tooLarge(f.originalSize);
+        if (f.originalSize > o.ratioFrom && f.originalSize > f.size * o.ratio) throw new ProjectImportError(`project.json would unpack to ${mb(f.originalSize)} from ${mb(f.size)}, which looks like a ZIP bomb`);
+        return true;
+      } });
     } catch (e) {
+      if (e instanceof ProjectImportError) throw e;
       throw new ProjectImportError(`Invalid project archive: ${(e as Error).message}`);
     }
     if (!entries["project.json"]) throw new ProjectImportError("Archive has no project.json");
     json = strFromU8(entries["project.json"]);
-  } else json = strFromU8(input);
-  if (json.length > LIMITS.totalBytes) throw new ProjectImportError("Project file too large");
+  } else { if (input.length > o.totalBytes) throw tooLarge(input.length); json = strFromU8(input); }
+  if (json.length > o.totalBytes) throw tooLarge(json.length);
   let raw: unknown;
   try {
     raw = JSON.parse(json);
@@ -162,7 +192,7 @@ export function importProject(input: Uint8Array | string): Project {
   let n = 0;
   for (const [path, content] of Object.entries(p.workspace.files)) {
     const safe = safeEntryPath(path);
-    if (!safe || ++n > LIMITS.files) continue;
+    if (!safe || ++n > o.files) continue;
     files[safe] = content;
   }
   return {

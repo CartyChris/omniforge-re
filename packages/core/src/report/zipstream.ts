@@ -6,8 +6,9 @@
 import { Zip, ZipDeflate, ZipPassThrough, strToU8 } from "fflate";
 import type { Project } from "../schema.js";
 import { safeEntryPath } from "../analyze/archive.js";
+import { importWarning } from "../project/project.js";
 
-export interface ZipEntry { path: string; data: Uint8Array | AsyncIterable<Uint8Array>; /** Keep the bytes as they are (already compressed). */ store?: boolean; /** Characters or bytes to expect, when known. */ size?: number }
+export interface ZipEntry { path: string; data: Uint8Array | AsyncIterable<Uint8Array>; /** Keep the bytes as they are (already compressed). */ store?: boolean; /** Characters or bytes to expect, when known. */ size?: number; /** What the person exporting should know about this entry. */ warning?: string }
 export interface ZipStreamOptions { level?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9; /** Lower limits, for tests. */ maxBytes?: number; maxEntries?: number }
 export class ZipLimitError extends Error { constructor(m: string) { super(m); this.name = "ZipLimitError"; } }
 
@@ -75,5 +76,6 @@ export function projectZipEntries(p: Project): ZipEntry[] {
   const json = JSON.stringify(p, null, 2);
   const files = new Map<string, string>();
   for (const [path, content] of Object.entries(p.workspace.files)) { const safe = safeEntryPath(path); if (safe) files.set(`files/${safe}`, content); }
-  return [{ path: "project.json", data: textChunks(json), size: json.length }, ...[...files].map(([path, content]) => ({ path, data: textChunks(content), size: content.length }))];
+  const warning = importWarning(json, files.size);
+  return [{ path: "project.json", data: textChunks(json), size: json.length, ...(warning ? { warning } : {}) }, ...[...files].map(([path, content]) => ({ path, data: textChunks(content), size: content.length }))];
 }
