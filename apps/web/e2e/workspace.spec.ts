@@ -7,6 +7,8 @@ test("workspace: edit with Monaco (local workers), sandboxed preview, checkpoint
   await page.locator("input[type=file]").first().setInputFiles({ name: "index.html", mimeType: "text/html", buffer: Buffer.from('<h1 id="hi">Hello</h1><script>document.getElementById("hi").style.color="rgb(1, 2, 3)"</script>') });
   await page.getByText("index.html").first().click();
   await page.waitForSelector(".monaco-editor");
+  // something as tall as a popup hangs below the editor: the page must not scroll for it (a scrollbar there resizes the editor, and that again)
+  expect(await page.evaluate(() => { const popup = document.createElement("div"); popup.style.cssText = "position:absolute;top:100%;width:10px;height:900px"; document.querySelector(".monaco-editor")!.append(popup); const main = document.querySelector("main")!; const over = main.scrollHeight - main.clientHeight; popup.remove(); return over; })).toBe(0);
   const frame = page.frameLocator('[data-testid="preview-iframe"]');
   await expect(frame.locator("#hi")).toBeVisible();
   expect(await frame.locator("#hi").evaluate((e) => getComputedStyle(e).color)).toBe("rgb(1, 2, 3)"); // preview JS runs…
