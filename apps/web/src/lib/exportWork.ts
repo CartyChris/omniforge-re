@@ -6,6 +6,8 @@
  */
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describeEvent, exportProject, textAt, type AgentTask, type Conversation, type Project, type Snapshot, type TraceEvent, type TraceRun } from "@omniforge/core";
+import { projectZipEntries, zipChunks } from "../../../../packages/core/src/report/zipstream";
+import { openSaveTarget, saveChunks } from "./saveFile";
 import { download } from "./utils";
 
 export interface ExportFile { name: string; data: string | Uint8Array; type: string }
@@ -104,6 +106,14 @@ export function exportTasks(tasks: AgentTask[], fmt: "md" | "json", title = "Age
 /* ---- one project ---- */
 export function exportOneProject(p: Project): ExportFile {
   return { name: `${slug(p.name, "project")}-${p.id.slice(-6)}.omniforge.zip`, data: exportProject(p), type: "application/zip" };
+}
+
+/** The same file, written while it is built: use this for saving, so a very large project does not have to fit in memory twice. */
+export async function saveOneProject(p: Project): Promise<{ name: string; size: number }> {
+  const name = `${slug(p.name, "project")}-${p.id.slice(-6)}.omniforge.zip`;
+  const entries = projectZipEntries(p);
+  const expected = entries.reduce((n, e) => n + (e.size ?? 0), 0);
+  return { name, size: await saveChunks(await openSaveTarget(name, "application/zip", expected), zipChunks(entries)) };
 }
 
 /** Save a built export as a download. */
