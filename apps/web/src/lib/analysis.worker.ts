@@ -3,12 +3,13 @@ import { browserStructureExtractor } from "@omniforge/structure/browser";
 import { detectArchive, investigateSource, readUpload, type InputFile, type PackageAnalysis } from "@omniforge/core";
 import { installNativeSecretScan } from "@omniforge/core/secretscan-wasm";
 import { secretScanEngineName } from "@omniforge/core";
+import { publicUrl } from "./assets";
 
 // secret scanning of uploaded code on the Rust/WebAssembly engine (a worker may compile WebAssembly synchronously)
 installNativeSecretScan();
 
 // grammars are fetched from /tree-sitter/ only when the upload contains Python, Go, Java, Rust, C# or JS/TS source
-const structure = browserStructureExtractor(new URL("tree-sitter/", self.location.origin + import.meta.env.BASE_URL).href);
+const structure = browserStructureExtractor(publicUrl(`${import.meta.env.BASE_URL}tree-sitter/`));
 
 type In = { id: string; name: string; kind: "files" | "archive" | "folder"; origin: string; files: { path: string; data: ArrayBuffer; archive?: boolean }[] };
 

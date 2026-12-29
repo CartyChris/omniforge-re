@@ -17,9 +17,13 @@ import { Badge, Button, Card, CardBody, CardHeader, CardTitle, Field, Input, Pro
 import { Dialog, DialogContent, Tabs, TabsContent, TabsList, TabsTrigger, ToggleRow } from "@/components/ui/overlay";
 import { CrawlSettings } from "@/components/domain/CrawlSettings";
 import { VersionCard } from "@/components/settings/VersionCard";
+import { HOSTED_APP, oneFileVersion } from "@/lib/assets";
+import { isTauri } from "@/lib/bridge";
 import { APP_VERSION } from "@/lib/version";
 import { DEFAULT_CRAWL } from "@omniforge/core";
 
+/** Next to the page on the web; the Mac app and the one-file edition do not carry the downloads themselves. */
+const DOWNLOADS = isTauri() || oneFileVersion() ? `${HOSTED_APP}/` : "";
 const TABS = ["general", "privacy", "crawl", "data", "diag"];
 
 export default function Settings() {
@@ -60,9 +64,11 @@ function General() {
         <p className="text-xs text-faint">Per-task model assignments live in AI Studio → Routing.</p>
       </CardBody></Card>
       <VersionCard />
-      <Card><CardHeader><CardTitle>About · portable version</CardTitle></CardHeader><CardBody className="space-y-2">
-        <p className="text-[13px] text-muted">OmniForge RE's workbench (chat, RE Lab, dev tools, code runners, agent team, devices) as one HTML file. Open it from disk or put it on any web server, including on a phone, and add your own Anthropic, OpenAI, OpenRouter, Gemini or local (Ollama, LM Studio) key inside it. Keys stay in that browser on that device; the file never contains one.</p>
-        <a href="portable.html" download="omniforge-portable.html" className="inline-flex items-center gap-1.5 text-sm text-accent underline" data-testid="portable-download"><Download className="size-4" />Download portable single-file version</a>
+      <Card><CardHeader><CardTitle>About · versions in one file</CardTitle></CardHeader><CardBody className="space-y-2">
+        <p className="text-[13px] text-muted">OmniForge RE as one HTML file, with every section. Open it from disk or put it on any web server, including on a phone, and add your own Anthropic, OpenAI, OpenRouter, Gemini or local (Ollama, LM Studio) key inside it. Keys stay in that browser on that device; the file never contains one.</p>
+        <a href={`${DOWNLOADS}omniforge-full.html`} download="omniforge-full.html" className="flex w-fit items-center gap-1.5 text-sm text-accent underline" data-testid="onefile-download"><Download className="size-4 shrink-0" />Download the whole app in one file</a>
+        <p className="text-[13px] text-muted">The portable version below is the smaller workbench: it opens faster and has fewer sections.</p>
+        <a href={`${DOWNLOADS}portable.html`} download="omniforge-portable.html" className="inline-flex items-center gap-1.5 text-sm text-accent underline" data-testid="portable-download"><Download className="size-4" />Download portable single-file version</a>
       </CardBody></Card>
     </div>
   );

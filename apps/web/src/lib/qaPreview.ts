@@ -5,6 +5,7 @@
  */
 import { PreviewDriverClient, type PreviewHost } from "@omniforge/core";
 import { PREVIEW_SANDBOX, RUNNER_URL } from "@/components/preview/DeviceFrame";
+import { loadFramePage } from "./assets";
 
 let container: HTMLElement | null = null;
 let frame: HTMLIFrameElement | null = null;
@@ -41,7 +42,7 @@ export const qaPreviewHost: PreviewHost = {
     frame?.remove();
     frame = document.createElement("iframe");
     frame.title = "QA preview"; frame.setAttribute("sandbox", PREVIEW_SANDBOX); frame.dataset.testid = "qa-preview";
-    place(); frame.src = RUNNER_URL;
+    place(); loadFramePage(frame, RUNNER_URL);
     return new Promise((resolve, reject) => {
       const t = setTimeout(() => { onReady = null; reject(new Error("The app did not finish loading in the preview within 15 s")); }, o.timeoutMs ?? 15_000);
       o.signal?.addEventListener("abort", () => { clearTimeout(t); onReady = null; reject(new DOMException("Aborted", "AbortError")); }, { once: true });

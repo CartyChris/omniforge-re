@@ -20,6 +20,7 @@ import {
   type BridgeRequest, type HostRunner, type HostRunRequest, type HostRunResult, type LinuxNetworkMode,
 } from "@omniforge/core";
 import wasmUrl from "v86/build/v86.wasm?url";
+import { publicFile } from "./assets";
 
 export type { HostRunner, HostRunRequest, HostRunResult };
 export type LinuxStatus = "off" | "booting" | "ready" | "error";
@@ -193,11 +194,11 @@ export function boot(screen: HTMLElement | null): Promise<void> {
     const memoryMb = saved?.memoryMb ?? settings.memoryMb;
     const mode = saved?.network ?? settings.network;
     const net = netDeviceConfig(mode, settings);
-    const { V86 } = await import("v86"); check();
+    const [{ V86 }, bios, vgaBios, kernel] = await Promise.all([import("v86"), ...["seabios.bin", "vgabios.bin", "bzImage"].map((f) => publicFile(`/linux/${f}`))] as const); check();
     transcript = new SerialTranscript(); demux = new BridgeDemux(); decoder = new SerialDecoder(); rx = [];
     const v = new V86({
       wasm_path: wasmUrl,
-      bios: { url: "/linux/seabios.bin" }, vga_bios: { url: "/linux/vgabios.bin" }, bzimage: { url: "/linux/bzImage" },
+      bios: { url: bios }, vga_bios: { url: vgaBios }, bzimage: { url: kernel },
       cmdline: "rw tsc=reliable mitigations=off random.trust_cpu=on",
       filesystem: {}, ...(net ? { net_device: net, preserve_mac_from_state_image: true } : {}),
       ...(saved ? { initial_state: { buffer: saved.state } } : {}),

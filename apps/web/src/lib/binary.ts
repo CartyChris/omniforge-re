@@ -3,6 +3,7 @@
  * guarded /api/binary/fetch or the desktop bridge — robots.txt and size limits enforced server-side).
  */
 import type { DeepResult } from "@omniforge/core";
+import { apiBase } from "@/lib/assets";
 import { useApp } from "@/lib/store";
 import { createEngine, type LabFile, type LabSummary } from "./binaryEngine";
 import { startLab, type Lab } from "./binaryRpc";
@@ -29,7 +30,7 @@ export async function fetchBinary(url: string, signal?: AbortSignal): Promise<La
   const viaBridge = !!bridge && settings.preferBridge;
   const res = viaBridge
     ? await bridge!.raw("POST", "/bridge/binary/fetch", { url }, signal)
-    : await fetch("/api/binary/fetch", { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) });
+    : await fetch(`${apiBase()}/api/binary/fetch`, { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) });
   if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error ?? `Download failed (${res.status})`); }
   const bytes = new Uint8Array(await res.arrayBuffer());
   const final = res.headers.get("x-final-url") ?? url;

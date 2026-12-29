@@ -1,5 +1,6 @@
 /** Messages between the page and the runtime workers. */
 import type { PolyglotResult } from "@omniforge/core";
+import { publicFile, publicFolder, publicUrl } from "../assets";
 
 declare global { const __RUNTIME_VERSIONS__: { pyodide: string; esbuild: string; sqljs: string; wasmoon: string } }
 
@@ -11,7 +12,9 @@ export type WorkerReply =
   | { id: number; type: "error"; message: string };
 
 export const VERSIONS = __RUNTIME_VERSIONS__;
-export const assetUrl = (engine: "pyodide" | "esbuild" | "sqljs" | "wasmoon", file: string) => new URL(`/runtimes/${engine}/${VERSIONS[engine]}/${file}`, self.location.origin).href;
+export const assetUrl = (engine: "pyodide" | "esbuild" | "sqljs" | "wasmoon", file: string) => publicUrl(`/runtimes/${engine}/${VERSIONS[engine]}/${file}`);
+/** Pyodide's loader, and the folder it finds the interpreter and standard library in. */
+export const pyodideFiles = async () => ({ loader: await publicFile(assetUrl("pyodide", "pyodide.mjs")), indexURL: await publicFolder(assetUrl("pyodide", ""), "pyodide.asm.mjs") });
 /** Pyodide's own packages (numpy, pandas, matplotlib …) come from its CDN build of the same version. */
 export const PYODIDE_PACKAGES_URL = `https://cdn.jsdelivr.net/pyodide/v${VERSIONS.pyodide}/full/`;
 /** Ruby 3.4 + stdlib (30 MB): too large to ship in the app, so it is fetched from jsDelivr once and cached by the browser. Your code is not sent. */

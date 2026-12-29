@@ -18,6 +18,9 @@ async function saveKey(key: string) {
   return cfg;
 }
 
+/** OpenRouter sends the user back to the page they came from, which a page opened from disk does not have. */
+export const hasReturnAddress = () => /^https?:$/.test(window.location.protocol);
+
 /** Desktop: the engine opens the browser and receives the callback on loopback. Web: a normal redirect to OpenRouter and back. */
 export async function signInWithOpenRouter(o: { signal?: AbortSignal; pollMs?: number } = {}): Promise<"done" | "redirecting"> {
   const b = useApp.getState().bridge;
@@ -33,6 +36,7 @@ export async function signInWithOpenRouter(o: { signal?: AbortSignal; pollMs?: n
     }
     throw new Error("Timed out waiting for OpenRouter sign-in.");
   }
+  if (!hasReturnAddress()) throw new Error("OpenRouter can only return to a web address, and this page was opened from a file. Create a key at openrouter.ai/keys and paste it under API key instead.");
   const { verifier, challenge } = await pkcePair();
   try { sessionStorage.setItem(VERIFIER, verifier); } catch { throw new Error("This browser blocks session storage, which sign-in needs. Paste an API key instead."); }
   window.location.assign(openRouterAuthUrl(`${window.location.origin}${window.location.pathname}`, challenge));
