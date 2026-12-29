@@ -8,6 +8,7 @@ import type { Evidence, EvidenceKind, Finding, Investigation } from "../schema.j
 import { formatBytes } from "../util/index.js";
 import { safeEntryPath } from "../analyze/archive.js";
 import { pageKey } from "../crawl/sitemap.js";
+import { apiKitFiles } from "./apikit/index.js";
 
 export interface ReportSection {
   n: number;
@@ -54,6 +55,12 @@ export function mermaidStack(inv: Investigation): string {
   return lines.join("\n");
 }
 
+/** What is known of the API's payloads, for the report. */
+function shapeNote(inv: Investigation): string {
+  const known = inv.endpoints.filter((e) => e.shape).length;
+  return known ? `Request and response shapes of ${known} of ${inv.endpoints.length} endpoints are known from recorded traffic or a supplied API document (field names and types, plus the few words that status-like fields took; no other recorded value); they are in the JSON export and in the API files of the bundle.` : "Payload shapes and server behaviour are **not** visible from static analysis.";
+}
+
 export function recommendations(inv: Investigation): string[] {
   const rec: string[] = [];
   const tech = new Set(inv.technologies.map((t) => t.name));
@@ -63,7 +70,7 @@ export function recommendations(inv: Investigation): string[] {
   if (stack.length) rec.push(`Match the observed front-end stack (${stack.join(", ")}) for parity, or choose a modern equivalent (*Modernized version*, Mode 4).`);
   if (tech.has("Tailwind CSS")) rec.push("Reuse Tailwind CSS; design tokens extracted from the stylesheets are in the report data (`designTokens`).");
   const apis = inv.endpoints.filter((e) => e.kind === "rest" || e.kind === "graphql");
-  if (apis.length) rec.push(`Implement ${apis.length} API contract(s) server-side. Request/response shapes are **unknown** from static analysis; record them with an authorised interactive session or define them in the new backend.`);
+  if (apis.length) rec.push(`Implement ${apis.length} API contract(s) server-side. ${apis.some((e) => e.shape) ? shapeNote(inv) : "Request/response shapes are **unknown** from static analysis; record them with an authorised interactive session (a HAR capture) or define them in the new backend."}`);
   if (inv.features.some((f) => f.name === "Authentication")) rec.push("Authentication is present: choose a provider (e.g. Auth.js, Clerk, Supabase Auth); session logic cannot be recovered from the front end.");
   if (inv.coverage.checks.find((c) => c.id === "render")?.status === "skipped") rec.push("Re-run with **rendering enabled** (desktop app) to capture client-rendered UI and runtime network calls before rebuilding.");
   rec.push("Use *Feature extraction* to recreate individual features (e.g. " + (inv.features.slice(0, 3).map((f) => f.name).join(", ") || "none detected") + ") inside an existing project.");
@@ -116,7 +123,7 @@ export function buildSections(inv: Investigation): ReportSection[] {
 
   out.push(sec(10, "dataflow", "Observable data flows",
     table(["Endpoint", "Kind", "Method", "Called from", "Evidence"], inv.endpoints.slice(0, 150).map((e) => [e.url, e.kind, e.method ?? "?", path(e.foundIn), evRef([e.evidence], 1)])) +
-    "\n_Payload shapes and server behaviour are **not** visible from static analysis._\n"));
+    `\n_${shapeNote(inv)}_\n`));
 
   out.push(sec(11, "services", "API and service relationships",
     table(["Third-party host", "Loaded as", "Count"], (inv.thirdParties ?? []).slice(0, 80).map((t) => [t.host, t.kinds.join(", "), t.count]))));
@@ -238,8 +245,9 @@ export function exportBundle(inv: Investigation): Uint8Array {
     "graph.json": strToU8(JSON.stringify(graphExport(inv), null, 2)),
     "evidence.json": strToU8(JSON.stringify(inv.evidence, null, 2)),
     "features.json": strToU8(JSON.stringify(inv.features, null, 2)),
-    "README.txt": strToU8(`OmniForge RE analysis bundle for ${inv.name}\n\nreport.* – full report\ngraph.json – nodes/edges for every diagram\nevidence.json – every evidence record with hash/method/source\nrecovered/ – original files recovered verbatim from public source maps (may be subject to the owner's licence)\n`),
+    "README.txt": strToU8(`OmniForge RE analysis bundle for ${inv.name}\n\nreport.* – full report\ngraph.json – nodes/edges for every diagram\nevidence.json – every evidence record with hash/method/source\nrecovered/ – original files recovered verbatim from public source maps (may be subject to the owner's licence)\napi/ – the HTTP endpoints as an OpenAPI document, a Postman collection, a TypeScript client and a mock server (when any were found)\n`),
   };
+  for (const [name, text] of Object.entries(apiKitFiles(inv))) files[`api/${name}`] = strToU8(text);
   for (const f of inv.files) {
     const safe = safeEntryPath(f.path);
     if (safe && f.content !== undefined) files[`recovered/${safe}`] = strToU8(f.content);

@@ -168,12 +168,42 @@ export interface Graph {
   edges: GraphEdge[];
 }
 
+export type JsonType = "string" | "integer" | "number" | "boolean" | "object" | "array" | "null";
+
+/** The structure of a JSON value as a JSON Schema subset, never a value from it (see analyze/apishape.ts). No `type` means "not known". */
+export interface JsonShape {
+  type?: JsonType | JsonType[];
+  format?: string;
+  enum?: string[];
+  properties?: Record<string, JsonShape>;
+  required?: string[];
+  /** Shape of the values under keys that are data (ids, dates, names) rather than fields. */
+  additionalProperties?: JsonShape;
+  items?: JsonShape;
+}
+
+export interface EndpointParam { name: string; in: "path" | "query" | "header"; type: "string" | "integer" | "number" | "boolean"; format?: string; required: boolean }
+
+/** What requests to an endpoint look like: read from recorded traffic (`samples` > 0) or from a supplied specification (`samples` 0). */
+export interface EndpointShape {
+  /** Whole path of the URL, with `{name}` for the parts that vary. */
+  pathTemplate: string;
+  params: EndpointParam[];
+  request?: { contentType: string; schema: JsonShape };
+  responses: { status: number; contentType?: string; schema?: JsonShape }[];
+  /** The scheme only; credentials are never kept. */
+  auth?: "bearer" | "basic" | "digest" | "api-key-header" | "api-key-query" | "cookie" | "oauth2" | "other";
+  samples: number;
+}
+
 export interface Endpoint {
   url: string;
   method?: string;
   kind: "rest" | "graphql" | "websocket" | "sse" | "unknown";
   foundIn: string;
   evidence: string;
+  /** Absent when only the address is known, and in investigations saved by older versions. */
+  shape?: EndpointShape;
 }
 
 export interface CoverageCheck {
