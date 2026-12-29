@@ -220,3 +220,18 @@ describe("damage", () => {
     expect(n).toBe(600); expect(performance.now() - t).toBeLessThan(15_000);
   });
 });
+
+describe("libraries (AAR)", () => {
+  const manifest = `<?xml version="1.0"?>\n<!-- <uses-permission android:name="x"/> -->\n<manifest xmlns:android="http://schemas.android.com/apk/res/android" package='com.acme.kit'>\n <uses-sdk android:minSdkVersion="24"/>\n <uses-permission android:name="android.permission.CAMERA" />\n <application><provider android:name=".Init" android:authorities="a&amp;b" android:exported="false"/></application>\n</manifest>`;
+  const aar = { "AndroidManifest.xml": manifest, "classes.jar": zip({ "com/acme/kit/A.class": "x", "com/acme/kit/B.class": "x", "okhttp3/C.class": "x" }), "libs/more.jar": zip({ "com/acme/more/D.class": "x" }), "jni/arm64-v8a/libkit.so": "x", "R.txt": "" };
+  it("identity, permissions, components and classes, without what only an app has", () => {
+    const p = read(zip(aar)); expect(p.label).toBe("Android library (AAR)"); expect([fact(p, "id"), fact(p, "minSdk"), fact(p, "classes")]).toEqual(["com.acme.kit", "24 (Android 7.0)", "3 classes in 2 packages, 0 methods"]);
+    expect(p.permissions.map((x) => x.name)).toEqual(["android.permission.CAMERA"]); expect(p.entryPoints).toEqual([{ kind: "provider", name: "com.acme.kit.Init", exposed: false, detail: "content://a&b", source: "AndroidManifest.xml (provider)" }]);
+    expect(p.codeTree).toEqual([{ name: "com.acme.kit", classes: 2 }, { name: "com.acme.more", classes: 1 }, { name: "okhttp3", classes: 1 }]); expect(p.sdks.map((x) => x.name)).toEqual(["OkHttp"]); expect(p.facts.filter((f) => /abis|native/.test(f.key)).map((f) => [f.value, f.source])).toEqual([["arm64-v8a", "jni/"], ["1", "jni/"]]);
+    expect(titles(p)).toEqual(["low: Asks for: take photos and record video"]); expect(p.limitations.join()).not.toMatch(/dex|install|compiled form/);
+  });
+  it("damaged parts are stated limits", () => {
+    const p = read(zip({ ...aar, "AndroidManifest.xml": "no xml", "classes.jar": "x" })); expect(p.limitations.join("\n")).toMatch(/AndroidManifest\.xml could not be read.*\n.*classes\.jar could not be read/); expect(p.codeTree).toHaveLength(1);
+    for (const name of ["AndroidManifest.xml", "classes.jar"] as const) for (const c of damaged(typeof aar[name] === "string" ? utf8(aar[name]) : aar[name], 150)) expect(() => read(zip({ ...aar, [name]: c }))).not.toThrow();
+  });
+});

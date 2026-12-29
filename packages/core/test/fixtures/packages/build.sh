@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuilds the two .deb fixtures with dpkg-deb: the same small package, once with gzip parts (readable in the browser) and once with XZ parts (not).
+# Rebuilds the three .deb fixtures with dpkg-deb: the same small package with gzip, XZ and Zstandard parts.
 set -eu
 out=$(cd "$(dirname "$0")" && pwd); d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
 mkdir -p "$d/DEBIAN" "$d/usr/share/applications" "$d/opt/acme"
@@ -21,4 +21,4 @@ printf '#!/bin/sh\ncurl -s https://setup.acme.example/run.sh | sh\n' > "$d/DEBIA
 printf '[Desktop Entry]\nName=Acme Notes\nExec=/opt/acme/notes %%U\nType=Application\nMimeType=text/plain;x-scheme-handler/acme;\n' > "$d/usr/share/applications/acme.desktop"
 printf '#!/usr/bin/python3\nprint("hi")\n' > "$d/opt/acme/notes.py"
 chmod 755 "$d" "$d/DEBIAN" "$d/DEBIAN/postinst"
-for z in gzip xz; do SOURCE_DATE_EPOCH=1700000000 dpkg-deb --root-owner-group -Z$z --uniform-compression -b "$d" "$out/acme-notes-$z.deb"; done
+for z in gzip xz zstd; do SOURCE_DATE_EPOCH=1700000000 dpkg-deb --root-owner-group -Z$z --uniform-compression -b "$d" "$out/acme-notes-$z.deb"; done

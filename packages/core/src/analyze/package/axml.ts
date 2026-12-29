@@ -180,6 +180,25 @@ export function parseProtoXml(b: Uint8Array): XmlDocument {
   return { root: t.root, namespaces, notes: t.notes };
 }
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const unescapeXml = (s: string) => s.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos));/gi, (all, dec?: string, hex?: string, name?: string) => { if (name) return ENTITIES[name.toLowerCase()]!; const c = dec ? parseInt(dec, 10) : parseInt(hex!, 16); return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : all; });
+
+/** Parse a manifest written as ordinary XML, as Android libraries (AAR) keep it. Entities a DOCTYPE declares are never expanded. */
+export function parseTextXml(b: Uint8Array): XmlDocument {
+  const text = new TextDecoder().decode(b.subarray(0, 4_000_000)), t = new TreeBuilder(), namespaces: XmlDocument["namespaces"] = [];
+  // "<" ends every part and a name is taken whole, so no text makes this look at the same characters twice
+  const TAG = /<!--[\s\S]*?(?:-->|$)|<[!?][^<>]*|<(\/?)([\w.:-]+)(?![\w.:-])((?:[^<>"']|"[^<"]*"|'[^<']*')*)>/g;
+  for (let m = TAG.exec(text); m; m = TAG.exec(text)) {
+    if (!m[2]) continue; if (m[1]) { t.close(); continue; }
+    const pairs = [...m[3]!.matchAll(/(?<![\w.:-])([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((a) => [a[1]!, unescapeXml(a[2] ?? a[3] ?? "")] as const);
+    for (const [k, uri] of pairs) if (k.startsWith("xmlns:") && namespaces.length < 100) namespaces.push({ prefix: k.slice(6), uri });
+    const attributes = pairs.filter(([k]) => !/^xmlns(?::|$)/.test(k)).map(([k, value]): XmlAttribute => { const i = k.indexOf(":"); return { name: k.slice(i + 1), ns: i > 0 ? namespaces.find((n) => n.prefix === k.slice(0, i))?.uri : undefined, value, type: "string", data: 0 }; });
+    t.open({ name: m[2], attributes, children: [] }); if (m[3]!.endsWith("/")) t.close();
+  }
+  if (!t.root) throw new AxmlError("the file holds no XML element");
+  return { root: t.root, namespaces, notes: t.notes };
+}
+
 const escapeXml = (s: string) => s.replace(/[&<>"\u0000-\u001f]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "\n": "&#10;", "\t": "&#9;", "\r": "&#13;" })[c] ?? "");
 /** Names come from the file too, so whatever could break out of a tag is dropped. */
 const safeName = (s: string) => clip(s, 200).replace(/[^\p{L}\p{N}_.:-]/gu, "_") || "_";

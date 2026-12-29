@@ -20,10 +20,16 @@ describe("recognising packages", () => {
     ["AAB", "x.zip", zip({ "base/manifest/AndroidManifest.xml": "x", "BundleConfig.pb": "" }), "android"],
     ["XAPK", "x.zip", zip({ "manifest.json": `{"xapk_version":2}`, "com.acme.apk": "PK" }), "android"],
     ["Android source tree", "x.zip", zip({ "AndroidManifest.xml": "<manifest/>", "src/a.kt": "" }), null],
+    ["AAR", "x.zip", zip({ "AndroidManifest.xml": "<manifest/>", "classes.jar": zip({}), "R.txt": "" }), "android"],
     ["IPA", "x.zip", zip({ "Payload/Acme.app/Info.plist": "x" }), "ios"],
     ["zipped Mac app", "x.zip", zip({ "Acme.app/Contents/Info.plist": "x" }), "macos"],
     ["CRX", "renamed.bin", crx(zip({ "manifest.json": EXT })), "chrome-extension"],
     ["XPI", "a.xpi", zip({ "manifest.json": EXT, "META-INF/manifest.mf": "" }), "firefox-extension"],
+    ["browser extension in its folder", "x.zip", zip({ "acme/manifest.json": EXT, "acme/sw.js": "" }), "chrome-extension"],
+    ["VSIX in a folder", "x.zip", zip({ "acme/extension.vsixmanifest": "", "acme/extension/package.json": "{}" }), "vscode-extension"],
+    ["VS Code extension as installed", "x.zip", zip({ "acme.notes-1.0.0/.vsixmanifest": "", "acme.notes-1.0.0/package.json": "{}" }), "vscode-extension"],
+    ["source of a VS Code extension", "x.zip", zip({ "notes-main/package.json": `{"engines":{"vscode":"^1.90.0"}}` }), null],
+    ["extension two folders down", "x.zip", zip({ "a/b/manifest.json": EXT }), null],
     ["VSIX", "x.zip", zip({ "extension.vsixmanifest": "", "extension/package.json": "{}" }), "vscode-extension"],
     ["NuGet", "x.zip", zip({ "Acme.nuspec": "<package/>" }), "nuget"],
     ["wheel", "x.zip", zip({ "acme-1.dist-info/METADATA": "Name: acme\n" }), "python"],
@@ -39,6 +45,15 @@ describe("recognising packages", () => {
     ["native Windows program", "a.exe", new Uint8Array(fs.readFileSync(new URL("./fixtures/binary/hello-x64.exe", import.meta.url))), null],
   ];
   for (const [what, name, bytes, kind] of cases) it(`${what} → ${kind ?? "not a package"}`, async () => { expect((await analyzePackage(name, bytes))?.kind ?? null).toBe(kind); });
+  it("an extension in a folder: read as usual, sources name the files as they are in the ZIP", async () => {
+    const flat = (await analyzePackage("a.zip", zip({ "manifest.json": EXT, "sw.js": "" })))!, p = (await analyzePackage("a.zip", zip({ "acme/manifest.json": EXT, "acme/sw.js": "" })))!;
+    expect(p.facts.map((f) => f.source)).toEqual(flat.facts.map((f) => `acme/${f.source}`)); expect(JSON.parse(JSON.stringify(p).replaceAll("acme/manifest.json", "manifest.json"))).toEqual(JSON.parse(JSON.stringify(flat)));
+    const pkg = JSON.stringify({ name: "notes", publisher: "acme", version: "1.0.0", main: "./out/main.js" });
+    for (const [dir, inner] of [["x/", "extension/"], ["acme.notes-1.0.0/", ""], ["", ""]] as const) {
+      const v = (await analyzePackage("a.zip", zip({ [`${dir}${inner}package.json`]: pkg, [`${dir}${inner ? "extension" : ""}.vsixmanifest`]: "" })))!;
+      expect(v.facts.slice(0, 1)).toEqual([{ key: "id", label: "Extension id", value: "acme.notes", source: `${dir}${inner}package.json (publisher, name)` }]); expect(v.entryPoints[0]!.source).toBe(`${dir}${inner}package.json (main)`);
+    }
+  });
   it("a recognised but damaged package says so instead of throwing", async () => {
     const p = (await analyzePackage("a.crx", concat(strToU8("Cr24"), le32(3, 999999), new Uint8Array(40))))!; expect(p.kind).toBe("chrome-extension"); expect(p.limitations.join()).toMatch(/damaged and could not be read: CRX header is truncated/);
   });

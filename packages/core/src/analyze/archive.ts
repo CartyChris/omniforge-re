@@ -1,5 +1,5 @@
 /**
- * Safe archive handling (ZIP, TAR, TAR.GZ/TGZ, GZ) with Zip-Slip, symlink and
+ * Safe archive handling (ZIP, TAR, and GZIP, XZ, Zstandard or LZMA around a TAR or one file) with Zip-Slip, symlink and
  * decompression-bomb protection.
  *
  * Budgets are enforced BEFORE inflating each entry (using the sizes declared in
@@ -7,6 +7,8 @@
  * declaration afterwards, so a header that lies cannot exceed the budget either.
  */
 import { Gunzip, strFromU8, unzipSync, type UnzipFileInfo } from "fflate";
+import { decodeLzma, decodeXz, isLzma, isXz } from "./codec/xz.js";
+import { decodeZstd, isZstd } from "./codec/zstd.js";
 
 export class ArchiveError extends Error {}
 
@@ -24,10 +26,14 @@ export interface ArchiveReadOptions {
   maxRatio?: number;
 }
 
+/** Compression around one stream of bytes, and what the format is called when that stream is a TAR. */
+const TARRED = { gzip: "tgz", xz: "txz", zstd: "tzst", lzma: "tlz" } as const;
+export type StreamFormat = keyof typeof TARRED;
+
 export interface ArchiveResult {
   entries: ArchiveEntry[];
   skipped: string[];
-  format: "zip" | "tar" | "tgz" | "gzip";
+  format: "zip" | "tar" | StreamFormat | (typeof TARRED)[StreamFormat];
 }
 
 const DEFAULTS = { maxTotalBytes: 200_000_000, maxEntryBytes: 25_000_000, maxEntries: 20_000, maxRatio: 1000 };
@@ -47,9 +53,15 @@ export function safeEntryPath(name: string): string | null {
   return parts.length ? parts.join("/") : null;
 }
 
+/** The compression of a file. LZMA has no signature, so there the name has to say it. */
+export function detectStream(buf: Uint8Array, name = ""): StreamFormat | null {
+  if (buf[0] === 0x1f && buf[1] === 0x8b) return "gzip";
+  return isXz(buf) ? "xz" : isZstd(buf) ? "zstd" : /\.(?:lzma|tlz)$/i.test(name) && isLzma(buf) ? "lzma" : null;
+}
+
 export function detectArchive(buf: Uint8Array, name = ""): ArchiveResult["format"] | null {
   if (buf[0] === 0x50 && buf[1] === 0x4b && (buf[2] === 0x03 || buf[2] === 0x05)) return "zip";
-  if (buf[0] === 0x1f && buf[1] === 0x8b) return /\.(tgz|tar\.gz)$/i.test(name) ? "tgz" : "gzip";
+  const stream = detectStream(buf, name); if (stream) return /\.(?:t(?:gz|xz|zst|lz)|tar\.\w+)$/i.test(name) ? TARRED[stream] : stream;
   if (buf.length > 262 && strFromU8(buf.subarray(257, 262)) === "ustar") return "tar";
   return null;
 }
@@ -182,19 +194,25 @@ export function boundedGunzip(buf: Uint8Array, max: number): Uint8Array {
   return out;
 }
 
-/** Read any supported archive. Gzip is inflated under the same total budget. */
+/** Undo one layer of compression. Throws ArchiveError for damaged data and the moment the output exceeds `max` or `maxRatio`. */
+export function decompress(buf: Uint8Array, format: StreamFormat, max: number, maxRatio = DEFAULTS.maxRatio): Uint8Array {
+  if (format === "gzip") return boundedGunzip(buf, max);
+  try { return (format === "xz" ? decodeXz : format === "zstd" ? decodeZstd : decodeLzma)(buf, { maxBytes: max, maxRatio }); } catch (e) { throw new ArchiveError((e as Error).message); }
+}
+
+/** Read any supported archive. Compressed ones are unpacked under the same total budget. */
 export function readArchive(buf: Uint8Array, name = "", opts: ArchiveReadOptions = {}): ArchiveResult {
   const o = { ...DEFAULTS, ...opts };
-  const kind = detectArchive(buf, name);
+  const kind = detectArchive(buf, name), stream = detectStream(buf, name);
   if (kind === "zip") return readZip(buf, opts);
   if (kind === "tar") return readTar(buf, opts);
-  if (kind === "gzip" || kind === "tgz") {
-    const inflated = boundedGunzip(buf, o.maxTotalBytes);
-    if (detectArchive(inflated, "") === "tar") return { ...readTar(inflated, opts), format: "tgz" };
-    const base = name.replace(/\.gz$/i, "") || "file";
-    return { entries: [{ path: safeEntryPath(base) ?? "file", bytes: inflated.byteLength, data: inflated }], skipped: [], format: "gzip" };
+  if (stream) {
+    const inflated = decompress(buf, stream, o.maxTotalBytes, o.maxRatio);
+    if (detectArchive(inflated, "") === "tar") return { ...readTar(inflated, opts), format: TARRED[stream] };
+    const base = name.replace(/\.(?:gz|xz|zst|lzma)$/i, "") || "file";
+    return { entries: [{ path: safeEntryPath(base) ?? "file", bytes: inflated.byteLength, data: inflated }], skipped: [], format: stream };
   }
-  throw new ArchiveError("Unrecognised archive format (expected zip, tar, tgz or gzip)");
+  throw new ArchiveError("Unrecognised archive format (expected zip, tar, gzip, xz, zstd or lzma)");
 }
 
 /** Strip a single common top-level directory (GitHub-style `repo-main/`), but not an IPA's `Payload/`, which is what marks it as one. */

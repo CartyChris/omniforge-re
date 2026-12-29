@@ -1,10 +1,10 @@
 /**
- * Linux packages. Debian (.deb: an `ar` file of tarballs) and RPM headers are read in full; AppImage, Snap and Flatpak keep
+ * Linux packages. Debian (.deb: an `ar` file of tarballs) and RPM (a header and a cpio archive) are read in full; AppImage, Snap and Flatpak keep
  * their files in a compressed file system that is not opened here, so only what stands outside it is reported.
  */
 import { Reader } from "../../binary/bytes.js";
 import { parseElf } from "../../binary/elf.js";
-import { readArchive, type ArchiveEntry } from "../archive.js";
+import { decompress, detectStream, readArchive, safeEntryPath, type ArchiveEntry } from "../archive.js";
 import { addDependency, addFact, clip, DEFAULT_NESTED_BYTES, keepNested, plural, textOf } from "./shared.js";
 import { emptyPackage, type PackageAnalysis, type PackageOptions } from "./types.js";
 
@@ -41,16 +41,18 @@ export function parseControl(text: string): Record<string, string> {
   return out;
 }
 
-const COMPRESSED: Record<string, string> = { xz: "XZ", zst: "Zstandard", lzma: "LZMA", bz2: "bzip2" };
 const SCRIPTS: Record<string, string> = { preinst: "before the files are unpacked", postinst: "after installation", prerm: "before removal", postrm: "after removal", config: "to ask questions before installation" };
+
+const unsafe = (p: PackageAnalysis, n: number) => { if (n) p.limitations.push(`${plural(n, "file")} with a path that leads out of the package ${n === 1 ? "was" : "were"} left out.`); };
 
 function tarball(p: PackageAnalysis, m: ArMember | undefined, what: string, maxBytes: number): ArchiveEntry[] | null {
   if (!m) { p.limitations.push(`The package has no ${what} part.`); return null; }
-  const ext = m.name.split(".").pop()!;
-  if (COMPRESSED[ext]) { p.limitations.push(`${m.name} is compressed with ${COMPRESSED[ext]}, which cannot be opened here, so ${what === "control.tar" ? "its description, dependencies and scripts are" : "the installed files are"} not read. Unpack it with dpkg-deb -R and analyse the folder.`); return null; }
+  if (m.name.endsWith(".bz2")) { p.limitations.push(`${m.name} is compressed with bzip2, which cannot be opened here, so ${what === "control.tar" ? "its description, dependencies and scripts are" : "the installed files are"} not read. Unpack it with dpkg-deb -R and analyse the folder.`); return null; }
   try {
-    const a = readArchive(m.data, m.name.replace(/\.gz$/, ".tar.gz"), { maxTotalBytes: maxBytes, maxEntryBytes: maxBytes });
-    if (a.format === "gzip") throw new Error("not a tar archive");
+    const a = readArchive(m.data, m.name, { maxTotalBytes: maxBytes, maxEntryBytes: maxBytes });
+    if (!a.format.startsWith("t")) throw new Error("not a tar archive");
+    const outside = a.skipped.filter((s) => s.endsWith("(unsafe path)")).length; unsafe(p, outside);
+    if (a.skipped.some((s) => /(?:limit reached|per-entry cap|budget exhausted)\)$/.test(s))) p.limitations.push(`${m.name}: some files were skipped by the size limits.`);
     return a.entries;
   } catch (e) { p.limitations.push(`${m.name} could not be read: ${(e as Error).message}.`); return null; }
 }
@@ -76,7 +78,7 @@ export function analyzeDeb(bytes: Uint8Array, opts: PackageOptions = {}, name = 
       if (m) addDependency(p, { name: m[1]!, version: m[2]?.trim(), ecosystem: "other", source: `${src(field)}${m[3] ? ` — or: ${clip(item.slice(item.indexOf("|") + 1).trim(), 100)}` : ""}` });
     }
   }
-  else { // most current packages use XZ or Zstandard; Debian's own naming still tells which one this is
+  else { // damaged, or packed with bzip2; Debian's own naming still tells which one this is
     const m = /^([a-z0-9][a-z0-9+.-]{1,100})_(\d[\w.+~:%-]{0,100})_([a-z0-9-]{2,30})\.deb$/.exec(name.replace(/^.*\//, ""));
     if (m) { p.name = m[1]; addFact(p, "id", "Package (from the file name)", m[1], "file name"); addFact(p, "version", "Version (from the file name)", m[2]!.replace(/%3a/i, ":"), "file name"); addFact(p, "architecture", "Processor (from the file name)", m[3], "file name"); }
   }
@@ -89,11 +91,16 @@ export function analyzeDeb(bytes: Uint8Array, opts: PackageOptions = {}, name = 
   const data = tarball(p, part("data.tar"), "data.tar", 400_000_000) ?? [];
   if (data.length) {
     addFact(p, "files", "Installed files", plural(data.length, "file"), part("data.tar")!.name);
-    const left = keepNested(p, data.filter((f) => !/(?:^|\/)node_modules\/|^usr\/share\/(?:doc|man|locale)\//.test(f.path)), opts.maxNestedBytes ?? DEFAULT_NESTED_BYTES);
-    if (left) p.limitations.push(`${plural(left, "installed text file")} did not fit the reading budget.`);
-    for (const f of data) if (/^usr\/share\/applications\/[^/]+\.desktop$/.test(f.path)) desktopFile(p, f);
+    installed(p, data, opts);
   }
   return { analysis: p, files: data };
+}
+
+/** What a package puts on the computer: its text files for the source analysis, its menu entries as ways in. */
+function installed(p: PackageAnalysis, files: ArchiveEntry[], opts: PackageOptions) {
+  const left = keepNested(p, files.filter((f) => !/(?:^|\/)node_modules\/|^usr\/share\/(?:doc|man|locale)\//.test(f.path)), opts.maxNestedBytes ?? DEFAULT_NESTED_BYTES);
+  if (left) p.limitations.push(`${plural(left, "installed text file")} did not fit the reading budget.`);
+  for (const f of files) if (/^usr\/share\/applications\/[^/]+\.desktop$/.test(f.path)) desktopFile(p, f);
 }
 
 function desktopFile(p: PackageAnalysis, f: ArchiveEntry) {
@@ -129,12 +136,39 @@ export function readRpmHeader(b: Uint8Array, at: number): { tags: RpmTags; end: 
 
 const RPM_SCRIPTS: [number, string, string][] = [[1023, "%pre", "before installation"], [1024, "%post", "after installation"], [1025, "%preun", "before removal"], [1026, "%postun", "after removal"]];
 
-export function analyzeRpm(bytes: Uint8Array): PackageAnalysis {
+/** Files of a cpio archive in the "newc" form RPM uses, and why reading ended. */
+export function readCpio(b: Uint8Array, maxFiles = 40_000): { files: ArchiveEntry[]; unsafe: number; end: "complete" | "damaged" | "limit" } {
+  const files: ArchiveEntry[] = [], whole = (n: number) => Math.ceil(n / 4) * 4; let o = 0, unsafe = 0;
+  while (o + 110 <= b.length) {
+    const h = textOf(b.subarray(o, o + 110)); if (!/^07070[12][0-9a-f]{104}$/i.test(h)) break;
+    const field = (i: number) => parseInt(h.slice(6 + i * 8, 14 + i * 8), 16), mode = field(1), size = field(6), nameEnd = o + 110 + field(11), from = whole(nameEnd);
+    if (nameEnd > b.length) break; const name = textOf(b.subarray(o + 110, nameEnd - 1)); if (name === "TRAILER!!!") return { files, unsafe, end: "complete" };
+    if (from + size > b.length) break; if (files.length >= maxFiles) return { files, unsafe, end: "limit" };
+    // folders, links and devices hold no text; of several names for one file only the last carries the bytes
+    if ((mode & 0xf000) === 0x8000 && (size || field(4) < 2)) { const path = safeEntryPath(name.replace(/^\/+/, "")); if (path) files.push({ path, bytes: size, data: b.subarray(from, from + size) }); else unsafe++; } // some tools write "/usr/bin/x" for "./usr/bin/x"
+    o = whole(from + size);
+  }
+  return { files, unsafe, end: "damaged" };
+}
+
+function payload(p: PackageAnalysis, b: Uint8Array, packing: string): ArchiveEntry[] {
+  const notRead = (why: string) => { p.limitations.push(`The packed files were not read: ${why}. Only the RPM header was.`); return []; };
+  if (packing === "bzip2") return notRead("they are compressed with bzip2, which cannot be opened here");
+  try {
+    const stream = detectStream(b, packing === "lzma" ? "x.lzma" : ""), { files, unsafe: outside, end } = readCpio(stream ? decompress(b, stream, 400_000_000) : b);
+    if (!files.length && end === "damaged") return notRead("the archive in the package is damaged or of an unknown kind");
+    unsafe(p, outside); if (end !== "complete") p.limitations.push(end === "limit" ? `Only the first ${plural(files.length, "file")} of the package were read.` : "The packed files are cut short or damaged; what comes after the damage is missing.");
+    return files;
+  } catch (e) { return notRead((e as Error).message); }
+}
+
+/** `files`: what the package installs, as for a .deb. */
+export function analyzeRpm(bytes: Uint8Array, opts: PackageOptions = {}): { analysis: PackageAnalysis; files: ArchiveEntry[] } {
   const source = bytes[6] === 0 && bytes[7] === 1; // the type in the lead: what the package is built from, not what it installs
-  const p = emptyPackage("rpm", source ? "RPM source package (.src.rpm)" : "RPM package (.rpm)"); let tags: RpmTags = new Map(), sig: RpmTags = new Map();
+  const p = emptyPackage("rpm", source ? "RPM source package (.src.rpm)" : "RPM package (.rpm)"); let tags: RpmTags = new Map(), sig: RpmTags = new Map(), end = 0;
   try {
     const first = readRpmHeader(bytes, 96); sig = first.tags; // after the 96-byte lead: signatures, padded to 8 bytes, then the real header
-    tags = readRpmHeader(bytes, Math.ceil(first.end / 8) * 8).tags;
+    ({ tags, end } = readRpmHeader(bytes, Math.ceil(first.end / 8) * 8));
   } catch (e) { p.limitations.push(`The RPM header could not be read completely: ${(e as Error).message}.`); }
   const get = (t: number) => { const v = tags.get(t)?.[0]; return typeof v === "string" ? v : undefined; }; const list = (t: number) => (tags.get(t) ?? []) as unknown[];
   p.name = get(1000); const src = (n: string) => `RPM header (${n})`;
@@ -153,8 +187,8 @@ export function analyzeRpm(bytes: Uint8Array): PackageAnalysis {
   }
   adminScript(p, scripts.map((s) => s[1]), src(scripts[0]?.[1] ?? ""));
   if ([267, 268, 1002, 1005].some((t) => sig.has(t))) p.signing.push({ scheme: "RPM signature (GPG)", verified: false, source: "RPM signature header" });
-  p.limitations.push("The packed files themselves were not unpacked; only the RPM header was read.");
-  return p;
+  const packed = end ? payload(p, bytes.subarray(end), get(1125) ?? "") : []; installed(p, packed, opts);
+  return { analysis: p, files: packed };
 }
 
 /* ---------------- AppImage, Snap, Flatpak ---------------- */

@@ -1,6 +1,8 @@
+import fs from "node:fs";
+import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { gzipSync, zipSync, strToU8 } from "fflate";
-import { ArchiveError, boundedGunzip, readArchive, readTar, readZip, safeEntryPath, stripCommonRoot } from "../src/analyze/archive";
+import { gzipSync, strFromU8, zipSync, strToU8 } from "fflate";
+import { ArchiveError, boundedGunzip, detectArchive, readArchive, readTar, readZip, safeEntryPath, stripCommonRoot } from "../src/analyze/archive";
 
 function tar(files: Record<string, string>, extra: { name: string; type: string; body?: string }[] = []) {
   const blocks: Uint8Array[] = [];
@@ -72,6 +74,20 @@ describe("tar / gzip", () => {
     const bomb = gzipSync(new Uint8Array(50_000_000));
     expect(bomb.length).toBeLessThan(100_000);
     expect(() => boundedGunzip(bomb, 5_000_000)).toThrow(/exceeds budget/);
+  });
+  const fixture = (n: string) => new Uint8Array(Buffer.from(JSON.parse(fs.readFileSync(new URL("./fixtures/codec/xz.json", import.meta.url), "utf8"))[n], "base64")), zst = (b: Uint8Array) => new Uint8Array(zlib.zstdCompressSync(b));
+  it("reads .tar.xz and .tar.zst with the same path rules", () => {
+    const xz = readArchive(fixture("tar.xz"), "app-1.tar.xz"); expect(xz.format).toBe("txz"); expect(xz.entries.map((e) => [e.path, strFromU8(e.data)])).toEqual([["app-1/readme.txt", "hello\n"], ["app-1/src/a.js", "let a = 1;\n"]]); expect(xz.skipped).toEqual(["../evil (unsafe path)"]);
+    const b = zst(tar({ "p/a.txt": "a", "/etc/x": "bad" })), z = readArchive(b, "download"); expect(z.format).toBe("tzst"); expect(z.entries.map((e) => e.path)).toEqual(["p/a.txt"]); expect(z.skipped).toHaveLength(1);
+    expect([detectArchive(b, "a.tar.zst"), detectArchive(b, "a.tzst"), detectArchive(b, "a.zst"), detectArchive(fixture("tar.xz"), "a.txz"), detectArchive(fixture("crc64.xz"), "a.xz"), detectArchive(gzipSync(strToU8("x")), "a.tar.gz")]).toEqual(["tzst", "tzst", "zstd", "txz", "xz", "tgz"]);
+  });
+  it("one compressed file loses the last part of its name; .lzma goes by the name", () => {
+    expect(readArchive(zst(strToU8("let a")), "a.js.zst")).toMatchObject({ format: "zstd", entries: [{ path: "a.js", bytes: 5 }] }); expect(readArchive(fixture("crc64.xz"), "notes.txt.xz").entries[0]!.path).toBe("notes.txt");
+    expect(readArchive(fixture("marker.lzma"), "notes.txt.lzma")).toMatchObject({ format: "lzma", entries: [{ path: "notes.txt" }] }); expect(detectArchive(fixture("marker.lzma"), "notes.bin")).toBeNull();
+  });
+  it("bombs, damage and lies in XZ and Zstandard are an ArchiveError", () => {
+    expect(() => readArchive(fixture("zeros.xz"), "a.xz")).toThrow(/possible bomb/); expect(() => readArchive(zst(new Uint8Array(3_000_000)), "a.zst", { maxTotalBytes: 1_000_000 })).toThrow(/exceeds budget 1000000/);
+    for (const b of [fixture("tar.xz"), zst(tar({ a: "b" }))]) expect(() => readArchive(b.subarray(0, b.length - 5), "a")).toThrow(ArchiveError);
   });
   it("rejects unknown formats", () => expect(() => readArchive(new Uint8Array(600).fill(7))).toThrow(/Unrecognised/));
 });
