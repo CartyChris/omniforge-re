@@ -293,8 +293,8 @@ regex, Mach-O speed and worker-cancel fixes were not mutated.
   opening a search result sometimes left the file at its top, because the scroll was animated and a resize cancelled it (2 of
   12 runs under CPU load before the fix, 0 of 16 after); the artifact glass test sampled the panel's light rim, not the panel.
 - **Still open:** the hosted Debian route has no rate limit; `git clone` checks the address before connecting, so a DNS answer
-  that changes in between is not caught; a folder's own git clean filters can run. (Closed in 1.13: exports built in memory,
-  binaries that block the page, restores that cannot be undone.)
+  that changes in between is not caught; a folder's own git clean filters can run. (All closed in 1.13, as were exports built in
+  memory, binaries that block the page and restores that cannot be undone. What remains of each is listed there.)
 
 ## 1.11: Launch
 
@@ -339,4 +339,8 @@ Nine parts built side by side in their own worktrees, then merged. Nothing could
 - **One file:** `omniforge-full.html` is packed from the finished web build, so it cannot fall behind it. Chunks and workers become blob addresses. Chromium does not start a module worker from such an address on a page opened from disk, so a plain starter worker loads the code. The packer finds workers by their address in the build, so new ones (Binary Lab, names) need no list. The build fails when a chunk names a file it cannot pack.
 - **Reliability:** Binary Lab's engine lives in a worker that receives the bytes once and is ended to stop it; without workers it runs in the page. Exports are plain ZIP written entry by entry. ZIP64 is refused with a message, because a file cut at the limit would look complete.
 - **CI:** parallel jobs for type and unit checks, Rust and the desktop shell, six browser-test shards, the bundle and licence audit, the real coding CLIs, and a WebKit job (iPhone 15 and desktop size smoke test on Playwright's WebKit on Linux, not a real iPhone). `ci-ok` passes only if all of them did.
+- **Hosted rate limits:** the hosted routes, Debian included, now limit requests. What remains: each server instance counts for itself, so the real limit grows with the number of instances.
+- **Pinned clones:** a clone looks its host up once, refuses non-public answers and pins git to the addresses it checked. What remains: a proxy in the user's own git config still resolves names itself. Cloning needs git 2.37 or newer.
+- **Git filters and hooks:** a folder's own filters and hooks are switched off, and the Git panel lists each file left out of a commit with the reason, and the hooks that were not run. What remains: files that need such a filter have to be committed in a terminal, and work on a folder needs git 2.26 or newer.
+- **Restore and import:** the bridge restores only a backup it recorded, into a folder approved for writing now. A project of up to 400 MB can be imported again (it was 100 MB), and an export over that says so. The limit is fixed; the free memory of the device is not measured.
 - **Still open:** app packages on real files; screenshots with a real vision model; scanned PDFs (no text recognition); old binary Office files; the parts of a split app are not described one by one; Hermes bytecode; Wine, Debian and private repositories in the one-file edition; analysing a website from the one-file edition opened from disk, until the hosted API answers such pages.
