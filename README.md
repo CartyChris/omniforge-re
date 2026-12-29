@@ -30,25 +30,33 @@ Two apps, one engine and one project format:
 
 **Themes:** 11 colour themes plus *System*, and 10 accent colours (Settings → Appearance), all meeting WCAG AA contrast. **AI Chat:** talk to any single model, or to an **orchestrator** that analyses the URLs, GitHub repos and files you give it with OmniForge's own pipelines, hands independent questions to **parallel subagents**, answers from the evidence (cited by id) and — only after you approve — rebuilds the app with the build agents. It also drives OmniForge's own automations: it looks up stack guides, runs code in the Code Runners (compiled languages only after you allow Compiler Explorer), saves and reads framework reference packs, scans the project workspace for secrets and vulnerable dependencies, and compares two analyses. Subscription CLIs used as chat models are told to deliver files as fenced code blocks named by relative path, which OmniForge saves and previews.
 
-**More than a crawler:** page copy is kept as Markdown for faithful rebuilds · jQuery/Angular/lodash/… versions and their known vulnerabilities are identified (retire.js rules) · Python/Java/Go/Rust/C#/TS source is parsed with tree-sitter · minified or obfuscated JS can be made readable in a sandbox (desktop) · a pixel + structure compare checks a rebuild against its reference · your installed **Claude Code, Codex CLI, Gemini CLI, OpenCode or Aider** can rebuild or edit a private copy of a folder (with its own sign-in, using your existing subscription), with a per-file diff you approve before anything is written, optionally with pinned **MCP** tools · OmniForge's own agents load **Agent Skills** (`SKILL.md`, from `~/.claude/skills` and friends on the Mac) and call **MCP servers** directly, with tool pinning · **Sign in with OpenRouter** (no key to paste) next to Anthropic, OpenAI, Gemini, xAI, Moonshot and local Ollama/LM Studio/llama.cpp/MLX/vLLM · **Ask AI** retrieves the evidence, page copy and source passages that match your question · on the Mac, **OWASP Noir** (if installed) adds endpoints from 50+ frameworks to folder analysis · secrets are redacted with our rules plus all 221 **gitleaks** rules · and OmniForge itself is an **MCP server** (`omniforge-bridge mcp`, setup on the Integrations page) so Claude Code, Cursor or Claude Desktop can analyse a site or a public GitHub repository, search and export what was found, look up the stacks it can target say what changed between two analyses, export its endpoints as OpenAPI, Postman, a TypeScript client or a mock server, and ask for a rebuild brief (eleven read/plan tools; none writes, runs or deploys; a twelfth, `analyze_file`, reads app packages, HAR/OpenAPI files, documents, archives and programs from folders you name with `--allow-files`, and does not exist otherwise).
+**More than a crawler:** page copy is kept as Markdown for faithful rebuilds · jQuery/Angular/lodash/… versions and their known vulnerabilities are identified (retire.js rules) · Python/Java/Go/Rust/C#/TS source is parsed with tree-sitter · minified or obfuscated JS can be made readable in a sandbox (desktop) · a pixel + structure compare checks a rebuild against its reference · your installed **Claude Code, Codex CLI, Gemini CLI, OpenCode or Aider** can rebuild or edit a private copy of a folder (with its own sign-in, using your existing subscription), with a per-file diff you approve before anything is written, optionally with pinned **MCP** tools · OmniForge's own agents load **Agent Skills** (`SKILL.md`, from `~/.claude/skills` and friends on the Mac) and call **MCP servers** directly, with tool pinning · **Sign in with OpenRouter** (no key to paste) next to Anthropic, OpenAI, Gemini, xAI, Moonshot and local Ollama/LM Studio/llama.cpp/MLX/vLLM · **Ask AI** retrieves the evidence, page copy and source passages that match your question · on the Mac, **OWASP Noir** (if installed) adds endpoints from 50+ frameworks to folder analysis · secrets are redacted with our rules plus all 221 **gitleaks** rules · and OmniForge itself is an **MCP server** (`omniforge-bridge mcp`, setup on the Integrations page) so Claude Code, Cursor or Claude Desktop can analyse a site or a public GitHub repository, search and export what was found, look up the stacks it can target, say what changed between two analyses, export its endpoints as OpenAPI, Postman, a TypeScript client or a mock server, and ask for a rebuild brief (eleven read/plan tools; none writes, runs or deploys; a twelfth, `analyze_file`, reads app packages, HAR/OpenAPI files, documents, archives and programs from folders you name with `--allow-files`, and does not exist otherwise).
 
 **New in 1.13 (unreleased)** (details in [WORKLOG](WORKLOG.md)):
-- **Take an app package apart:** drop an Android APK/AAB/APKS/XAPK, iPhone IPA, zipped Mac app, Electron app or `app.asar`, browser or
-  VS Code extension, JAR/WAR/EAR or Minecraft mod, .deb, .rpm, .NET assembly, NuGet, Python wheel or zipapp on Analyze. See its
-  identity, permissions in plain words, entry points, bundled libraries, addresses and security findings, each with the file it was
-  read from. Everything runs on your device. Signatures are read, not verified; compiled code is listed by name, not decompiled.
-- **See what changed:** press Analyse again and the earlier run is kept. The Changes tab ranks what is different since then, with
-  before, after and evidence from both runs. Nothing is called removed unless both runs looked there.
+- **Take an app package apart:** drop an Android APK/AAB/APKS/XAPK or AAR library, iPhone IPA, zipped Mac app, Electron app, browser or
+  VS Code extension, JAR/WAR/EAR, .deb, .rpm, .NET assembly, NuGet, Python wheel or zipapp on Analyze. It is read on your device.
+- **App tab:** an analysed app package opens with a page on the app itself: identity and system versions, what it may access in plain
+  words, what can open it from outside, the libraries it is built with, who signed it (read, not verified), its code by package and
+  what could not be read. Every row names the file it came from. Compiled code is listed by name, not decompiled.
+- **Try it with one press:** five small made-up samples on Analyze show what a result looks like, also without a network.
+- **See what changed:** press Analyse again and the earlier run is kept. The Changes tab ranks what is different, with before, after
+  and evidence. Nothing is called removed unless both runs looked there.
 - **Write down an API you only have traffic for:** drop a HAR capture or an OpenAPI document and export OpenAPI 3.1, a Postman
-  collection, a TypeScript client without dependencies, or a mock server that runs with Node. Bodies are read for their shape and dropped.
+  collection, a TypeScript client or a Node mock server. Bodies are read for their shape and dropped.
 - **Start from documents and screenshots:** PDF, Word, PowerPoint, Excel, ODT, RTF and notes become searchable text with requirements,
-  stories and endpoints, each with its page or section. Screenshots are measured on the device and, with a vision model, described.
-- **Read a minified script:** Make names readable (an investigation's Files tab) replaces short variable names with names the code
-  gives away, each with its reason. It is applied only if nothing but names changed.
-- **Carry the whole web app in one file:** `omniforge-full.html` has every section and opens from disk, on a phone or from any web
-  server. Python, Linux and other large engines are downloaded on first use and checked against SHA-256 before they run.
-- **Large files and backups:** Binary Lab works in the background with progress and Stop. Export everything is written project by
-  project. Restore names damaged items first and can be undone after a failed write.
+  stories and endpoints. Screenshots are measured on the device and, with a vision model, described.
+- **Let the AI use all of it:** AI Chat looks up an app's facts and an API's fields, and rebuild briefs carry API fields, written
+  requirements and app facts. Coding agents get the same over MCP, with files from folders you name with `--allow-files`.
+- **Open more archives:** .tar.xz, .tar.zst, .xz, .zst and .lzma, and the full contents of .deb and .rpm packages. Not opened: bzip2,
+  .xz with BCJ or Delta filters, zstd dictionaries.
+- **Read a minified script:** Make names readable (Files tab) gives short variables names the code gives away, each with its reason.
+  It is applied only if nothing but names changed.
+- **Carry the whole web app in one file:** `omniforge-full.html` has every section and opens from disk. Python, Linux and other large
+  engines are downloaded on first use and checked against SHA-256 before they run.
+- **Find passwords written into code:** a password or key given as plain text is reported, and the stored copy holds a placeholder.
+  Files that hold private keys are listed by the Mac app but never read out, committed or given to an agent.
+- **Large files, backups and start-up:** Binary Lab works in the background with Stop, a backup is written project by project and a
+  restore can be undone after a failed write. The web app's first script is a fifth smaller (1,064 to 861 kB).
 
 **New in 1.11** (details in [WORKLOG](WORKLOG.md)):
 - **Launch:** run apps, games and whole operating systems inside the app, from your own files. In the browser: a PC emulator for
