@@ -153,6 +153,12 @@ describe("app bundles from disk", () => {
     expect(inv.technologies.map((t) => t.name)).toContain("Electron");
     expect(inv.endpoints.map((e) => e.url)).toContain("https://api.acme.io/v1/me");
   });
+  it("a Word document is one document, and an app without readable files still has an analysis; the buyer of an IPA is not in it", async () => {
+    const doc = path.join(tmp, "brief.docx"); fs.copyFileSync(new URL("../../core/test/fixtures/documents/brief.docx", import.meta.url), doc);
+    const d = await inspectPath(doc); expect([d.kind, d.files.map((f) => f.path)]).toEqual(["document", ["brief.docx"]]); expect((await investigateSource(d.name, d.files)).coverage.checks.map((c) => c.id)).toContain("documents");
+    const ipa = path.join(tmp, "a.ipa"); fs.writeFileSync(ipa, zipSync({ "Payload/A.app/Info.plist": strToU8('<plist><dict><key>CFBundleIdentifier</key><string>com.example.a</string></dict></plist>'), "iTunesMetadata.plist": strToU8('<plist><dict><key>appleId</key><string>jane.buyer@icloud.example</string></dict></plist>') }));
+    const r = await inspectPath(ipa); const inv = await investigateSource(r.name, r.files, { kind: "files", package: r.analysis }); expect(inv.targets[0]!.kind).toBe("package"); expect(inv.features[0]!.description).toContain("com.example.a"); expect(JSON.stringify([{ ...r, files: [] }, inv])).not.toContain("jane.buyer");
+  });
   it("inspectPath routes files by content, not extension", async () => {
     const f = path.join(tmp, "renamed.txt"); fs.writeFileSync(f, macho64(0x0100000c, 6, []));
     expect((await inspectPath(f)).kind).toBe("macho");

@@ -69,6 +69,12 @@ test("from disk, with no network: a ZIP is analysed in a worker, with the gramma
   expect(asked).toEqual([]); noErrors(errors);
 });
 
+test("from disk, with no network: Binary Lab disassembles a program in its worker", async ({ page }) => {
+  test.setTimeout(120_000); const { asked, errors } = await offline(page); await page.goto(at("/binary"));
+  await page.getByTestId("binary-file").setInputFiles(path.resolve(DIST, "../../../packages/core/test/fixtures/binary/hello-x86_64.elf")); await expect(page.getByTestId("bin-arch")).toHaveText("x86_64", { timeout: 60_000 });
+  await page.getByRole("tab", { name: /Functions/ }).click(); await expect(page.getByTestId("functions")).toContainText("main", { timeout: 30_000 }); expect(asked).toEqual([]); noErrors(errors);
+});
+
 test("from disk, with no network: the editor with its workers, the live preview in its isolated frame, and a tab of its own", async ({ page }) => {
   test.setTimeout(120_000); const { asked, errors } = await offline(page); await page.goto(at("/workspace"));
   await page.locator("input[type=file]").first().setInputFiles({ name: "index.html", mimeType: "text/html", buffer: Buffer.from('<h1 id="hi">Hello</h1><p id="p">no</p><script>document.getElementById("hi").style.color="rgb(1, 2, 3)";try{parent.document.title="reached"}catch{document.getElementById("p").textContent="kept out"}</script>') });
