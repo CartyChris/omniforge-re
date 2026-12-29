@@ -32,7 +32,6 @@ async function run(page: Page, name: string, code: string) {
   await page.getByTestId("runner-run").click(); await expect(page.getByTestId("runner-run")).toBeVisible({ timeout: 180_000 });
 }
 
-test.describe.configure({ mode: "serial" });
 test.beforeAll(() => { console.log(`[one file] ${(fs.statSync(FILE).size / 1048576).toFixed(1)} MB`); });
 
 test("from disk, with no network: every section opens and asks for nothing", async ({ page }) => {

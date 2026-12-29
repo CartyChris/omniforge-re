@@ -33,14 +33,13 @@ export function RunnerFrame({ html, reloadKey = 0, title = "App preview", onMess
 
 /** Open a generated document in its own tab, through the same sandboxed runner. */
 export function openInNewTab(html: string) {
-  if (oneFileVersion()) { // no response header can sandbox a tab here, so the tab holds a sandboxed frame and nothing else
-    const tab = window.open("", "_blank"); if (!tab) return false; const frame = tab.document.createElement("iframe");
+  const one = oneFileVersion(); const tab = window.open(one ? "" : RUNNER_URL, "_blank"); if (!tab) return false; let runner: Window = tab;
+  if (one) { // no response header can sandbox a tab here, so the tab holds a sandboxed frame and nothing else
+    const frame = tab.document.createElement("iframe"); frame.name = "omniforge-tab"; // the runner then asks this page: what this page sends does not come from the tab
     frame.title = "App preview"; frame.setAttribute("sandbox", PREVIEW_SANDBOX); frame.allow = PREVIEW_ALLOW; frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff"; loadFramePage(frame, RUNNER_URL);
-    tab.addEventListener("message", (e: MessageEvent) => { if (e.source === frame.contentWindow && (e.data as PreviewMessage)?.type === "ready") frame.contentWindow!.postMessage({ type: "omniforge-render", html }, "*"); });
-    tab.document.title = "OmniForge preview"; tab.document.body.append(frame); return true;
+    tab.document.title = "OmniForge preview"; tab.document.body.append(frame); runner = frame.contentWindow!;
   }
-  const w = window.open(RUNNER_URL, "_blank"); if (!w) return false;
-  const on = (e: MessageEvent) => { if (e.source !== w || (e.data as PreviewMessage)?.type !== "ready") return; w.postMessage({ type: "omniforge-render", html }, "*"); window.removeEventListener("message", on); };
+  const on = (e: MessageEvent) => { if (e.source !== runner || (e.data as PreviewMessage)?.type !== "ready") return; runner.postMessage({ type: "omniforge-render", html }, "*"); window.removeEventListener("message", on); };
   window.addEventListener("message", on); setTimeout(() => window.removeEventListener("message", on), 60_000);
   return true;
 }
