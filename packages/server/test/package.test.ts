@@ -115,6 +115,18 @@ describe("zip-based packages", () => {
     const withAsar = await inspectZipPackage("app.zip", zipSync({ "resources/app.asar": new Uint8Array(asar({ "main.js": "require('electron')" })) }));
     expect(withAsar.files.map((f) => f.path)).toContain("resources/app.asar/main.js");
   });
+  it("carries the shared reader's result, with nested files listed once and never inside the report's analysis", async () => {
+    const r = await inspectZipPackage("app.zip", zipSync({ "App/version": strToU8("31.0.1"), "App/resources/app.asar": new Uint8Array(asar({ "main.js": "require('electron').ipcMain.handle('open',f)", "package.json": '{"name":"acme","version":"2.0.0"}' })) }));
+    expect(r.analysis).toMatchObject({ kind: "electron", name: "acme", nestedFiles: [] });
+    expect(r.summary[0]).toBe("Desktop app (Electron): acme (2 entries)");
+    expect(r.files.map((f) => f.path)).toEqual(["App/resources/app.asar/main.js", "App/resources/app.asar/package.json"]);
+    const inv = await investigateSource("app.zip", r.files, { package: r.analysis });
+    expect(inv.technologies.find((t) => t.name === "Electron")).toMatchObject({ version: "31.0.1" });
+    expect(inv.endpoints.map((e) => e.url)).toContain("ipc://open");
+    const key = ["AKIA", "Z7Q2W4E6R3T5Y2U4"].join(""); const leaky = await inspectZipPackage("a.jar", zipSync({ "META-INF/MANIFEST.MF": strToU8(`Implementation-Title: ${key}\n`) }));
+    expect(leaky.analysis!.facts.map((f) => f.key)).toContain("name"); expect(JSON.stringify([leaky.analysis, leaky.summary])).not.toContain(key); // the report is sent to the web app
+    expect((await inspectZipPackage("src.zip", zipSync({ "a.js": strToU8("1") }))).analysis).toBeUndefined();
+  });
   it("applies zip-bomb limits", async () => {
     const r = await inspectZipPackage("b.zip", zipSync({ "big.bin": new Uint8Array(70_000_000) }));
     expect(r.limitations.join()).toMatch(/skipped by safety limits/);
@@ -144,6 +156,9 @@ describe("app bundles from disk", () => {
   it("inspectPath routes files by content, not extension", async () => {
     const f = path.join(tmp, "renamed.txt"); fs.writeFileSync(f, macho64(0x0100000c, 6, []));
     expect((await inspectPath(f)).kind).toBe("macho");
+    const deb = await inspectPath(path.join(__dirname, "../../core/test/fixtures/packages/acme-notes-gzip.deb"));
+    expect(deb).toMatchObject({ kind: "deb", summary: ["Debian package (.deb): acme-notes 1:2.4.0-1"], analysis: { kind: "deb" } });
+    expect(deb.files.map((x) => x.path)).toContain("DEBIAN/postinst");
     const d = path.join(tmp, "plain"); fs.mkdirSync(d);
     expect((await inspectPath(d)).kind).toBe("directory");
   });
