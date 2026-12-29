@@ -20,13 +20,15 @@ export function readChanges(): Change[] {
   try { return fs.readFileSync(path.join(home(), "changes.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).reverse(); } catch { return []; }
 }
 
+const savedAs = (file: string) => file.replace(/^\/+/, "").replace(/[/\\]/g, "__");
+
 /** Copy existing files into a timestamped backup dir (never overwrites, preserves originals). */
 export function backupFiles(files: string[]): { dir: string; saved: string[] } {
   const dir = path.join(home(), "backups", new Date().toISOString().replace(/[:.]/g, "-"));
   const saved: string[] = [];
   for (const f of files) {
     if (!fs.existsSync(f) || !fs.statSync(f).isFile()) continue;
-    const dest = path.join(dir, f.replace(/^\/+/, "").replace(/[/\\]/g, "__"));
+    const dest = path.join(dir, savedAs(f));
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(f, dest);
     fs.writeFileSync(dest + ".origin", f);
@@ -35,17 +37,28 @@ export function backupFiles(files: string[]): { dir: string; saved: string[] } {
   return { dir, saved };
 }
 
+/** The settings files an installer's own plan names, and the home folder they are in. */
+export interface PlannedConfigs { home: string; files: string[] }
+
+/** May this copy go back to one of the planned files? Only from the backup made of that very file, and only when no link leads elsewhere. */
+function checkConfig(dir: string, name: string, origin: string, { home: userHome, files }: PlannedConfigs): void {
+  const recorded = readChanges().some((c) => c.action === "backup" && c.backup === dir && c.files?.includes(origin));
+  if (!files.includes(origin) || !recorded || name !== `${savedAs(origin)}.origin` || !fs.lstatSync(path.join(dir, savedAs(origin)), { throwIfNoEntry: false })?.isFile()) throw new HttpError(403, `${origin} is not in a folder approved for writing, and it is not one of the agent settings files backed up before an install, so nothing was restored. Approve its folder first, or copy the file back yourself from ${dir}.`);
+  for (let p = origin, top = path.resolve(userHome).length; p.length > top; p = path.dirname(p)) if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw new HttpError(403, `${p} is a link, so nothing was restored: the copy would land where it points. Copy the file back yourself from ${dir}.`);
+}
+
 /**
- * Throws unless `dir` is a backup OmniForge recorded and every file in it goes back into a folder that is approved for writing now.
+ * Throws unless `dir` is a backup OmniForge recorded and every file in it goes back into a folder that is approved for writing now,
+ * or is one of the `configs` (agent settings in the home folder, which can never be an approved folder).
  * The path must be the recorded one, letter for letter, so "..", a link or a folder somebody else filled never gets as far as being read.
  */
-export async function checkRestore(dir: string, roots: Pick<Roots, "list" | "resolve">): Promise<void> {
+export async function checkRestore(dir: string, roots: Pick<Roots, "list" | "resolve">, configs: PlannedConfigs = { home: "", files: [] }): Promise<void> {
   const known = readChanges().some((c) => c.backup === dir && !c.action.startsWith("restore")); // a restore's own record proves nothing
   if (!known || path.dirname(dir) !== path.join(home(), "backups") || !fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new HttpError(403, "That is not a backup OmniForge recorded, so nothing was restored.");
   for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(".origin"))) {
     const origin = fs.readFileSync(path.join(dir, name), "utf8");
     const root = roots.list().find((r) => r.writable && path.isAbsolute(origin) && path.normalize(origin) === origin && origin.startsWith(r.path + path.sep));
-    if (!root) throw new HttpError(403, `${origin} is not in a folder approved for writing, so nothing was restored. Approve its folder first, or copy the file back yourself from ${dir}.`);
+    if (!root) { checkConfig(dir, name, origin, configs); continue; }
     await roots.resolve(root.id, path.relative(root.path, origin)); // refuses a link that leads out of the folder
   }
 }

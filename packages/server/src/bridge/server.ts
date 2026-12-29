@@ -443,7 +443,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
     if (is("POST", "/bridge/launch/native")) { ui(); return json(await launch.native(await readJson(req, 60_000))); }
     if (is("GET", "/bridge/skills")) { ui(); return json(scanSkills(o.skillsHome)); }
     if (is("GET", "/bridge/changes")) { ui(); return json({ changes: readChanges(), backups: listBackups() }); }
-    if (is("POST", "/bridge/restore")) { ui(); const b = await readJson(req, 2000); await checkRestore(String(b.dir), roots); return json({ restored: restoreBackup(String(b.dir)) }); }
+    if (is("POST", "/bridge/restore")) { ui(); const b = await readJson(req, 2000); await checkRestore(String(b.dir), roots, { home: os.homedir(), files: planReaInstall().backups }); return json({ restored: restoreBackup(String(b.dir)) }); }
     return err("Not found", 404);
   };
 

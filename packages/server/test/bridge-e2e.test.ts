@@ -2,7 +2,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain ESM fixture
 import { createFixture } from "../../../fixtures/server.mjs";
 import { startBridge, type Bridge } from "../src/bridge/server";
@@ -356,6 +356,15 @@ describe("privileged capabilities through the bridge (desktop UI token)", () => 
     for (const d of [`${backup}/../${path.basename(backup)}`, `${backup}/../../../restore-me`, dir, "/etc", ""]) expect((await restore(d)).status, d).toBe(403);
     expect((await call("POST", "/bridge/restore", { body: { dir: backup } })).status).toBe(401);
     const ok = await restore(backup); expect(ok.status).toBe(200); expect(ok.json.restored).toEqual([f]); expect(fs.readFileSync(f, "utf8")).toBe("old");
+  });
+  it("Integrations → Restore puts back the agent settings an REA install backed up, and nothing else in the home folder", async () => {
+    const home = path.join(tmp, "a-home"); fs.mkdirSync(home); const f = path.join(home, ".claude.json"); fs.writeFileSync(f, "old"); fs.writeFileSync(path.join(home, ".zshrc"), "old");
+    const spy = vi.spyOn(os, "homedir").mockReturnValue(home); const keep = process.env.REA_BIN; process.env.REA_BIN = process.execPath; // REA counts as installed, so npm is not run
+    try {
+      const { backup } = (await ui("POST", "/bridge/rea/install", { approved: true })).json; expect(backup.saved).toEqual([f]); fs.writeFileSync(f, "new");
+      const ok = await ui("POST", "/bridge/restore", { dir: backup.dir }); expect(ok.json).toEqual({ restored: [f] }); expect(fs.readFileSync(f, "utf8")).toBe("old");
+      const { dir, saved } = backupFiles([path.join(home, ".zshrc")]); record({ action: "backup", detail: "forged", backup: dir, files: saved }); const no = await ui("POST", "/bridge/restore", { dir }); expect(no.status).toBe(403); expect(no.json.error).toMatch(/agent settings/);
+    } finally { spy.mockRestore(); if (keep === undefined) delete process.env.REA_BIN; else process.env.REA_BIN = keep; }
   });
   it("only the desktop UI can read the change log or restore backups", async () => {
     expect((await call("GET", "/bridge/changes")).status).toBe(401);

@@ -70,3 +70,45 @@ describe("which backups may be restored", () => {
     const { dir } = recorded(); await expect(checkRestore(dir, { ...roots(), resolve: async () => { throw new Error("outside (symlink)"); } })).rejects.toThrow(/symlink/);
   });
 });
+
+describe("the agent settings the REA installer backed up", () => {
+  const none = { list: () => [], resolve: async () => { throw new Error("no folder is approved"); } }; const H = (...p: string[]) => at("user", ...p);
+  const configs = () => ({ home: H(), files: [".claude.json", ".claude/settings.json", ".codex/config.toml"].map((f) => H(f)) }); // rea.test.ts uses the installer's own list
+  const put = (f: string, t: string) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
+  const install = (...rel: string[]) => { for (const r of rel) put(H(r), `old ${r}`); const { dir, saved } = backupFiles(rel.map((r) => H(r))); record({ action: "backup", detail: "before REA install", backup: dir, files: saved }); for (const r of rel) put(H(r), "new"); return dir; };
+  it("go back into the home folder, though it is never an approved folder, and so does one whose folder is gone", async () => {
+    const dir = install(".claude.json", ".codex/config.toml"); fs.rmSync(H(".codex"), { recursive: true });
+    await checkRestore(dir, none, configs()); restoreBackup(dir); expect([text(H(".claude.json")), text(H(".codex", "config.toml"))]).toEqual(["old .claude.json", "old .codex/config.toml"]);
+    await checkRestore(dir, none, { ...configs(), home: `${H()}/` }); // HOME may end in a slash
+    await expect(checkRestore(dir, none)).rejects.toMatchObject({ status: 403 }); // only the caller that names the files gets them
+  });
+  it("no other file in the home folder, alone or next to one of them", async () => {
+    for (const rel of [[".zshrc"], [".claude.json", ".ssh/authorized_keys"], [".claude/settings.local.json"], [".claude.json.bak"]]) { const dir = install(...rel); await expect(checkRestore(dir, none, configs()), rel.join()).rejects.toMatchObject({ status: 403, message: expect.stringMatching(/agent settings/) }); fs.rmSync(dir, { recursive: true }); }
+  });
+  it("not when the backup's note names another place, or climbs", async () => {
+    const dir = install(".claude.json"); const o = path.join(dir, fs.readdirSync(dir).find((n) => n.endsWith(".origin"))!);
+    for (const to of [H(".zshrc"), `${H()}/.codex/../.claude.json`, `${H(".claude")}/../../user/.claude.json`, `${H()}//.claude.json`, ".claude.json", H(".codex", "config.toml")]) { fs.writeFileSync(o, to); await expect(checkRestore(dir, none, configs()), to).rejects.toMatchObject({ status: 403 }); }
+  });
+  it("not through a link, in the home folder or in the backup", async () => {
+    const dir = install(".claude.json", ".codex/config.toml"); put(at("elsewhere", "config.toml"), "mine");
+    fs.rmSync(H(".claude.json")); fs.symlinkSync(at("elsewhere", "config.toml"), H(".claude.json")); await expect(checkRestore(dir, none, configs())).rejects.toThrow(/link/);
+    fs.rmSync(H(".claude.json")); await checkRestore(dir, none, configs());
+    fs.rmSync(H(".codex"), { recursive: true }); fs.symlinkSync(at("elsewhere"), H(".codex")); await expect(checkRestore(dir, none, configs())).rejects.toThrow(/link/);
+    fs.rmSync(H(".codex")); fs.symlinkSync(at("gone"), H(".codex")); await expect(checkRestore(dir, none, configs())).rejects.toThrow(/link/); // a dangling one too: a write would follow it
+    fs.rmSync(H(".codex")); const kept = path.join(dir, fs.readdirSync(dir).find((n) => n.endsWith(".claude.json"))!); fs.rmSync(kept); fs.symlinkSync(at("elsewhere", "config.toml"), kept); await expect(checkRestore(dir, none, configs())).rejects.toMatchObject({ status: 403 });
+  });
+  it("not on the word of a forged record", async () => {
+    const make = (name: string, file: string, to: string) => { const d = at("home", "backups", name); put(path.join(d, file), "bad"); fs.writeFileSync(path.join(d, `${file}.origin`), to); return d; }; const claude = H(".claude.json"); const real = claude.replace(/^\/+/, "").replace(/\//g, "__"); put(claude, "mine");
+    const cases: [string, Parameters<typeof record>[0]][] = [
+      ["a file the plan does not name", { action: "backup", detail: "", backup: make("a", "x", H(".zshrc")), files: [H(".zshrc")] }],
+      ["a record that lists no files", { action: "backup", detail: "", backup: make("b", real, claude) }],
+      ["a record of other files", { action: "backup", detail: "", backup: make("c", real, claude), files: [H(".codex", "config.toml")] }],
+      ["a record of another action", { action: "agent-apply", detail: "", backup: make("d", real, claude), files: [claude] }],
+      ["a copy saved under another file's name", { action: "backup", detail: "", backup: make("e", "evil", claude), files: [claude] }],
+    ];
+    for (const [why, r] of cases) { record(r); await expect(checkRestore(r.backup!, none, configs()), why).rejects.toMatchObject({ status: 403 }); }
+    record({ action: "backup", detail: "", backup: make("f", real, claude), files: [claude] }); await checkRestore(at("home", "backups", "f"), none, configs()); // what a true one looks like
+    await expect(checkRestore(at("home", "backups", "b"), none, configs())).rejects.toMatchObject({ status: 403 }); // and it says nothing about another backup
+    make("f", "evil", claude); await expect(checkRestore(at("home", "backups", "f"), none, configs())).rejects.toMatchObject({ status: 403 }); // a second copy slipped in beside it
+  });
+});
