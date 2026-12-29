@@ -407,8 +407,9 @@ export default function ChatPage() {
   const chips = (pvFiles.length > 0 || !!live) && <div className="flex flex-wrap gap-1" role="group" aria-label="Quick steering">{STEER_CHIPS.map((c) => <Button key={c.id} type="button" size="xs" variant="secondary" disabled={!live && !modelId} onClick={() => { const t = chipText(c.id, c.text); if (liveRun) steerRun(liveRun.id, { text: t, items: [] }); else submit(t); }}>{c.text}</Button>)}</div>;
 
   const noModels = !models.length;
+  // on a phone the page grows with the chat: at a fixed height the composer ran past the space kept for the bottom bar, and lay under it
   return (
-    <div className={cn("mx-auto flex h-full flex-col gap-4 p-4 sm:p-6", pvOpen ? "max-w-none" : "max-w-6xl")}>
+    <div className={cn("mx-auto flex min-h-full flex-col gap-4 p-4 sm:p-6 lg:h-full", pvOpen ? "max-w-none" : "max-w-6xl")}>
       {dialog}
       <SectionTitle title="AI Chat" sub="Talk to one model, or to an orchestrator that analyses sites, repos and files, hands work to parallel subagents and can rebuild what it finds — with every rebuild approved by you." />
       {noModels ? <Card><EmptyState icon={<Bot className="size-5" />} title="Connect a model to start chatting" body={settings.localOnly ? "Local-only mode is on: start Ollama/LM Studio (desktop app) or switch privacy mode in Settings." : "Add any provider — OpenRouter, Anthropic, OpenAI, Gemini, a local model — in AI Studio."} action={<Button variant="primary" onClick={() => nav("/studio?tab=providers")}>Add a provider</Button>} />{hasHandoff() && <p role="status" className="px-4 pb-4 text-center text-[13px] text-muted">A prompt is waiting for you (from the Frankenstein builder): it appears in the message box as soon as a model is connected.</p>}</Card> : (

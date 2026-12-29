@@ -163,7 +163,8 @@ export default function CodeRunners() {
               ))}
               <Button size="icon-sm" variant="ghost" aria-label="Add file" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)} />
             </div>
-            <div className="h-[26rem] min-h-0 flex-1" data-testid="runner-editor">
+            {/* a set height in one column: with flex-1 the height came from Monaco, which takes its own from here, and each resize caused the next */}
+            <div className="h-[26rem] min-h-0 flex-none lg:flex-1" data-testid="runner-editor">
               <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}>
                 <RunnerEditor path={`${lang}/${st.active}`} language={L.monaco} value={st.files[st.active] ?? ""} onChange={(v) => update({ files: { ...st.files, [st.active]: v } })} onRun={() => void run()} />
               </Suspense>
