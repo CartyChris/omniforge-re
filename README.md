@@ -32,6 +32,24 @@ Two apps, one engine and one project format:
 
 **More than a crawler:** page copy is kept as Markdown for faithful rebuilds · jQuery/Angular/lodash/… versions and their known vulnerabilities are identified (retire.js rules) · Python/Java/Go/Rust/C#/TS source is parsed with tree-sitter · minified or obfuscated JS can be made readable in a sandbox (desktop) · a pixel + structure compare checks a rebuild against its reference · your installed **Claude Code, Codex CLI, Gemini CLI, OpenCode or Aider** can rebuild or edit a private copy of a folder (with its own sign-in, using your existing subscription), with a per-file diff you approve before anything is written, optionally with pinned **MCP** tools · OmniForge's own agents load **Agent Skills** (`SKILL.md`, from `~/.claude/skills` and friends on the Mac) and call **MCP servers** directly, with tool pinning · **Sign in with OpenRouter** (no key to paste) next to Anthropic, OpenAI, Gemini, xAI, Moonshot and local Ollama/LM Studio/llama.cpp/MLX/vLLM · **Ask AI** retrieves the evidence, page copy and source passages that match your question · on the Mac, **OWASP Noir** (if installed) adds endpoints from 50+ frameworks to folder analysis · secrets are redacted with our rules plus all 221 **gitleaks** rules · and OmniForge itself is an **MCP server** (`omniforge-bridge mcp`, setup on the Integrations page) so Claude Code, Cursor or Claude Desktop can analyse a site or a public GitHub repository, search and export what was found, look up the stacks it can target and ask for a rebuild brief (ten read/plan tools; none writes, runs or deploys).
 
+**New in 1.13 (unreleased)** (details in [WORKLOG](WORKLOG.md)):
+- **Take an app package apart:** drop an Android APK/AAB/APKS/XAPK, iPhone IPA, zipped Mac app, Electron app or `app.asar`, browser or
+  VS Code extension, JAR/WAR/EAR or Minecraft mod, .deb, .rpm, .NET assembly, NuGet, Python wheel or zipapp on Analyze. See its
+  identity, permissions in plain words, entry points, bundled libraries, addresses and security findings, each with the file it was
+  read from. Everything runs on your device. Signatures are read, not verified; compiled code is listed by name, not decompiled.
+- **See what changed:** press Analyse again and the earlier run is kept. The Changes tab ranks what is different since then, with
+  before, after and evidence from both runs. Nothing is called removed unless both runs looked there.
+- **Write down an API you only have traffic for:** drop a HAR capture or an OpenAPI document and export OpenAPI 3.1, a Postman
+  collection, a TypeScript client without dependencies, or a mock server that runs with Node. Bodies are read for their shape and dropped.
+- **Start from documents and screenshots:** PDF, Word, PowerPoint, Excel, ODT, RTF and notes become searchable text with requirements,
+  stories and endpoints, each with its page or section. Screenshots are measured on the device and, with a vision model, described.
+- **Read a minified script:** Make names readable (an investigation's Files tab) replaces short variable names with names the code
+  gives away, each with its reason. It is applied only if nothing but names changed.
+- **Carry the whole web app in one file:** `omniforge-full.html` has every section and opens from disk, on a phone or from any web
+  server. Python, Linux and other large engines are downloaded on first use and checked against SHA-256 before they run.
+- **Large files and backups:** Binary Lab works in the background with progress and Stop. Export everything is written project by
+  project. Restore names damaged items first and can be undone after a failed write.
+
 **New in 1.11** (details in [WORKLOG](WORKLOG.md)):
 - **Launch:** run apps, games and whole operating systems inside the app, from your own files. In the browser: a PC emulator for
   old and small systems, 16/32-bit Windows programs through Wine, DOS, about 60 consoles and home computers, Flash and web games.

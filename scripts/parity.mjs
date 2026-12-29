@@ -4,6 +4,7 @@
  *  - every web section (apps/web/src/nav.ts) has an entry in docs/parity.json, pointing at an artifact tab or saying why not;
  *  - every tab the artifact has is listed and referenced by at least one section;
  *  - every referenced tab exists in apps/claude-artifact/index.html (entries marked optional may point at a tab not yet built);
+ *  - the one-file edition (omniforge-full.html) is still packed from the web build itself, which is why it needs no list of its own;
  *  - the artifact offers every background the web app offers (by id), once the artifact's list is generated from the web's.
  * Exits 1 with a list of gaps.
  */
@@ -41,6 +42,8 @@ const artBg = sel ? [...sel[1].matchAll(/value="([^"]*)"/g)].map((m) => m[1] || 
 const generatedBg = /OF-BG3D/.test(html);
 if (generatedBg) { /* the artifact builds its list from the web's BACKGROUNDS (scripts/build-artifact.mjs --check guards staleness) */ }
 else if (artBg) { const missing = webBg.filter((b) => !artBg.includes(b)); if (missing.length) gaps.push(`artifact background picker lacks: ${missing.join(", ")}`); }
+if (!spec.oneFile?.note) gaps.push("docs/parity.json says nothing about the one-file edition");
+else if (!read("apps/web/scripts/one-file.mjs").includes(`"${spec.oneFile.file}"`) || !/closeBundle[\s\S]*packDist\(dir,/.test(read("apps/web/vite.config.ts"))) gaps.push(`${spec.oneFile.file} is not packed from the web build any more, so its sections need checking`);
 const mapped = nav.filter((id) => spec.sections[id]?.artifact).length;
 if (gaps.length) { console.error(`parity: ${gaps.length} gap(s)\n - ${gaps.join("\n - ")}`); process.exit(1); }
-console.log(`parity: ${nav.length} web sections (${mapped} in the artifact, ${nav.length - mapped} web/desktop-only with reasons), ${tabs.length} artifact tabs, ${webBg.length} backgrounds — no gaps`);
+console.log(`parity: ${nav.length} web sections (${mapped} in the artifact, ${nav.length - mapped} web/desktop-only with reasons), ${tabs.length} artifact tabs, all sections in ${spec.oneFile.file}, ${webBg.length} backgrounds — no gaps`);

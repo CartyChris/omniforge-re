@@ -28,5 +28,6 @@
     "settings":       { "artifact": "settings-panel", "note": "Theme, background and (portable) keys live in the artifact's settings panel." }
   },
   "artifactTabs": ["t-chat", "t-lab", "t-tools", "t-run", "t-team", "t-devices", "t-computer","t-launch"],
+  "oneFile": { "file": "omniforge-full.html", "note": "The web build itself packed into one file, so it has every section; Wine and Debian need the web or Mac app." },
   "desktopExtra": ["Bridge engine: crawling, CLI agents (Claude Code, Codex, Gemini), host terminal, Ghidra/radare2, OS device inventory, macOS Keychain vault"]
 }
