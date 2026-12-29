@@ -12,6 +12,10 @@ import { detectArtifact } from "./artifacts.js";
 import { sha256 } from "../util/index.js";
 import { analyzeJs } from "./js.js";
 import { parseLockfile, parseManifest, type ManifestResult } from "./deps.js";
+import { documentKind } from "./documents.js";
+
+/** Requirement documents (PDF, Word, slides, sheets…) among the same input files; see documents.ts. */
+export { analyzeDocuments, documentKind, isDocumentFile, type DocumentAnalysis } from "./documents.js";
 
 const EXT_LANG: Record<string, string> = {
   ts: "TypeScript", tsx: "TypeScript", mts: "TypeScript", cts: "TypeScript",
@@ -260,7 +264,7 @@ export async function analyzeSourceTree(inputs: InputFile[], opts: { includeCont
     for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join("/"));
     const sniff = sniffBinary(f.data);
     if (sniff || BINARY_EXT.test(f.path)) {
-      binaries.push({ path: f.path, kind: sniff ?? "binary", bytes: f.data.byteLength });
+      binaries.push({ path: f.path, kind: documentKind(f.path, f.data) ?? sniff ?? "binary", bytes: f.data.byteLength });
       continue;
     }
     if (f.data.byteLength > MAX_TEXT_BYTES) {
