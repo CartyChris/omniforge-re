@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import { hashText, importProject, type AgentTask, type Conversation, type TraceEvent, type TraceRun } from "@omniforge/core";
-import { chatMarkdown, exportChat, exportFolder, exportOneProject, exportRunZip, exportSnapshot, exportTasks, folderFiles, readWork, runFinalFiles, runMarkdown, safeZipPath, type RunExport } from "./exportWork";
+import { chatMarkdown, exportChat, exportFolder, exportOneProject, exportRunZip, exportSnapshot, exportTasks, folderFiles, readWork, runFinalFiles, runMarkdown, safeZipPath, saveOneProject, type RunExport } from "./exportWork";
 
 const conv: Conversation = { id: "c1", title: "Build a timer", messages: [
   { id: "m1", role: "user", content: "Make a timer app", at: "2026-12-01T10:00:00.000Z" },
@@ -79,6 +79,15 @@ describe("export any single piece of work", () => {
   it("one project exports as a project file that imports back", () => {
     const p = importProject(exportOneProject({ schemaVersion: 1 as never, id: "proj_123456", name: "Timer", description: "", createdAt: "", updatedAt: "2026-12-01T00:00:00Z", localOnly: true, investigations: [], workspace: { files: { "index.html": v2 }, open: [] }, snapshots: [], conversations: [conv], tasks: [], builds: [], deployments: [], featureLibrary: [] }).data as Uint8Array);
     expect(p.workspace.files["index.html"]).toBe(v2); expect(p.conversations[0]!.title).toBe("Build a timer");
+  });
+
+  it("a project saved piece by piece holds the same files as the one built in memory", async () => {
+    const p = { schemaVersion: 1 as never, id: "proj_123456", name: "Timer", description: "", createdAt: "", updatedAt: "2026-12-01T00:00:00Z", localOnly: true, investigations: [], workspace: { files: { "index.html": v2, "😀.txt": "x😀" }, open: [] }, snapshots: [], conversations: [conv], tasks: [], builds: [], deployments: [], featureLibrary: [] } as Parameters<typeof exportOneProject>[0];
+    const parts: Uint8Array[] = []; const dl = vi.spyOn(await import("./utils"), "download").mockImplementation((_n, b) => void parts.push(b as never));
+    try {
+      const r = await saveOneProject(p); const built = exportOneProject(p); expect(r.name).toBe(built.name); expect(dl).toHaveBeenCalledTimes(1);
+      const bytes = new Uint8Array(await (parts[0] as unknown as Blob).arrayBuffer()); expect(r.size).toBe(bytes.length); expect(unzipSync(bytes)).toEqual(unzipSync(built.data as Uint8Array));
+    } finally { dl.mockRestore(); }
   });
 
   it("refuses files it did not make", () => {

@@ -60,6 +60,39 @@ test("a backup is checked before it is restored: contents are listed, a damaged 
   noErrors(errors); noErrors(otherErrors); await other.close();
 });
 
+test("restoring a partly damaged backup in Settings: the damage is named first, and saying no changes nothing", async ({ page }) => {
+  const errors = await prepare(page); const { zipSync, strToU8 } = await import("fflate");
+  await page.goto("/#/workspace"); await upload(page, "kept.txt", "text inside the backup");
+  await expect.poll(async () => (await files(page)).some((p) => p.text.includes("text inside the backup"))).toBe(true);
+  const [mine] = await stored(page); const other = { ...mine!, id: "prj_from_backup", name: "From the backup" };
+  const zip = Buffer.from(zipSync({ "good.omniforge.zip": zipSync({ "project.json": strToU8(JSON.stringify(other)) }), "broken.omniforge.zip": strToU8("PK cut off") }));
+  await page.goto("/#/settings"); await page.getByRole("tab", { name: "Data" }).click().catch(() => {});
+  const pick = async () => { const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Restore backup" }).click()]); await chooser.setFiles({ name: "backup.zip", mimeType: "application/zip", buffer: zip }); };
+  const names = async () => (await files(page)).map((p) => p.name);
+  await pick(); const ask = page.getByRole("dialog"); await expect(ask).toContainText("broken.omniforge.zip"); await expect(ask).toContainText("Nothing has been changed yet"); expect(await names()).not.toContain("From the backup");
+  await ask.getByRole("button", { name: "Deny" }).click(); await expect(page.getByText("Restore cancelled. Nothing was changed.")).toBeVisible(); expect(await names()).not.toContain("From the backup");
+  await pick(); await page.getByRole("dialog").getByRole("button", { name: "Allow once" }).click();
+  await expect(page.getByText(/Restored 1 project.*Not restored.*broken\.omniforge\.zip/)).toBeVisible(); await expect.poll(names).toContain("From the backup");
+  noErrors(errors);
+});
+
+test("a restore the browser can't finish can be undone in one click", async ({ page }) => {
+  const errors = await prepare(page); const { zipSync, strToU8 } = await import("fflate");
+  await page.goto("/#/workspace"); await upload(page, "mine.txt", "my own work");
+  await expect.poll(async () => (await files(page)).some((p) => p.text.includes("my own work"))).toBe(true);
+  const [mine] = await stored(page); const other = { ...mine!, id: "prj_from_backup", name: "From the backup" };
+  const run = { run: { id: "run_x", kind: "chat", title: "x", scope: "x", status: "done", startedAt: 1, chunks: 1, events: 1, bytes: 0, files: 0, tools: 0 }, events: [{ g: 1, t: 1, type: "start" }], blobs: {} };
+  const zip = Buffer.from(zipSync({ "good.omniforge.zip": zipSync({ "project.json": strToU8(JSON.stringify(other)) }), "history/run_x.json": strToU8(JSON.stringify(run)) }));
+  await page.goto("/#/settings"); await page.getByRole("tab", { name: "Data" }).click().catch(() => {});
+  await page.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v: unknown, k?: IDBValidKey) { if (String(k).startsWith("run_x")) throw new DOMException("The disk is full", "QuotaExceededError"); return put.call(this, v, k); }; });
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Restore backup" }).click()]); await chooser.setFiles({ name: "backup.zip", mimeType: "application/zip", buffer: zip });
+  await expect(page.getByText(/Not restored: run history/)).toBeVisible(); await expect.poll(async () => (await files(page)).map((p) => p.name)).toContain("From the backup");
+  await page.getByRole("button", { name: "Undo this restore" }).click();
+  await expect(page.getByText(/as they were before the restore/)).toBeVisible();
+  const now = await files(page); expect(now.map((p) => p.name)).toEqual([mine!.name]); expect(now[0]!.text).toContain("my own work");
+  noErrors(errors);
+});
+
 test("workspace: text is found across files and a result opens at its line", async ({ page }) => {
   const errors = await prepare(page);
   await page.goto("/#/workspace");
