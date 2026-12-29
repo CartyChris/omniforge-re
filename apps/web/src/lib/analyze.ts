@@ -1,8 +1,8 @@
 /** Analysis orchestration: websites, uploads, repositories, local folders/packages, REA. */
 import { toast } from "sonner";
-import { parseRepoRef, parseRepoList, snapshotFromFiles, uid, type CrawlConfig, type Investigation, type RepoSnapshot, type InputFile, type RepoRef, type Assessment } from "@omniforge/core";
+import { parseRepoRef, parseRepoList, uid, type CrawlConfig, type Investigation, type RepoRef, type Assessment } from "@omniforge/core";
 import { useApp, type LivePage } from "./store";
-import { BridgeError, readNDJSON, readSSE } from "./bridge";
+import { BridgeError, readSSE } from "./bridge";
 import { apiBase, tokenForService, withheldNote } from "./assets";
 
 export type InputKind = "website" | "repo" | "mixed" | "empty" | "invalid";
@@ -197,20 +197,6 @@ export async function inspectRepos(urls: string[], o: { token?: string; purpose?
   const note = useBridge ? "" : withheldNote(o.token);
   if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error((j.error ?? `HTTP ${res.status}`) + note); }
   const out = (await res.json()) as RepoInspect; return note ? { ...out, repos: out.repos.map((r) => (r.ok ? r : { ...r, error: r.error + note })) } : out;
-}
-
-/** Download a repo's files (streamed NDJSON) into a snapshot usable by the Repo Rip engine. */
-export async function fetchRepoSnapshot(url: string, o: { token?: string; onProgress?: (n: number, total: number) => void; signal?: AbortSignal } = {}): Promise<RepoSnapshot> {
-  const { bridge, settings } = useApp.getState();
-  const useBridge = !!bridge && settings.preferBridge;
-  const res = useBridge ? await bridge!.raw("POST", "/bridge/repo/files", { url, token: o.token }, o.signal) : await fetch(`${apiBase()}/api/repo/files`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url, token: tokenForService(o.token) }), signal: o.signal });
-  if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error((j.error ?? `HTTP ${res.status}`) + (useBridge ? "" : withheldNote(o.token))); }
-  let header: any = null; const files: InputFile[] = [];
-  await readNDJSON(res, (l) => { if (l.header) header = l.header; else { const bin = atob(l.b64); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); files.push({ path: l.path, data: u8 }); o.onProgress?.(files.length, header?.count ?? 0); } });
-  const ref = header?.ref ?? parseRepoRef(url);
-  const snap = await snapshotFromFiles(ref, files, { method: header?.method ?? "tarball", sha: header?.sha, defaultBranch: header?.defaultBranch, description: header?.description, stars: header?.stars }, { subdir: undefined });
-  snap.skipped.push(...(header?.skipped ?? []));
-  return snap;
 }
 
 /**

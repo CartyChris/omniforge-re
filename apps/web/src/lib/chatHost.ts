@@ -1,7 +1,8 @@
 /** The AI Chat orchestrator's side effects, done with the app's own pipelines: the same jobs, workers and approvals as the UI. */
 import { buildRebuildPlan, parseRepoRef, REBUILD_MODES, stackById, type Investigation, type ReaHost } from "@omniforge/core";
 import { useApp } from "./store";
-import { analyzeFiles, analyzeWebsites, fetchRepoSnapshot, type PickedFile } from "./analyze";
+import { analyzeFiles, analyzeWebsites, type PickedFile } from "./analyze";
+import { fetchRepoSnapshot } from "./repoSnapshot";
 import { requestApproval } from "./approvals";
 import { runPlan } from "./ai";
 import { teamsHost } from "./teams";

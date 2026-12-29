@@ -8,7 +8,7 @@ vi.mock("@omniforge/core", async () => {
 });
 const h = vi.hoisted(() => ({ models: [] as unknown[], localOnly: false, saved: [] as unknown[], jobs: {} as Record<string, any>, replies: [] as (string | Error)[], asked: [] as any[], toasts: [] as string[], colour: [10, 127, 90, 255] }));
 vi.mock("sonner", () => ({ toast: { success: (m: string) => h.toasts.push(m), info: (m: string) => h.toasts.push(m) } }));
-vi.mock("./analyze", () => ({ fetchRepoSnapshot: async () => ({}) }));
+vi.mock("./repoSnapshot", () => ({ fetchRepoSnapshot: async () => ({}) }));
 vi.mock("./github", () => ({ ghToken: async () => undefined }));
 vi.mock("./store", () => {
   const state = {
