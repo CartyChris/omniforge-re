@@ -1,3 +1,4 @@
 import { binaryFetchHandler } from "../handlers.js";
 import { nodeAdapter } from "./adapter.js";
-export default nodeAdapter((req) => binaryFetchHandler(req, { mode: "hosted" }));
+import { hosted } from "./hosted.js";
+export default nodeAdapter(hosted("binary", (req) => binaryFetchHandler(req, { mode: "hosted" })));
