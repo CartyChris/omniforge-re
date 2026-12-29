@@ -23,7 +23,7 @@ export function scan(dir) {
  * Bytes before compression (kB = 1000, as Vite prints them). Over budget usually means that a module every page loads now imports a
  * parser or a page's code: move the light part to a file of its own, or load the heavy one where it is used.
  */
-export const BUDGET = { entry: 900_000, startup: 1_250_000 };
+export const BUDGET = { entry: 900_000, startup: 1_205_000 };
 
 /** `import{a}from"./x.js"` and `import"./x.js"`, never `import("./x.js")`. */
 const STATIC_IMPORT = /(?<![\w$.])import\s*(?:[\w$*{][^"'()]*?from\s*)?["'](\.{0,2}\/[^"']+?\.m?js)["']/g;
