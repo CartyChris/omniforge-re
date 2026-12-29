@@ -1,8 +1,9 @@
 /**
  * More of OmniForge's real automations as AI Chat orchestrator tools: the stack catalogue (list_stacks, stack_guide), Code
  * Runners (run_code), framework reference packs (fetch_reference_repo, read_reference), the workspace security scanners
- * (scan_workspace_secrets, scan_workspace_dependencies) and side-by-side comparison of two investigations
- * (compare_investigations).
+ * (scan_workspace_secrets, scan_workspace_dependencies), side-by-side comparison of two investigations
+ * (compare_investigations), rule-based readable names for a minified script (readable_names), what an app package is and may do
+ * (app_facts) and the API kit written into the workspace (api_spec).
  *
  * A tool that needs a side effect exists only when the host supplies that capability (`AutomationHost`); the stack catalogue
  * and the comparison need nothing beyond core and the project's investigations. Everything that came from a program, a
@@ -15,7 +16,11 @@ import type { Investigation } from "../schema.js";
 import type { ToolDef } from "./types.js";
 import type { WorkspaceFS } from "./agents.js";
 import type { FrameworkPack } from "../remake/packs.js";
-import { compareInvestigations, type SetDiff } from "../analyze/compare.js";
+import { compareInvestigations, whatChanged, type SetDiff } from "../analyze/compare.js";
+import { readableNames } from "../analyze/names/index.js";
+import { toMockServer, toOpenApi, toPostman, toTsClient } from "../report/apikit/index.js";
+import { buildModel } from "../report/apikit/model.js";
+import { appFactsText } from "./learned.js";
 import { POLYGLOT_LANGS, normalizeLang, polyglotLang } from "../run/polyglot.js";
 import { parseRepoRef } from "../repo/ref.js";
 import { securityTools } from "./teamtools.js";
@@ -37,6 +42,8 @@ export interface AutomationHost {
   packs?: { list(): Promise<FrameworkPack[]> | FrameworkPack[]; add(repo: string, o: { signal?: AbortSignal }): Promise<FrameworkPack> };
   /** The project's Code Workspace. The scans only read it. */
   workspace?(): WorkspaceFS;
+  /** Save one new file in the Code Workspace. api_spec picks a path that is free, so nothing is overwritten. */
+  saveFile?(path: string, content: string): Promise<void>;
   /** fetch for api.osv.dev (the dependency check). Never called in local-only mode. */
   osvFetch?(): typeof fetch | undefined;
   /** Local-only mode: nothing may be sent to hosted services. */
@@ -55,7 +62,18 @@ export const RUN_CODE_LIMITS = { code: 100_000, stdin: 100_000, files: 10, strea
 const DEFAULT_TIMEOUT_S: Record<string, number> = { python: 120, ruby: 180 };
 const MAX_REFERENCE = 12_000;
 const MAX_SCAN = 12_000;
-const MAX_COMPARE = 14_000;
+const MAX_COMPARE = 26_000;
+/** Longer files take seconds to parse and check, on the page's own thread here; the Files tab does them in a worker. */
+const MAX_NAMES_FILE = 400_000;
+const MAX_NAMES_CODE = 12_000;
+const MAX_APP = 14_000;
+/** What api_spec can write: the files of the API kit, under the names the export bundle gives them. */
+const API_FILES = {
+  openapi: { file: "openapi.json", what: "OpenAPI 3.1 document", make: (i: Investigation) => JSON.stringify(toOpenApi(i), null, 2) },
+  client: { file: "client.ts", what: "TypeScript client", make: toTsClient },
+  mock: { file: "mock-server.mjs", what: "mock server (start it with: node mock-server.mjs)", make: toMockServer },
+  postman: { file: "postman_collection.json", what: "Postman collection", make: (i: Investigation) => JSON.stringify(toPostman(i), null, 2) },
+} as const;
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false });
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -74,11 +92,15 @@ export function clipMiddle(s: string, max: number): string {
 const safeRelPath = (p: string) => !!p && p.length <= 200 && !/^[/\\]|^[a-z]:|\\|\0/i.test(p) && !p.split("/").some((s) => s === ".." || s === "");
 
 function comparisonBrief(A: Investigation, B: Investigation): string {
-  const c = compareInvestigations(A, B);
+  const c = compareInvestigations(A, B); const w = whatChanged(A, B);
   const set = (label: string, d: SetDiff) => `${label} (overlap ${pct(d.overlap)}, ${d.both.length} in both): only A: ${names(d.onlyA)}; only B: ${names(d.onlyB)}`;
   const drift = (v: { name: string; a?: string; b?: string }[]) => (v.length ? names(v.map((x) => `${x.name} ${x.a ?? "?"} → ${x.b ?? "?"}`)) : "none recorded");
   const lines = [
     `A = ${A.name} · B = ${B.name}`,
+    `What changed, ${w.earlier.id} → ${w.later.id}: ${w.summary}`,
+    ...w.limits.map((l) => `Limit: ${l}`),
+    ...w.items.slice(0, 40).map((i) => `- [${i.level}] ${clip(i.text, 300)}${i.before || i.after ? ` (before: ${clip(i.before ?? "nothing", 160)}; after: ${clip(i.after ?? "nothing", 160)})` : ""}`),
+    ...(w.total > 40 ? [`… and ${w.total - 40} lighter ones`] : []),
     `Totals (A / B): ${c.totals.map((t) => `${t.label} ${t.a}/${t.b}`).join(", ")}; coverage ${pct(c.coverage.a)} / ${pct(c.coverage.b)}`,
     `Stack (overlap ${pct(c.stack.overlap)}): in both: ${names(c.stack.both)}; only A: ${names(c.stack.onlyA)}; only B: ${names(c.stack.onlyB)}`,
     `Version drift (A → B): ${drift(c.stack.versionDiffs)}`,
@@ -90,7 +112,7 @@ function comparisonBrief(A: Investigation, B: Investigation): string {
     set("Third parties", c.thirdParties),
     `Findings by area (A / B): ${c.findings.map((f) => `${f.area} ${f.a}/${f.b}`).join(", ") || "none"}`,
   ];
-  return `Comparison of ${A.id} (A) and ${B.id} (B), from the recorded data: set differences, no single similarity score. A matched feature name is not proof of equal behaviour; check with feature_spec on both.\n\n${untrusted("comparison", lines.join("\n"), MAX_COMPARE)}`;
+  return `Comparison of ${A.id} (A) and ${B.id} (B), from the recorded data: set differences, no single similarity score. A matched feature name is not proof of equal behaviour; check with feature_spec on both.${w.sameTarget ? ` Both are analyses of the same target; ${w.earlier.id} is the earlier one.` : ""}\n\n${untrusted("comparison", lines.join("\n"), MAX_COMPARE)}`;
 }
 
 const hexSha = (s?: string) => (s && /^[0-9a-f]{7,40}$/i.test(s) ? s.slice(0, 12) : undefined);
@@ -127,13 +149,52 @@ export function automationTools(host: AutomationHost, o: { withWrite: boolean; t
       run: async (a) => { const id = str(a.id); if (!id) return "Error: give id, a stack id from list_stacks (e.g. react-vite)."; const s = findStack(id); return s ? stackReference(s) : `Error: ${unknownStackMessage(id)}`; },
     },
     compare_investigations: {
-      def: { name: "compare_investigations", description: "Compare two investigations of this project side by side (two sites, two apps or two versions of one): stack and version drift, matched and missing features, routes, endpoints, dependencies, third parties, findings by area, totals and coverage. Set differences over the recorded data.", parameters: obj({ a: { type: "string", description: "investigation id (or name)" }, b: { type: "string", description: "investigation id (or name)" } }, ["a", "b"]) },
+      def: { name: "compare_investigations", description: "Compare two investigations of this project side by side (two sites, two apps or two runs of one, to see what changed since): a ranked list of changes with before and after (prices, text, endpoints, third parties, permissions, findings and more) and what limits the comparison, then stack and version drift, matched and missing features, routes, endpoints, dependencies, third parties, findings by area, totals and coverage. Set differences over the recorded data.", parameters: obj({ a: { type: "string", description: "investigation id (or name)" }, b: { type: "string", description: "investigation id (or name)" } }, ["a", "b"]) },
       run: async (a) => {
         const A = find(str(a.a)); const B = find(str(a.b));
         if (A.id === B.id) return "Error: a and b are the same investigation; give two different ids (list_investigations).";
         o.touched.add(A.id); o.touched.add(B.id);
         return comparisonBrief(A, B);
       },
+    },
+  };
+
+  t.readable_names = {
+    def: { name: "readable_names", description: "Make one minified JavaScript file of an investigation easier to read: short variable names are replaced by names the code itself gives away (property names, imports, element ids, loop counters …), without a model. Returns old → new names with reasons, and the code (long files: its start). The names are guesses; the check proves only that nothing but names changed. Reads only; nothing is saved. Find file paths with investigation_overview.", parameters: obj({ investigationId: { type: "string", description: "investigation id (or name)" }, path: { type: "string", description: "a JavaScript file's path in that investigation" } }, ["investigationId", "path"]) },
+    run: async (a) => {
+      const i = find(str(a.investigationId)); const path = str(a.path);
+      const f = i.files.find((x) => x.path === path);
+      if (!f) { const js = i.files.filter((x) => /\.[cm]?js$/i.test(x.path)); return `Error: this investigation has no file “${clip(path, 120)}”.${js.length ? ` Its JavaScript files:\n${untrusted("file-paths", js.slice(0, 60).map((x) => x.path).join("\n"), 4_000)}` : " It has no JavaScript files."}`; }
+      if (f.content === undefined) return `Error: the content of ${clip(path, 120)} was not stored, so it cannot be read.`;
+      if (f.content.length > MAX_NAMES_FILE) return `Error: ${clip(path, 120)} has ${f.content.length} characters; the limit in a chat is ${MAX_NAMES_FILE}. The user can do it in the investigation's Files tab with “Make names readable”.`;
+      o.touched.add(i.id);
+      const r = readableNames(f.content);
+      if (!r.ok) return `Error: no names were changed. ${r.error}${f.truncated ? " Only the first part of this file is stored, which may be why." : ""}`;
+      const list = r.renames.slice(0, 80).map((x) => `line ${x.line}: ${x.from} → ${x.to} (${x.reason})`);
+      return `${r.renames.length} of ${r.total} variables renamed by rules, ${r.unnamed} short name(s) left. ${r.notes.join(" ")}\n\n${untrusted("readable-names", `${list.join("\n") || "no names found"}${r.renames.length > 80 ? `\n… and ${r.renames.length - 80} more` : ""}\n\nCODE\n${r.code}`, MAX_NAMES_CODE)}`;
+    },
+  };
+
+  t.app_facts = {
+    def: { name: "app_facts", description: "What an app package is and may do, for an investigation of one (Android, iOS, macOS, Electron, browser extension, JAR, .deb …): id, version, permissions with their meaning, what can be opened from outside, libraries and SDKs, who signed it (read, not verified) and what could not be read.", parameters: obj({ id: { type: "string", description: "investigation id (or name)" } }, ["id"]) },
+    run: async (a) => {
+      const i = find(str(a.id)); o.touched.add(i.id); const facts = appFactsText(i, MAX_APP);
+      return facts ? `App package facts of ${i.id}, read from the file; nothing was run.\n\n${untrusted("app-facts", facts, MAX_APP + 200)}` : `Error: ${i.id} is not the analysis of an app package. investigation_overview shows what it holds.`;
+    },
+  };
+
+  const { workspace: files, saveFile } = host;
+  if (files && saveFile && o.withWrite) t.api_spec = {
+    def: { name: "api_spec", description: "Write the HTTP API of an investigation as a file into this project's Code Workspace, from the endpoints that were found (best after a HAR capture or an OpenAPI file was analysed): openapi (OpenAPI 3.1 document), client (TypeScript client), mock (Node mock server) or postman (collection). Existing files are never overwritten. Returns the path and a summary.", parameters: obj({ id: { type: "string", description: "investigation id (or name)" }, format: { type: "string", enum: Object.keys(API_FILES) } }, ["id", "format"]) },
+    run: async (a) => {
+      const i = find(str(a.id)); const format = str(a.format); if (!Object.hasOwn(API_FILES, format)) return `Error: format must be one of: ${Object.keys(API_FILES).join(", ")}.`;
+      const { file, what, make } = API_FILES[format as keyof typeof API_FILES]; const api = buildModel(i); o.touched.add(i.id);
+      if (!api.ops.length) return `Error: ${api.summary}`;
+      const content = make(i), fs = files(); const slug = i.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32).replace(/^-|-$/g, "") || "api";
+      const folder = `api-kit/${slug}-${i.id.replace(/[^a-z0-9]/gi, "").slice(-4).toLowerCase()}`; let path = `${folder}/${file}`;
+      for (let n = 2; ![undefined, content].includes(fs.read(path)); n++) path = `${folder}/${n}-${file}`; // the user may have edited an earlier one
+      const have = fs.read(path) === content; if (!have) await saveFile(path, content);
+      return `${have ? "Already in" : "Saved to"} the Code Workspace: ${path} (${what}, ${content.length} characters, ${api.ops.length} operation(s)). ${api.summary}\n\n${untrusted("api-operations", api.ops.slice(0, 60).map((x) => `- ${x.method} ${clip(x.path, 200)} (fields ${x.schema === "unknown" ? "not known" : x.schema})`).join("\n") + (api.ops.length > 60 ? `\n… and ${api.ops.length - 60} more` : ""), 6_000)}`;
     },
   };
 

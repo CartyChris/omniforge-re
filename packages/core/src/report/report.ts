@@ -1,6 +1,6 @@
 /**
- * Persistent analysis report: the 20 sections required by the spec, every
- * finding linked to evidence ids, unknowns stated explicitly.
+ * Persistent analysis report: the 20 sections required by the spec (and one
+ * more for an app package), every finding linked to evidence ids, unknowns stated explicitly.
  * Imported material is untrusted → every value is escaped for its output format.
  */
 import { strToU8, zipSync } from "fflate";
@@ -8,6 +8,8 @@ import type { Evidence, EvidenceKind, Finding, Investigation } from "../schema.j
 import { formatBytes } from "../util/index.js";
 import { safeEntryPath } from "../analyze/archive.js";
 import { pageKey } from "../crawl/sitemap.js";
+import { packageOf, packageTitle, SDK_CATEGORY, signedBy, type PackageList, type PackageSummary } from "../analyze/package/summary.js";
+import { apiKitFiles } from "./apikit/index.js";
 
 export interface ReportSection {
   n: number;
@@ -54,6 +56,12 @@ export function mermaidStack(inv: Investigation): string {
   return lines.join("\n");
 }
 
+/** What is known of the API's payloads, for the report. */
+function shapeNote(inv: Investigation): string {
+  const known = inv.endpoints.filter((e) => e.shape).length;
+  return known ? `Request and response shapes of ${known} of ${inv.endpoints.length} endpoints are known from recorded traffic or a supplied API document (field names and types, plus the few words that status-like fields took; no other recorded value); they are in the JSON export and in the API files of the bundle.` : "Payload shapes and server behaviour are **not** visible from static analysis.";
+}
+
 export function recommendations(inv: Investigation): string[] {
   const rec: string[] = [];
   const tech = new Set(inv.technologies.map((t) => t.name));
@@ -63,11 +71,28 @@ export function recommendations(inv: Investigation): string[] {
   if (stack.length) rec.push(`Match the observed front-end stack (${stack.join(", ")}) for parity, or choose a modern equivalent (*Modernized version*, Mode 4).`);
   if (tech.has("Tailwind CSS")) rec.push("Reuse Tailwind CSS; design tokens extracted from the stylesheets are in the report data (`designTokens`).");
   const apis = inv.endpoints.filter((e) => e.kind === "rest" || e.kind === "graphql");
-  if (apis.length) rec.push(`Implement ${apis.length} API contract(s) server-side. Request/response shapes are **unknown** from static analysis; record them with an authorised interactive session or define them in the new backend.`);
+  if (apis.length) rec.push(`Implement ${apis.length} API contract(s) server-side. ${apis.some((e) => e.shape) ? shapeNote(inv) : "Request/response shapes are **unknown** from static analysis; record them with an authorised interactive session (a HAR capture) or define them in the new backend."}`);
   if (inv.features.some((f) => f.name === "Authentication")) rec.push("Authentication is present: choose a provider (e.g. Auth.js, Clerk, Supabase Auth); session logic cannot be recovered from the front end.");
   if (inv.coverage.checks.find((c) => c.id === "render")?.status === "skipped") rec.push("Re-run with **rendering enabled** (desktop app) to capture client-rendered UI and runtime network calls before rebuilding.");
   rec.push("Use *Feature extraction* to recreate individual features (e.g. " + (inv.features.slice(0, 3).map((f) => f.name).join(", ") || "none detected") + ") inside an existing project.");
   return rec;
+}
+
+/** What an app package is, may do, is opened by, is built with and is signed by, each with the file it was read from. */
+function appSection(p: PackageSummary, inv: Investigation): string {
+  const part = <T>(key: PackageList, title: string, head: string[], rows: T[], cells: (x: T) => (string | number | undefined)[], max = 100, left = p.left?.[key] ?? 0) => {
+    const more = Math.max(0, rows.length - max) + left;
+    return `**${title}**\n\n${table(head, rows.slice(0, max).map(cells))}${more ? `\n… ${more} more not listed here.\n` : ""}\n`;
+  };
+  const open = p.entryPoints.filter((x) => x.exposed);
+  return `**${mdEsc(packageTitle(p))}** — ${mdEsc(p.label)}. Everything here was read from the package's own files; the app was not run.\n\n` +
+    part("facts", "Identity", ["What", "Value", "Read from"], p.facts, (f) => [f.label, f.value, f.source]) +
+    (!p.permissions.length ? `**What it can access**\n\n${mdEsc(inv.coverage.checks.find((c) => c.id === "package-permissions")?.detail ?? "No permission was found")}.\n\n` : part("permissions", "What it can access (listed means that it may ask, not that it does)", ["Permission", "In plain words", "Sensitive", "The app's own reason", "Read from"], p.permissions, (x) => [x.name, x.meaning, x.risk === "sensitive" ? "yes" : "", x.reason ?? "", x.source])) +
+    part("entryPoints", "Who can open it from outside", ["Entry point", "Kind", "Detail", "Read from"], open, (x) => [x.name, x.kind.replace("-", " "), x.detail, x.source], 100, open.length < p.entryPoints.length ? 0 : undefined) + // the open ones come first, so none of them was left out when others are here
+    part("sdks", "What it is built with", ["Library", "Kind", "Version", "Confidence", "Found by"], p.sdks, (s) => [s.name, SDK_CATEGORY[s.category], s.version ?? "unknown", s.confidence, s.source]) +
+    part("signing", "Signed by (read, not verified)", ["Scheme", "Signer", "Read from"], p.signing, (s) => [s.scheme, signedBy(s), s.source]) +
+    (p.codeTree.length ? part("codeTree", "Code by package", ["Package", "Classes"], p.codeTree, (c) => [c.name, c.classes], 20) : "") +
+    (p.limitations.length ? `**What could not be read**\n\n${p.limitations.map((l) => `- ${mdEsc(l)}`).join("\n")}\n` : "");
 }
 
 export function buildSections(inv: Investigation): ReportSection[] {
@@ -77,12 +102,13 @@ export function buildSections(inv: Investigation): ReportSection[] {
   for (const a of inv.assets) assetsByKind[a.kind] = (assetsByKind[a.kind] ?? 0) + 1;
   const totalBytes = inv.assets.reduce((n, a) => n + (a.bytes ?? 0), 0) + inv.pages.reduce((n, p) => n + p.bytes, 0);
   const sec = (n: number, id: string, title: string, md: string): ReportSection => ({ n, id, title, md });
-  const out: ReportSection[] = [];
+  const out: ReportSection[] = []; const app = packageOf(inv);
 
   out.push(sec(1, "overview", "Executive application overview",
     `**${mdEsc(inv.name)}** — ${ok.length} page(s), ${inv.assets.length} asset(s), ${inv.technologies.length} technolog${inv.technologies.length === 1 ? "y" : "ies"}, ${inv.features.length} feature(s), ${inv.evidence.length} evidence record(s).\n\n` +
     `Status: \`${inv.status}\` · Coverage: **${Math.round(inv.coverage.score * 100)}%** of applicable checks (see section 19) · Fetched ≈ ${formatBytes(totalBytes)}.\n\n` +
     (inv.summary ? `> **AI-written summary** (model output, not evidence):\n> ${inv.summary.split("\n").map(mdEsc).join("\n> ")}\n\n` : "") +
+    (app ? "This is an app package: see section 21 for its identity, permissions, entry points, libraries and signature.\n\n" : "") +
     `Headline stack: ${inv.technologies.filter((t) => t.confidence >= 0.8).slice(0, 8).map((t) => mdEsc(`${t.name}${t.version ? " " + t.version : ""}`)).join(", ") || "_none detected with high confidence_"}.\n`));
 
   out.push(sec(2, "scope", "Input sources and analysis scope",
@@ -116,7 +142,7 @@ export function buildSections(inv: Investigation): ReportSection[] {
 
   out.push(sec(10, "dataflow", "Observable data flows",
     table(["Endpoint", "Kind", "Method", "Called from", "Evidence"], inv.endpoints.slice(0, 150).map((e) => [e.url, e.kind, e.method ?? "?", path(e.foundIn), evRef([e.evidence], 1)])) +
-    "\n_Payload shapes and server behaviour are **not** visible from static analysis._\n"));
+    `\n_${shapeNote(inv)}_\n`));
 
   out.push(sec(11, "services", "API and service relationships",
     table(["Third-party host", "Loaded as", "Count"], (inv.thirdParties ?? []).slice(0, 80).map((t) => [t.host, t.kinds.join(", "), t.count]))));
@@ -147,6 +173,7 @@ export function buildSections(inv: Investigation): ReportSection[] {
     (inv.questions.length ? "\n**Unresolved questions**\n" + inv.questions.map((q) => `- ${mdEsc(q)}`).join("\n") + "\n" : "")));
 
   out.push(sec(20, "recommendations", "Reconstruction recommendations", recommendations(inv).map((r) => `- ${r}`).join("\n") + "\n"));
+  if (app) out.push(sec(21, "app", "App package", appSection(app, inv)));
   return out;
 }
 
@@ -238,8 +265,9 @@ export function exportBundle(inv: Investigation): Uint8Array {
     "graph.json": strToU8(JSON.stringify(graphExport(inv), null, 2)),
     "evidence.json": strToU8(JSON.stringify(inv.evidence, null, 2)),
     "features.json": strToU8(JSON.stringify(inv.features, null, 2)),
-    "README.txt": strToU8(`OmniForge RE analysis bundle for ${inv.name}\n\nreport.* – full report\ngraph.json – nodes/edges for every diagram\nevidence.json – every evidence record with hash/method/source\nrecovered/ – original files recovered verbatim from public source maps (may be subject to the owner's licence)\n`),
+    "README.txt": strToU8(`OmniForge RE analysis bundle for ${inv.name}\n\nreport.* – full report\ngraph.json – nodes/edges for every diagram\nevidence.json – every evidence record with hash/method/source\nrecovered/ – original files recovered verbatim from public source maps (may be subject to the owner's licence)\napi/ – the HTTP endpoints as an OpenAPI document, a Postman collection, a TypeScript client and a mock server (when any were found)\n`),
   };
+  for (const [name, text] of Object.entries(apiKitFiles(inv))) files[`api/${name}`] = strToU8(text);
   for (const f of inv.files) {
     const safe = safeEntryPath(f.path);
     if (safe && f.content !== undefined) files[`recovered/${safe}`] = strToU8(f.content);

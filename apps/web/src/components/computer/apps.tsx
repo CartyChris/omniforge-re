@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { ArrowUp, Camera, Download, File, Folder, FolderOpen, Link2, Pause, Play, Plus, Power, RefreshCw, RotateCcw, Square, StopCircle, Upload, X } from "lucide-react";
 import "@xterm/xterm/css/xterm.css";
 import { modelKey } from "@omniforge/core";
+import { publicLink } from "@/lib/assets";
 import { useApp } from "@/lib/store";
 import { useKept } from "@/lib/kept";
 import { stopRun, useRunByScope, type RunStep } from "@/lib/runs";
@@ -486,7 +487,7 @@ export function AboutApp() {
         <li>Corresponding source for this exact version: <a className="text-accent underline" href={UNKERNEL_SOURCE} target="_blank" rel="noreferrer">{UNKERNEL_SOURCE}</a></li>
       </ul>
       <p>
-        Licence texts shipped with this app: <a className="text-accent underline" href="unkernel/LICENSE-GPL-2.0.txt" target="_blank" rel="noreferrer">GPL-2.0</a> · <a className="text-accent underline" href="unkernel/LICENSE-MIT.txt" target="_blank" rel="noreferrer">MIT</a> · <a className="text-accent underline" href="unkernel/THIRD-PARTY.md" target="_blank" rel="noreferrer">unkernel third-party notices</a> · <a className="text-accent underline" href="unkernel/NOTICE.txt" target="_blank" rel="noreferrer">notice</a>
+        Licence texts shipped with this app: <a className="text-accent underline" href={publicLink("unkernel/LICENSE-GPL-2.0.txt")} target="_blank" rel="noreferrer">GPL-2.0</a> · <a className="text-accent underline" href={publicLink("unkernel/LICENSE-MIT.txt")} target="_blank" rel="noreferrer">MIT</a> · <a className="text-accent underline" href={publicLink("unkernel/THIRD-PARTY.md")} target="_blank" rel="noreferrer">unkernel third-party notices</a> · <a className="text-accent underline" href={publicLink("unkernel/NOTICE.txt")} target="_blank" rel="noreferrer">notice</a>
       </p>
       <p className="text-[12px] text-muted"><FolderOpen className="mr-1 inline size-3.5" />The app's own THIRD_PARTY_NOTICES lists unkernel with the other bundled components.</p>
     </div>

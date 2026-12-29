@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Bot, CheckCircle2, KeyRound, Trash2, Cloud, ExternalLink, Github, Globe, HardDrive, Link2, Loader2, PlugZap, RefreshCw, RotateCcw, ShieldAlert, Triangle, Unplug, Wrench, XCircle } from "lucide-react";
 import { cloudflare, github, netlify, vercel } from "@omniforge/core";
 import { isDesktop, useApp } from "@/lib/store";
+import { oneFileVersion } from "@/lib/assets";
 import { pair, probe } from "@/lib/bridge";
 import { vault } from "@/lib/vault";
 import { runHealthCheck, type HealthCheck } from "@/lib/health";
@@ -16,6 +17,9 @@ import { requestApproval } from "@/lib/approvals";
 import { ago, cn } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, CopyButton, Field, Input, SectionTitle, StatusDot } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
+
+/** How a deploy token travels: the one-file edition has no forwarder and never sends it through a server (see lib/net.ts). */
+const VIA = oneFileVersion() ? "from this page or through the paired desktop app, never through a server of OmniForge" : "via the OmniForge forwarder or the desktop app";
 
 const releases = "https://github.com/CartyChris/omniforge-re/releases";
 
@@ -99,7 +103,7 @@ function NetlifyCard() {
         <p className="text-[13px] text-muted">Deploy a static or already-built site (uploaded as a ZIP — no build step runs). It only counts as live after its URL answers.</p>
         {has ? <Button variant="secondary" icon={<Unplug className="size-4" />} onClick={() => disconnect("Netlify", async () => { await vault.del(NL_KEY); await refresh(); })}>Disconnect</Button>
           : <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void connect(); }}><Field label="Netlify token" hint={<><a className="text-accent underline" target="_blank" rel="noopener noreferrer" href="https://app.netlify.com/user/applications#personal-access-tokens">Create a token</a> (User settings → Applications) with a short expiry.</>}><Input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="nfp_…" /></Field><Button type="submit" variant="primary" loading={busy} disabled={token.trim().length < 20}>Verify & save</Button></form>}
-        <p className="text-xs text-faint">Stored encrypted on this device; sent only to api.netlify.com (via the OmniForge forwarder or the desktop app).</p>
+        <p className="text-xs text-faint">Stored encrypted on this device; sent only to api.netlify.com ({VIA}).</p>
       </CardBody></Card>
   );
 }
@@ -125,7 +129,7 @@ function CloudflareCard() {
             <Field label="Cloudflare API token" hint={<><a className="text-accent underline" target="_blank" rel="noopener noreferrer" href="https://dash.cloudflare.com/profile/api-tokens">Create a token</a> with only <b>Account → Cloudflare Pages → Edit</b>.</>}><Input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="API token" /></Field>
             <Field label="Cloudflare account ID" hint="On the dashboard's account overview (32 hex characters)."><Input autoComplete="off" spellCheck={false} value={account} onChange={(e) => setAccount(e.target.value)} placeholder="0123456789abcdef0123456789abcdef" /></Field>
             <Button type="submit" variant="primary" loading={busy} disabled={token.trim().length < 20 || !/^[0-9a-f]{32}$/i.test(account.trim())}>Verify & save</Button></form>}
-        <p className="text-xs text-faint">Stored encrypted on this device; sent only to api.cloudflare.com (via the OmniForge forwarder or the desktop app).</p>
+        <p className="text-xs text-faint">Stored encrypted on this device; sent only to api.cloudflare.com ({VIA}).</p>
       </CardBody></Card>
   );
 }
@@ -221,10 +225,11 @@ function McpServerCard() {
   return (
     <Card><CardHeader><CardTitle className="flex items-center gap-2"><PlugZap className="size-4" />Use OmniForge from Claude Code, Cursor and other MCP clients</CardTitle></CardHeader>
       <CardBody className="space-y-3 text-[13px]">
-        <p className="text-muted">The desktop app includes an MCP server with ten tools. <code>analyze_url</code> crawls a public website and <code>analyze_repo</code> downloads a public GitHub repository (anonymously, from GitHub only); <code>list_investigations</code>, <code>get_investigation</code>, <code>search_investigations</code>, <code>list_features</code> and <code>export_investigation</code> read what was analysed; <code>rebuild_plan</code> writes a rebuild brief; <code>list_stacks</code> and <code>stack_guide</code> describe the stacks OmniForge can target. They only read and plan — nothing writes files, runs commands or deploys — and private and local addresses are refused. Everything about a site or repository is returned as untrusted data.</p>
+        <p className="text-muted">The desktop app includes an MCP server with eleven tools. <code>analyze_url</code> crawls a public website and <code>analyze_repo</code> downloads a public GitHub repository (anonymously, from GitHub only); <code>list_investigations</code>, <code>get_investigation</code>, <code>search_investigations</code>, <code>list_features</code> and <code>export_investigation</code> (reports, SBOM, SARIF, and the endpoints as OpenAPI, Postman, a TypeScript client or a mock server) read what was analysed; <code>compare_investigations</code> says what changed between two analyses; <code>rebuild_plan</code> writes a rebuild brief; <code>list_stacks</code> and <code>stack_guide</code> describe the stacks OmniForge can target. They only read and plan — nothing writes files, runs commands or deploys — and private and local addresses are refused. Everything about a site or repository is returned as untrusted data.</p>
         <div className="space-y-1.5"><p className="text-xs font-medium text-muted">Claude Code (run in a terminal)</p><div className="flex items-start gap-2"><code tabIndex={0} aria-label="Claude Code command" className="block min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-lg bg-overlay px-3 py-2 font-mono text-xs" data-testid="mcp-claude">{MCP_CLAUDE}</code><CopyButton text={MCP_CLAUDE} /></div></div>
         <div className="space-y-1.5"><p className="text-xs font-medium text-muted">Other clients (Claude Desktop, Cursor… — add to their MCP settings)</p><div className="flex items-start gap-2"><pre tabIndex={0} aria-label="MCP client configuration" className="block min-w-0 flex-1 overflow-x-auto rounded-lg bg-overlay px-3 py-2 font-mono text-xs" data-testid="mcp-json">{MCP_JSON}</pre><CopyButton text={MCP_JSON} /></div></div>
         <p className="text-xs text-faint">Paths assume the app is in /Applications. Add <code>--allow-private</code> after <code>mcp</code> only if you want it to analyse sites on this computer or your network.</p>
+        <p className="text-xs text-faint">To let it read files on this computer (app packages, HAR and OpenAPI files, PDF and Office documents, archives, programs), also add <code>--allow-files</code> and a folder, for example <code className="break-all">--allow-files /Users/you/Downloads</code>; repeat it for more folders. In a client configuration, <code>&quot;--allow-files&quot;</code> and the folder are two separate entries in <code>args</code>. This adds a twelfth tool, <code>analyze_file</code>, which reads single files inside those folders, refuses files that hold keys or passwords, and cannot list a folder. Without it the server reads no files.</p>
       </CardBody></Card>
   );
 }

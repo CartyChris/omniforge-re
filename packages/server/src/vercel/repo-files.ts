@@ -1,3 +1,4 @@
 import { repoFilesHandler } from "../handlers.js";
 import { nodeAdapter } from "./adapter.js";
-export default nodeAdapter((req) => repoFilesHandler(req, { mode: "hosted" }));
+import { hosted } from "./hosted.js";
+export default nodeAdapter(hosted("repo", (req) => repoFilesHandler(req, { mode: "hosted" })));

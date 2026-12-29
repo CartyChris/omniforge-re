@@ -4,6 +4,7 @@ import { Archive, CircleAlert, GitBranch, Play, RefreshCw, RotateCcw, SquareTerm
 import { createSnapshot, diffSnapshots, restoreSnapshot } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { readSSE } from "@/lib/bridge";
+import { commitReport, type CommitReport, type CommitResult } from "@/lib/gitReport";
 import { ago, cn } from "@/lib/utils";
 import { Badge, Button, EmptyState, Input, Segmented, Spinner } from "@/components/ui/primitives";
 import { ContainerSandbox, HostTerminal } from "@/components/terminal";
@@ -94,9 +95,9 @@ export function TestsBar({ ws, runner }: { ws: WorkspaceApi; runner: ReturnType<
 export function GitPanel({ rootId }: { rootId?: string }) {
   const bridge = useApp((s) => s.bridge);
   const [st, setSt] = useState<{ isRepo: boolean; branch?: string; changes?: { status: string; path: string }[] } | null>(null); const [log, setLog] = useState<{ sha: string; subject: string; author: string; date: string }[]>([]);
-  const [diff, setDiff] = useState<{ path: string; text: string } | null>(null); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
+  const [diff, setDiff] = useState<{ path: string; text: string } | null>(null); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false); const [report, setReport] = useState<CommitReport | null>(null);
   const load = useCallback(async () => { if (!bridge || !rootId) return; try { const s = await bridge.post<any>("/bridge/git/status", { root: rootId }); setSt(s); if (s.isRepo) setLog(await bridge.post("/bridge/git/log", { root: rootId }).catch(() => [])); } catch (e) { toast.error((e as Error).message); } }, [bridge, rootId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setReport(null); void load(); }, [load]);
   if (!rootId) return <EmptyState icon={<GitBranch className="size-5" />} title="Git needs a local folder" body="Switch the workspace to a folder on your Mac (desktop app) to see changes, diffs and commit." />;
   if (!st) return <div className="grid h-full place-items-center"><Spinner /></div>;
   if (!st.isRepo) return <EmptyState icon={<GitBranch className="size-5" />} title="Not a git repository" body="Initialise one to track changes and commit." action={<Button variant="primary" onClick={async () => { await bridge!.post("/bridge/git/init", { root: rootId }).catch((e) => toast.error(e.message)); await load(); }}>git init</Button>} />;
@@ -109,7 +110,15 @@ export function GitPanel({ rootId }: { rootId?: string }) {
         {diff && <div className="border-t border-line"><div className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-muted"><span className="min-w-0 font-mono [overflow-wrap:anywhere]">{diff.path}</span><button onClick={() => setDiff(null)}>close</button></div><pre className="max-h-56 overflow-auto bg-bg p-3 font-mono text-[11px] leading-relaxed">{diff.text.split("\n").map((l, i) => <div key={i} className={l.startsWith("+") && !l.startsWith("+++") ? "bg-ok/10 text-ok" : l.startsWith("-") && !l.startsWith("---") ? "bg-bad/10 text-bad" : l.startsWith("@@") ? "text-info" : "text-muted"}>{l || " "}</div>)}</pre></div>}
         {log.length > 0 && <div className="border-t border-line"><p className="px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-faint">History</p><ul className="divide-y divide-line">{log.slice(0, 8).map((l) => <li key={l.sha} className="flex items-center gap-2 px-3 py-1.5"><code className="text-xs text-accent">{l.sha.slice(0, 7)}</code><span className="min-w-0 flex-1 truncate">{l.subject}</span><span className="text-xs text-faint">{ago(l.date)}</span></li>)}</ul></div>}
       </div>
-      <form className="flex gap-2 border-t border-line p-2" onSubmit={(e) => { e.preventDefault(); void act(async () => { const r = await bridge!.post<{ ok: boolean; message?: string; sha?: string; excluded?: string[] }>("/bridge/git/commit", { root: rootId, message: msg || "Update" }); r.ok ? toast.success(`Committed ${r.sha?.slice(0, 7)}`, { description: r.excluded?.length ? `Left out (look like secrets): ${r.excluded.join(", ")}` : undefined }) : toast.error(r.message ?? "Commit failed"); setMsg(""); }); }}><Input className="h-8 text-xs" value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Commit message" aria-label="Commit message" /><Button type="submit" size="sm" variant="primary" loading={busy} disabled={!st.changes?.length}>Commit all</Button></form>
+      {/* always there: a screen reader only announces what changes inside a status region it already knows */}
+      <div role="status" className="max-h-48 overflow-y-auto text-xs [overflow-wrap:anywhere]" tabIndex={report ? 0 : undefined} aria-label="Result of the last commit">
+        {report && <div className="space-y-1.5 border-t border-line p-3">
+          <p className="font-medium">{report.title}</p>
+          {report.left.length > 0 && <><p>Not committed:</p><ul className="list-disc space-y-1 pl-4">{report.left.map((f) => <li key={f.path}><span className="font-mono">{f.path}</span><span className="text-muted">: {f.reason}</span></li>)}</ul></>}
+          {report.note && <p className="text-muted">{report.note}</p>}
+        </div>}
+      </div>
+      <form className="flex gap-2 border-t border-line p-2" onSubmit={(e) => { e.preventDefault(); void act(async () => { setReport(null); const r = await bridge!.post<CommitResult>("/bridge/git/commit", { root: rootId, message: msg || "Update" }); const said = commitReport(r); setReport(said); r.ok ? toast.success(said.title) : toast.error("Nothing was committed"); if (r.ok) setMsg(""); }); }}><Input className="h-8 text-xs" value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="Commit message" aria-label="Commit message" /><Button type="submit" size="sm" variant="primary" loading={busy} disabled={!st.changes?.length}>Commit all</Button></form>
     </div>
   );
 }

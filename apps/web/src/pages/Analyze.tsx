@@ -6,6 +6,7 @@ import { Button, Card, CardBody, SectionTitle } from "@/components/ui/primitives
 import { Omnibox } from "@/components/domain/Omnibox";
 import { CrawlSettings } from "@/components/domain/CrawlSettings";
 import { JobView } from "@/components/domain/JobView";
+import { Samples } from "@/components/domain/Samples";
 import { LocalTargets } from "@/components/domain/LocalTargets";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +22,7 @@ export default function Analyze() {
       <SectionTitle title="Analyze" sub="One box for websites, GitHub repos, ZIPs and folders. Every result links back to the evidence it came from." right={<Button variant="ghost" size="sm" onClick={() => nav("/remake")}>Remake in another stack →</Button>} />
       <div className="space-y-3">
         <Omnibox autoFocus={!selected} />
+        <Samples />
         <div className="flex items-center justify-between gap-3">
           <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium text-muted transition hover:bg-overlay hover:text-fg"><SlidersHorizontal className="size-4" />Crawl settings<ChevronDown className={cn("size-4 transition", open && "rotate-180")} /></button>
           <span className="hidden items-center gap-1.5 text-xs text-faint sm:flex"><ShieldCheck className="size-3.5" />Respects robots.txt · rate-limited · never bypasses logins</span>

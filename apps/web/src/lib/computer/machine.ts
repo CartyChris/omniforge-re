@@ -14,6 +14,7 @@ import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
 import { DISTROS, type DistroId } from "./distros";
 import { clipMiddleText, domCodesFor, hasEndMarker, makeNonce, parseMarked, wrapCommand } from "./markers";
 import { useApp } from "../store";
+import { HOSTED_APP, oneFileVersion, publicUrl } from "../assets";
 
 type Sdk = typeof import("unkernel");
 let sdkP: Promise<Sdk> | null = null;
@@ -120,6 +121,9 @@ export function debianUrl(): string {
 
 /** Is the Debian proxy answering byte ranges of the pinned image here? Checked with one small range request. */
 export async function checkDebian(): Promise<ComputerState["debian"]> {
+  if (oneFileVersion()) { // the proxy answers its own pages only
+    const r = { checked: true, ok: false, url: "", reason: `the one-file edition cannot read it. Open Computer use at ${HOSTED_APP} or in the Mac app for Debian; the base shell and Alpine Linux work here` }; set({ debian: r }); return r;
+  }
   const url = debianUrl();
   let r: ComputerState["debian"];
   try {
@@ -267,7 +271,7 @@ async function distroFor(sdk: Sdk, id: DistroId): Promise<CreateKernelOptions["d
   if (id === "base") return undefined;
   if (d.load === "whole") {
     set({ phase: `Reading the ${d.label} image and checking its SHA-256…` });
-    const inner = await memoryImage(new URL(d.path!, location.href.split("#")[0]).toString(), d.sha256!, d.size!);
+    const inner = await memoryImage(publicUrl(d.path!), d.sha256!, d.size!);
     return sdk.DistroDisk.open(inner, { name: id, sha256: d.sha256, log: hostLog });
   }
   const deb = useComputer.getState().debian.checked ? useComputer.getState().debian : await checkDebian();

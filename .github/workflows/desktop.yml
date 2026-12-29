@@ -174,6 +174,18 @@ jobs:
           node scripts/build-artifact.mjs --check
           node scripts/build-artifact.mjs --portable-only --out dist/omniforge-portable.html
           (cd dist && sha256sum omniforge-portable.html | tee SHA256SUMS-portable.txt)
+      # The whole web app as one HTML file, packed from the same build the site serves (apps/web/scripts/one-file.mjs).
+      - name: Build the one-file edition
+        if: steps.tag.outputs.publish == 'true'
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          set -euo pipefail
+          pnpm --filter @omniforge/web build:ui
+          node scripts/check-bundle.mjs apps/web/dist
+          cp apps/web/dist/omniforge-full.html dist/
+          (cd dist && sha256sum omniforge-full.html | tee SHA256SUMS-full.txt)
       - uses: softprops/action-gh-release@v2
         if: steps.tag.outputs.publish == 'true'
         with:
@@ -186,5 +198,8 @@ jobs:
             Unless the release notes say it is signed and notarised, the app is **unsigned**: after copying it to Applications, right-click → Open once, or run
             `xattr -dr com.apple.quarantine "/Applications/OmniForge RE.app"`.
 
-            **Portable single-file version (any OS, phones included).** `omniforge-portable.html` opens from disk or any web server. Add your own
+            **The whole app in one file (any OS, phones included).** `omniforge-full.html` is the web app with every section. Open it from disk
+            or put it on any web server. Python, Linux and other large engines are downloaded on first use and checked before they run.
+
+            **Portable single-file version, smaller and with fewer sections.** `omniforge-portable.html` opens from disk or any web server. Add your own
             Anthropic, OpenAI, OpenRouter, Gemini or local (Ollama, LM Studio) key under Keys; keys stay in that browser on that device.

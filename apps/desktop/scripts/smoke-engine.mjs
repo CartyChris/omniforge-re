@@ -83,7 +83,7 @@ fs.rmSync(proj, { recursive: true, force: true });
     const by = Object.fromEntries(lines.map((l) => JSON.parse(l)).map((r) => [r.id, r]));
     const names = (by[2]?.result?.tools ?? []).map((t) => t.name).join(",");
     if (by[1]?.result?.serverInfo?.name !== "omniforge-re") problems.push("mcp: no initialize result");
-    if (names !== "analyze_url,list_investigations,get_investigation,rebuild_plan,search_investigations,export_investigation,list_features,analyze_repo,list_stacks,stack_guide") problems.push(`mcp: tools are ${names}`);
+    if (names !== "analyze_url,list_investigations,get_investigation,rebuild_plan,search_investigations,export_investigation,list_features,analyze_repo,list_stacks,stack_guide,compare_investigations") problems.push(`mcp: tools are ${names}`);
     if (!/Investigation \S+ \(\d+ pages/.test(by[3]?.result?.content?.[0]?.text ?? "")) problems.push(`mcp: analyze_url returned ${JSON.stringify(by[3]).slice(0, 300)}`);
     if (!(by[4]?.result?.content?.[0]?.text ?? "").includes("Use react-vite as rebuild_plan's stack")) problems.push(`mcp: stack_guide returned ${JSON.stringify(by[4]).slice(0, 300)}`);
     const games = by[5]?.result?.structuredContent?.stacks ?? [];

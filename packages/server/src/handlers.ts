@@ -4,7 +4,7 @@
  * sidecar (local, privileged).
  */
 import { parseRobots, safeFetch, DEFAULT_CRAWL, analyzeSnapshot, assessRip, secretScanEngineName, detectLicense, fetchRepoSnapshot, investigate, parseRepoRef, RepoRefError, effective, validateUrl, BlockedUrlError, type CrawlConfig, type FetchRepoOptions, type Investigation, type Renderer, type Deobfuscator } from "@omniforge/core";
-import { HttpError, bytesToB64, err, json, readJson, sse } from "./http.js";
+import { HttpError, bytesToB64, crossSite, err, json, readJson, sse } from "./http.js";
 import { nodeNet } from "./net.js";
 import { loadRetireRepository } from "./retire.js";
 import { installNativeSecretScan } from "@omniforge/core/secretscan-wasm";
@@ -180,6 +180,8 @@ const FORWARD_HEADERS = ["authorization", "x-api-key", "anthropic-version", "ant
 
 export async function forwardHandler(req: Request, o: HandlerOptions & { extraHosts?: string[] }): Promise<Response> {
   if (req.method !== "POST") return err("Use POST", 405);
+  // API keys pass through here, so only this app's own pages (and callers that are not browsers) may use it
+  if (crossSite(req)) return err("This route only serves this app's own pages", 403);
   let body: { url?: string; method?: string; headers?: Record<string, string>; body?: string | null; bodyBase64?: string };
   try { body = await readJson(req, 30_000_000); } catch (e) { return err((e as Error).message, (e as HttpError).status ?? 400); }
   let url: URL;

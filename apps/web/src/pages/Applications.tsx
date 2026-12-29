@@ -3,14 +3,14 @@ import { exportSnapshot, saveExport } from "@/lib/exportWork";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Archive, Boxes, Check, Download, FolderOpen, History, Plus, RotateCcw, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { createSnapshot, diffSnapshots, exportProject, restoreSnapshot, type Project } from "@omniforge/core";
+import { createSnapshot, diffSnapshots, restoreSnapshot, type Project } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { db } from "@/lib/storage";
-import { ago, download, fmtNum } from "@/lib/utils";
+import { saveOneProject } from "@/lib/exportWork";
+import { ago, fmtNum } from "@/lib/utils";
 import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, Field, Input, SectionTitle, Textarea } from "@/components/ui/primitives";
 import { Dialog, DialogContent, ToggleRow } from "@/components/ui/overlay";
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
 
 export default function Applications() {
   const { project, projects, newProject, openProject, deleteProject, mutate, importProjectFile } = useApp();
@@ -19,7 +19,7 @@ export default function Applications() {
   const [label, setLabel] = useState(""); const [compare, setCompare] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
 
-  const exportById = async (id: string) => { const p = id === project?.id ? project : await db.get<Project>(`project:${id}`); if (!p) return toast.error("Project not found"); download(`${slug(p.name)}.omniforge.zip`, exportProject(p), "application/zip"); };
+  const exportById = async (id: string) => { const p = id === project?.id ? project : await db.get<Project>(`project:${id}`); if (!p) return toast.error("Project not found"); try { const r = await saveOneProject(p); if (r.warning) toast.warning(r.warning, { duration: Infinity }); } catch (e) { toast.error((e as Error).message); } };
   const onImport = async (f?: File) => { if (!f) return; try { await importProjectFile(new Uint8Array(await f.arrayBuffer())); toast.success("Project imported"); } catch (e) { toast.error((e as Error).message); } };
   const snap = project?.snapshots.find((s) => s.id === compare);
   const diff = snap && project ? diffSnapshots(snap.files, project.workspace.files) : null;

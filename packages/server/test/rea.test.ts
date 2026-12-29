@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { JobManager } from "../src/bridge/jobs";
 import { REA_OPS, ReaJobs, applyReaInstall, discoverReaMcp, planReaInstall, progressParser, reaBinary, reaStatus, reaSummary, reaToInvestigation } from "../src/bridge/rea";
-import { backupFiles, listBackups, readChanges, restoreBackup } from "../src/bridge/changelog";
+import { backupFiles, checkRestore, listBackups, readChanges, restoreBackup } from "../src/bridge/changelog";
 import { renderMarkdown } from "@omniforge/core";
 
 const SAMPLE = path.resolve(__dirname, "../../../fixtures/electron-sample");
@@ -162,6 +162,16 @@ describe("REA install: plan → approval → backup → recoverable record", () 
     expect(fs.readFileSync(cfg, "utf8")).toBe('[mcp_servers.other]\ncommand = "x"\n');
     expect(listBackups()[0]!.files).toBe(1);
     expect(readChanges()[0]).toMatchObject({ action: "restore" });
+  });
+  it("the backup an install makes may go back into the home folder, whose files are otherwise off limits", async () => {
+    const home = path.join(tmp, "fakehome4"); fs.mkdirSync(path.join(home, ".codex"), { recursive: true }); const keep = process.env.REA_BIN; process.env.REA_BIN = process.execPath; // REA counts as installed, so npm is not run
+    try {
+      const files = [path.join(home, ".claude.json"), path.join(home, ".codex", "config.toml")]; for (const f of files) fs.writeFileSync(f, "before");
+      const { backup, job } = applyReaInstall(new JobManager({ dir: path.join(tmp, "j4") }), { approved: true, homeDir: home }); expect(job).toBeUndefined(); expect(backup!.saved).toEqual(files);
+      for (const f of files) fs.writeFileSync(f, "after"); const none = { list: () => [], resolve: async () => "" };
+      await checkRestore(backup!.dir, none, { home, files: planReaInstall(home).backups }); restoreBackup(backup!.dir); expect(files.map((f) => fs.readFileSync(f, "utf8"))).toEqual(["before", "before"]);
+      await expect(checkRestore(backup!.dir, none, { home, files: planReaInstall(path.join(tmp, "someone-else")).backups })).rejects.toMatchObject({ status: 403 });
+    } finally { if (keep === undefined) delete process.env.REA_BIN; else process.env.REA_BIN = keep; }
   });
   it("discovers existing REA MCP registrations without modifying anything", () => {
     const home = path.join(tmp, "fakehome3"); fs.mkdirSync(path.join(home, ".cursor"), { recursive: true }); fs.mkdirSync(path.join(home, ".codex"), { recursive: true });

@@ -3,12 +3,14 @@
  * (CycloneDX / SPDX JSON) and application logs. Everything here is parsed deterministically; nothing is guessed.
  *
  * Privacy: HAR files routinely contain credentials. Header values for auth-like headers, cookies and sensitive
- * query parameters are dropped, and request/response BODIES are never kept — only sizes and content types.
+ * query parameters are dropped, and request/response BODIES are never kept: JSON bodies are read once to learn their shape (field names
+ * and types, and the few words a status-like field took; see apishape.ts), then dropped.
  */
 import { parse as parseYaml } from "yaml";
 import type { Dependency, Endpoint, Evidence, Feature, Finding, Technology } from "../schema.js";
 import { hashStr, now, uid } from "../util/index.js";
 import { redactSecrets } from "../util/redact.js";
+import { DocumentShapes, TrafficShapes } from "./apishape.js";
 import type { InputFile } from "./source.js";
 
 export type ArtifactKind = "openapi" | "graphql" | "har" | "sbom" | "log";
@@ -40,6 +42,7 @@ export function redactUrl(raw: string): string {
 
 const METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"] as const;
 
+const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 function tryJson(text: string): any | undefined { try { return JSON.parse(text); } catch { return undefined; } }
 function tryYaml(text: string): any | undefined { try { const v = parseYaml(text, { maxAliasCount: 50 }); return v && typeof v === "object" ? v : undefined; } catch { return undefined; } }
 
@@ -60,10 +63,11 @@ type Ctx = { ev: (e: Omit<Evidence, "id" | "timestamp">) => string; out: Artifac
 function openApi(path: string, doc: any, c: Ctx) {
   const title = String(doc.info?.title ?? "API"); const version = String(doc.info?.version ?? "");
   const paths = doc.paths && typeof doc.paths === "object" ? doc.paths : {};
-  const base = (Array.isArray(doc.servers) && doc.servers[0]?.url) || (doc.host ? `${(doc.schemes?.[0] ?? "https")}://${doc.host}${doc.basePath ?? ""}` : "");
+  const server = Array.isArray(doc.servers) ? doc.servers[0] : undefined;
+  const base = (server?.url && String(server.url).replace(/\{([^{}]+)\}/g, (m, v: string) => String(Object.hasOwn(server.variables ?? {}, v) ? server.variables[v]?.default ?? m : m))) || (doc.host ? `${(doc.schemes?.[0] ?? "https")}://${doc.host}${doc.basePath ?? ""}` : "");
   const rootEv = c.ev({ kind: "observed", method: "openapi", source: path, confidence: 1, summary: `OpenAPI ${doc.openapi ?? doc.swagger}: “${title}” ${version}, ${Object.keys(paths).length} path(s)` });
   const byTag = new Map<string, { ops: string[]; params: Set<string>; bodies: Set<string>; responses: Set<string>; errors: Set<string>; evidence: string[] }>();
-  let ops = 0;
+  const shapes = new DocumentShapes(doc); let ops = 0;
   for (const [p, item] of Object.entries<any>(paths)) {
     if (!item || typeof item !== "object") continue;
     for (const m of METHODS) {
@@ -71,18 +75,20 @@ function openApi(path: string, doc: any, c: Ctx) {
       ops++;
       const label = `${m.toUpperCase()} ${p}`;
       const id = c.ev({ kind: "observed", method: "openapi", source: path, confidence: 1, summary: `${label}${op.summary ? ` — ${String(op.summary).slice(0, 100)}` : ""}`, related: [rootEv] });
-      c.out.endpoints.push({ url: `${String(base).replace(/\/$/, "")}${p}`, method: m.toUpperCase(), kind: "rest", foundIn: path, evidence: id });
+      const url = `${String(base).replace(/\/$/, "")}${p}`;
+      c.out.endpoints.push({ url, method: m.toUpperCase(), kind: "rest", foundIn: path, evidence: id, shape: shapes.operation(url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "") || "/", item, op) });
       const tags: string[] = Array.isArray(op.tags) && op.tags.length ? op.tags.map(String) : ["General"];
       for (const t of tags) {
         const g = byTag.get(t) ?? { ops: [], params: new Set(), bodies: new Set(), responses: new Set(), errors: new Set(), evidence: [] };
         g.ops.push(label); g.evidence.push(id);
-        for (const prm of [...(item.parameters ?? []), ...(op.parameters ?? [])]) if (prm && typeof prm === "object" && prm.name) g.params.add(`${prm.in ?? "param"}:${prm.name}${prm.required ? " (required)" : ""}`);
+        for (const prm of [...arr(item.parameters), ...arr(op.parameters)]) if (prm && typeof prm === "object" && prm.name) g.params.add(`${prm.in ?? "param"}:${prm.name}${prm.required ? " (required)" : ""}`);
         const rb = op.requestBody?.content ? Object.keys(op.requestBody.content) : []; for (const ct of rb) g.bodies.add(`${label} body ${ct}`);
         for (const [code, r] of Object.entries<any>(op.responses ?? {})) { const d = `${code}${r?.description ? ` ${String(r.description).slice(0, 50)}` : ""}`; (/^[45]/.test(code) || code === "default" ? g.errors : g.responses).add(`${label} → ${d}`); }
         byTag.set(t, g);
       }
     }
   }
+  if (shapes.cut) c.out.notes.push(`${path}: some schemas were too large to unfold completely; the missing parts are listed as not known`);
   const schemes = Object.entries<any>(doc.components?.securitySchemes ?? doc.securityDefinitions ?? {}).map(([n, s]) => `${n} (${s?.type ?? "?"}${s?.scheme ? `/${s.scheme}` : ""})`);
   for (const [tag, g] of [...byTag].slice(0, 30)) {
     c.out.features.push({ id: `ft_${hashStr(`api:${path}:${tag}`).slice(0, 10)}`, name: `API: ${tag}`, category: "Documented API", description: `${g.ops.length} operation(s) in “${title}”: ${g.ops.slice(0, 4).join(", ")}${g.ops.length > 4 ? "…" : ""}`, pages: [], files: [path], evidence: g.evidence.slice(0, 8), confidence: 1, provenance: "observed",
@@ -125,8 +131,8 @@ function graphql(path: string, text: string, c: Ctx) {
 const SERVER_TECH: [RegExp, string, string][] = [[/nginx/i, "nginx", "Web server"], [/apache/i, "Apache HTTP Server", "Web server"], [/cloudflare/i, "Cloudflare", "CDN"], [/vercel/i, "Vercel", "Hosting"], [/netlify/i, "Netlify", "Hosting"], [/amazons3|cloudfront/i, "AWS CloudFront/S3", "CDN"], [/express/i, "Express", "Web framework"], [/next\.js/i, "Next.js", "Web framework"], [/php/i, "PHP", "Language"], [/asp\.net/i, "ASP.NET", "Web framework"], [/gunicorn|uvicorn|werkzeug/i, "Python web server", "Web server"], [/envoy/i, "Envoy", "Proxy"], [/akamai/i, "Akamai", "CDN"], [/fastly/i, "Fastly", "CDN"]];
 function har(path: string, doc: any, c: Ctx) {
   const entries: any[] = Array.isArray(doc?.log?.entries) ? doc.log.entries : [];
-  const rootEv = c.ev({ kind: "observed", method: "har", source: path, confidence: 1, summary: `HAR capture (${doc?.log?.creator?.name ?? "unknown tool"}): ${entries.length} request(s); credentials, cookies and bodies were not retained` });
-  const hosts = new Map<string, { kinds: Set<string>; n: number }>(); const seen = new Set<string>();
+  const rootEv = c.ev({ kind: "observed", method: "har", source: path, confidence: 1, summary: `HAR capture (${doc?.log?.creator?.name ?? "unknown tool"}): ${entries.length} request(s); credentials, cookies and bodies were not retained, only the shape of JSON bodies` });
+  const hosts = new Map<string, { kinds: Set<string>; n: number }>(); const shapes = new TrafficShapes(); const kinds = new Map<string, Endpoint["kind"]>();
   let errors4 = 0, errors5 = 0, slow = 0, insecure = 0, mixed = 0, noSecureCookie = 0; const techSeen = new Map<string, Technology>();
   const pageHost = (() => { try { return new URL(entries[0]?.request?.url ?? "").host; } catch { return ""; } })();
   for (const e of entries.slice(0, 5000)) {
@@ -139,17 +145,19 @@ function har(path: string, doc: any, c: Ctx) {
     if ((Number(e.time) || 0) > 3000) slow++;
     if (u.protocol === "http:" && !/^(?:localhost|127\.|\[::1\])/.test(u.hostname)) { insecure++; if (pageHost && entries[0]?.request?.url?.startsWith("https:")) mixed++; }
     const isApi = ct.includes("json") || /\/(?:api|graphql|v\d+)\b/i.test(u.pathname) || ["POST", "PUT", "PATCH", "DELETE"].includes(method);
-    if (isApi && !seen.has(`${method} ${u.host}${u.pathname}`)) {
-      seen.add(`${method} ${u.host}${u.pathname}`);
-      const id = c.ev({ kind: "observed", method: "har", source: path, confidence: 1, summary: `${method} ${redactUrl(u.origin + u.pathname)} → ${status} ${ct}`.trim(), related: [rootEv] });
-      c.out.endpoints.push({ url: redactUrl(u.origin + u.pathname), method, kind: /graphql/i.test(u.pathname) ? "graphql" : u.protocol.startsWith("ws") ? "websocket" : "rest", foundIn: path, evidence: id });
-    }
-    for (const hd of res.headers ?? []) {
+    if (isApi && /^(?:https?|wss?):$/.test(u.protocol)) { shapes.add(e, method, u); if (u.protocol.startsWith("ws")) kinds.set(u.origin, "websocket"); }
+    for (const hd of arr(res.headers)) {
       const name = String(hd?.name ?? "").toLowerCase(); const val = String(hd?.value ?? "");
       if (SENSITIVE_HEADER.test(name)) { if (name === "set-cookie" && /;\s*secure/i.test(val) === false && u.protocol === "https:") noSecureCookie++; continue; }
       if (name === "server" || name === "x-powered-by" || name === "via" || name === "x-served-by") for (const [re, tn, cat] of SERVER_TECH) if (re.test(val) && !techSeen.has(tn)) { const id = c.ev({ kind: "observed", method: "har-header", source: path, confidence: 0.9, summary: `${hd.name}: ${val.slice(0, 80)} → ${tn}`, related: [rootEv] }); techSeen.set(tn, { name: tn, category: cat, confidence: 0.9, evidence: [id] }); }
     }
   }
+  for (const { method, origin, shape } of shapes.endpoints()) {
+    const url = origin + shape.pathTemplate; const types = [...new Set(shape.responses.map((x) => x.contentType).filter(Boolean))];
+    const id = c.ev({ kind: "observed", method: "har", source: path, confidence: 1, summary: `${method} ${url} → ${shape.responses.map((x) => x.status).join(", ") || 0} ${types.join(", ")}`.trim() + (shape.samples > 1 ? ` (${shape.samples} requests)` : ""), related: [rootEv] });
+    c.out.endpoints.push({ url, method, kind: /graphql/i.test(shape.pathTemplate) ? "graphql" : kinds.get(origin) ?? "rest", foundIn: path, evidence: id, shape });
+  }
+  if (shapes.tooLarge) c.out.notes.push(`${path}: ${shapes.tooLarge} JSON bod${shapes.tooLarge === 1 ? "y" : "ies"} over 60 KB ${shapes.tooLarge === 1 ? "was" : "were"} not read, so the shape${shapes.tooLarge === 1 ? "" : "s"} may be missing`);
   for (const [host, v] of hosts) if (host !== pageHost) c.out.thirdParties.push({ host, kinds: [...v.kinds], count: v.n });
   c.out.technologies.push(...techSeen.values());
   const f = (area: Finding["area"], severity: Finding["severity"], title: string, detail: string) => c.out.findings.push({ id: uid("fd"), area, severity, title, detail, evidence: [rootEv] });

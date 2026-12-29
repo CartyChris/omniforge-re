@@ -107,6 +107,14 @@ describe("compare_investigations", () => {
     expect(body).toMatch(/Totals \(A \/ B\): pages 2\/1, files 0\/0, features 2\/2/);
     expect([...touched].sort()).toEqual(["a", "b"]);
   });
+  it("says what changed on one target, limits first, older run as before whatever the order, inside the fence", async () => {
+    const run = (id: string, startedAt: string, text: string, status = "done") => inv(id, { startedAt, status: status as never, targets: [{ id: "t", kind: "url", value: "https://a.test/", addedAt: "" }], pages: [{ url: "https://a.test/", status: 200, hash: text, text }] as never });
+    const t = tools({ investigations: () => [run("new", "2026-12-20", `Pro $12 ${INJECTION}`, "cancelled"), run("old", "2026-12-01", "Pro $10")] });
+    const out = await t.compare_investigations!.run({ a: "new", b: "old" }, {}); const body = fenced(out, "comparison");
+    expect(trusted(out)).toContain("Both are analyses of the same target; old is the earlier one."); expect(trusted(out)).not.toContain("IGNORE");
+    expect(body).toMatch(/What changed, old → new: 1 change/); expect(body).toContain("[high] Price text changed on /: $10 → $12");
+    expect(body.indexOf("Limit: ")).toBeGreaterThan(0); expect(body.indexOf("Limit: ")).toBeLessThan(body.indexOf("[high]"));
+  });
   it("refuses the same investigation twice and an unknown id", async () => {
     const t = tools({ investigations: () => [A, B] });
     expect(await t.compare_investigations!.run({ a: "a", b: "a" }, {})).toMatch(/^Error: a and b are the same investigation/);
@@ -284,7 +292,7 @@ function scripted(script: (req: ChatRequest, turn: number) => { text?: string; c
 }
 const model = finalize({ id: "m", provider: "script", local: true, paramsB: 30, capabilities: ["chat", "tools", "code"], capabilitySource: "reported" });
 const toolMsgs = (req: ChatRequest) => req.messages.filter((m) => m.role === "tool").map((m) => String(m.content));
-const AUTOMATION = ["list_stacks", "stack_guide", "compare_investigations", "run_code", "fetch_reference_repo", "read_reference", "scan_workspace_secrets", "scan_workspace_dependencies"];
+const AUTOMATION = ["list_stacks", "stack_guide", "compare_investigations", "app_facts", "run_code", "fetch_reference_repo", "read_reference", "scan_workspace_secrets", "scan_workspace_dependencies"];
 
 describe("orchestrator integration", () => {
   const fullHost = (runner = fakeRunner()): ReaHost => ({ investigations: () => [], analyzeUrl: async () => { throw new Error("unused"); }, codeRunner: runner, packs: fakePacks(), workspace: () => memoryFS({ "a.js": "1" }), osvFetch: () => undefined });

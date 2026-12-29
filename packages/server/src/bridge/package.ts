@@ -6,10 +6,10 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { readZip, sha256, type InputFile } from "@omniforge/core";
+import { analyzePackage, isAsar, isDocumentFile, PACKAGE_LIMITS, parsePlist, readAsarFiles as readAsar, readZip, redactPackage, sha256, stripCommonRoot, type InputFile, type PackageAnalysis } from "@omniforge/core";
 import { exec, which } from "./detect.js";
 
-export type ArtifactKind = "macho" | "macho-universal" | "elf" | "pe" | "dotnet" | "wasm" | "asar" | "zip" | "apk" | "ipa" | "jar" | "crx" | "dmg" | "app-bundle" | "directory" | "unknown";
+export type ArtifactKind = "macho" | "macho-universal" | "elf" | "pe" | "dotnet" | "wasm" | "asar" | "zip" | "apk" | "ipa" | "jar" | "crx" | "dmg" | "deb" | "rpm" | "appimage" | "app-bundle" | "directory" | "document" | "unknown";
 
 const MACHO_CPU: Record<number, string> = { 7: "x86", 0x01000007: "x86_64", 12: "arm", 0x0100000c: "arm64", 0x0200000c: "arm64_32", 18: "ppc", 0x01000012: "ppc64" };
 const MACHO_FILETYPE: Record<number, string> = { 1: "object", 2: "executable", 3: "fvmlib", 4: "core", 5: "preload", 6: "dylib", 7: "dylinker", 8: "bundle", 9: "dylib stub", 10: "dsym", 11: "kext" };
@@ -29,7 +29,7 @@ export function sniffKind(b: Uint8Array): ArtifactKind {
   if (b[0] === 0x00 && b[1] === 0x61 && b[2] === 0x73 && b[3] === 0x6d) return "wasm";
   if (b[0] === 0x4d && b[1] === 0x5a) return "pe";
   if (b[0] === 0x50 && b[1] === 0x4b) return "zip";
-  if (b.length > 16 && dv.getUint32(0, true) === 4 && dv.getUint32(8, true) > 0 && b[16] === 0x7b) return "asar";
+  if (isAsar(b)) return "asar";
   if (b[0] === 0x78 && b[1] === 0x01 && b.length > 512 && String.fromCharCode(...b.subarray(b.length - 512, b.length - 508)) === "koly") return "dmg";
   return "unknown";
 }
@@ -103,53 +103,17 @@ export async function inspectBinary(name: string, b: Uint8Array, o: { strings?: 
 
 /* ---------------- ASAR ---------------- */
 
-export interface AsarEntry { path: string; size: number; offset: number; unpacked?: boolean }
-export function parseAsar(b: Uint8Array): { entries: AsarEntry[]; dataStart: number } {
-  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  const headerSize = dv.getUint32(12, true);
-  const json = JSON.parse(Buffer.from(b.subarray(16, 16 + headerSize)).toString("utf8"));
-  const dataStart = 8 + dv.getUint32(4, true);
-  const entries: AsarEntry[] = [];
-  const walk = (node: any, prefix: string) => { for (const [n, v] of Object.entries<any>(node.files ?? {})) { const p = prefix ? `${prefix}/${n}` : n; if (v.files) walk(v, p); else if (v.link === undefined) entries.push({ path: p, size: v.size, offset: Number(v.offset ?? 0), unpacked: !!v.unpacked }); } };
-  walk(json, "");
-  return { entries, dataStart };
-}
+export { parseAsar, type AsarEntry } from "@omniforge/core";
 export function readAsarFiles(b: Uint8Array, o: { maxFileBytes?: number; maxFiles?: number; maxTotal?: number } = {}): { files: InputFile[]; skipped: string[] } {
-  const { entries, dataStart } = parseAsar(b);
-  const files: InputFile[] = []; const skipped: string[] = []; let total = 0;
-  for (const e of entries) {
-    if (e.unpacked) { skipped.push(`${e.path} (unpacked; lives next to the .asar)`); continue; }
-    if (e.size > (o.maxFileBytes ?? 8_000_000) || files.length >= (o.maxFiles ?? 20_000) || total + e.size > (o.maxTotal ?? 300_000_000)) { skipped.push(`${e.path} (limit)`); continue; }
-    if (!/^[^\0]+$/.test(e.path) || e.path.split("/").includes("..")) { skipped.push(`${e.path} (unsafe path)`); continue; }
-    const start = dataStart + e.offset; if (start + e.size > b.length) { skipped.push(`${e.path} (truncated)`); continue; }
-    total += e.size; files.push({ path: e.path, data: b.slice(start, start + e.size), provenance: "recovered", origin: "app.asar" });
-  }
-  return { files, skipped };
+  const r = readAsar(b, o);
+  return { files: r.files.map((f) => ({ path: f.path, data: f.data, provenance: "recovered", origin: "app.asar" })), skipped: r.skipped };
 }
 
 /* ---------------- plist (XML only; binary plists need plutil/REA) ---------------- */
 
-export function parseXmlPlist(xml: string): Record<string, unknown> | null {
+export function parseXmlPlist(xml: string): Record<string, any> | null {
   if (!/<plist/.test(xml)) return null;
-  let i = xml.indexOf("<dict>"); if (i < 0) return null;
-  const tok = /<(\/?)(dict|array|key|string|integer|real|true|false|date|data)\s*\/?>|([^<]+)/g; tok.lastIndex = i + 6;
-  const parse = (kind: "dict" | "array"): any => {
-    const out: any = kind === "dict" ? {} : []; let key: string | null = null; let m: RegExpExecArray | null;
-    while ((m = tok.exec(xml))) {
-      const [full, close, tag, text] = m;
-      if (text !== undefined && !tag) continue;
-      if (close && (tag === "dict" || tag === "array")) return out;
-      if (close) continue;
-      let val: any; let isVal = true;
-      if (tag === "key") { const e = xml.indexOf("</key>", tok.lastIndex); key = xml.slice(tok.lastIndex, e).replace(/&amp;/g, "&"); tok.lastIndex = e + 6; isVal = false; }
-      else if (tag === "dict" || tag === "array") val = parse(tag);
-      else if (tag === "true") val = true; else if (tag === "false") val = false;
-      else { const e = xml.indexOf(`</${tag}>`, tok.lastIndex); const raw = xml.slice(tok.lastIndex, e); tok.lastIndex = e + tag!.length + 3; val = tag === "integer" ? Number(raw) : tag === "real" ? Number(raw) : raw.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"); void full; }
-      if (isVal) { if (kind === "dict" && key !== null) { out[key] = val; key = null; } else if (kind === "array") out.push(val); }
-    }
-    return out;
-  };
-  return parse("dict");
+  try { const v = parsePlist(xml); return v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Uint8Array) ? v : null; } catch { return null; }
 }
 
 /* ---------------- ZIP-based packages ---------------- */
@@ -158,10 +122,21 @@ export interface PackageReport {
   kind: ArtifactKind; name: string; sha256: string; bytes: number; summary: string[]; details: Record<string, unknown>;
   files: InputFile[]; // text sources recovered for source analysis (e.g. app.asar JS)
   limitations: string[]; recommendations: string[];
+  /** What the shared package reader found (identity, permissions, findings…); its nested files are already in `files`. Pass it to investigateSource. */
+  analysis?: PackageAnalysis;
 }
 
+/** Take over the shared reader's result: its readable files join `files`, the rest becomes `analysis`, redacted because the report leaves this process. */
+function adopt(files: InputFile[], a: PackageAnalysis | null, origin: string): PackageAnalysis | undefined {
+  if (!a) return undefined;
+  const have = new Set(files.map((f) => f.path)); for (const f of a.nestedFiles) if (!have.has(f.path)) files.push({ path: f.path, data: f.data, provenance: "recovered", origin });
+  return { ...redactPackage(a), nestedFiles: [] };
+}
+const known = (a: PackageAnalysis | undefined, ...keys: string[]) => a?.facts.find((f) => keys.includes(f.key))?.value;
+
 export async function inspectZipPackage(name: string, b: Uint8Array): Promise<PackageReport> {
-  const { entries, skipped } = readZip(b, { maxTotalBytes: 400_000_000, maxEntryBytes: 60_000_000 });
+  const archive = readZip(b, PACKAGE_LIMITS); const { entries, skipped } = archive;
+  const found = await analyzePackage(name, b, { archive });
   const names = entries.map((e) => e.path);
   const has = (re: RegExp) => names.some((n) => re.test(n));
   let kind: ArtifactKind = "zip";
@@ -173,7 +148,7 @@ export async function inspectZipPackage(name: string, b: Uint8Array): Promise<Pa
   if (kind === "apk") {
     const dex = names.filter((n) => /^classes\d*\.dex$/.test(n)); const abis = [...new Set(names.filter((n) => /^lib\/[^/]+\//.test(n)).map((n) => n.split("/")[1]))];
     summary.push(`Android package: ${dex.length} dex file(s), native ABIs: ${abis.join(", ") || "none"}`); details.dex = dex; details.abis = abis; details.hasResourcesArsc = has(/^resources\.arsc$/);
-    limitations.push("AndroidManifest.xml is binary XML; decode it with REA (`decode-android-resources`, needs apktool) or JADX."); recommendations.push("Run REA inspect-android-package / JADX for classes and permissions.");
+    if (!known(found ?? undefined, "id", "package")) limitations.push("AndroidManifest.xml is binary XML; decode it with REA (`decode-android-resources`, needs apktool) or JADX."); recommendations.push("Run REA inspect-android-package / JADX for classes and permissions.");
   } else if (kind === "ipa") {
     const app = names.find((n) => /^Payload\/[^/]+\.app\/Info\.plist$/.test(n)); details.app = app?.split("/")[1];
     const raw = app ? entries.find((e) => e.path === app)!.data : null;
@@ -185,11 +160,13 @@ export async function inspectZipPackage(name: string, b: Uint8Array): Promise<Pa
   else summary.push(`ZIP archive with ${names.length} entries`);
   // recover readable sources
   let total = 0;
-  for (const e of entries) { if (!/\.(?:[cm]?[jt]sx?|json|html|css|xml|yml|yaml|toml|md|txt|plist|properties|py|rb|php|sh|swift|kt|java)$/i.test(e.path) || e.bytes > 3_000_000 || total > 100_000_000) continue; total += e.bytes; files.push({ path: e.path, data: e.data, provenance: "recovered", origin: name }); }
-  // nested ASAR
+  for (const e of found?.repository ? stripCommonRoot(entries) : entries) { if ((!found?.repository && !/\.(?:[cm]?[jt]sx?|json|html|css|xml|yml|yaml|toml|md|txt|plist|properties|py|rb|php|sh|swift|kt|java)$/i.test(e.path)) || e.bytes > 3_000_000 || total > 100_000_000) continue; total += e.bytes; files.push({ path: e.path, data: e.data, provenance: "recovered", origin: name }); }
+  const analysis = adopt(files, found, name);
+  // nested ASAR (one that the package reader did not open as the app itself)
   const asars = entries.filter((e) => /\.asar$/.test(e.path) && sniffKind(e.data) === "asar");
-  for (const a of asars) { const r = readAsarFiles(a.data); files.push(...r.files.map((f) => ({ ...f, path: `${a.path}/${f.path}` }))); summary.push(`Electron ASAR ${a.path}: ${r.files.length} file(s)`); }
-  return { kind, name, sha256: await sha256(b), bytes: b.byteLength, summary, details, files, limitations, recommendations };
+  for (const a of asars) { const r = readAsarFiles(a.data); if (!files.some((f) => f.path.startsWith(`${a.path}/`))) files.push(...r.files.map((f) => ({ ...f, path: `${a.path}/${f.path}` }))); summary.push(`Electron ASAR ${a.path}: ${r.files.length} file(s)`); }
+  if (analysis && summary[0]?.startsWith("ZIP archive")) summary[0] = `${analysis.label}${analysis.name ? `: ${analysis.name}` : ""} (${names.length} entries)`;
+  return { kind, name, sha256: await sha256(b), bytes: b.byteLength, summary, details, files, limitations, recommendations, analysis };
 }
 
 /* ---------------- .app bundles / directories ---------------- */
@@ -202,7 +179,7 @@ async function walkDir(dir: string, max = 5000): Promise<string[]> {
 
 export async function inspectAppBundle(appPath: string): Promise<PackageReport> {
   const tree = await walkDir(appPath);
-  const summary: string[] = []; const details: Record<string, unknown> = {}; const limitations: string[] = []; const recommendations: string[] = []; const files: InputFile[] = [];
+  const summary: string[] = []; const details: Record<string, unknown> = {}; const limitations: string[] = []; const recommendations: string[] = []; const files: InputFile[] = []; let analysis: PackageAnalysis | undefined;
   const info = path.join(appPath, "Contents", "Info.plist");
   let plist: Record<string, any> | null = null;
   try {
@@ -227,10 +204,10 @@ export async function inspectAppBundle(appPath: string): Promise<PackageReport> 
   const cs = which("codesign");
   if (cs) { const r = await exec(cs, ["-d", "--entitlements", ":-", "--verbose=2", appPath], { timeoutMs: 15_000 }); if (r.stdout || r.stderr) details.codesign = { output: (r.stdout + r.stderr).split("\n").slice(0, 40).join("\n") }; } else limitations.push("Code signature and entitlements are only read on macOS (codesign).");
   const asar = tree.find((t) => /\/app\.asar$/.test(t));
-  if (asar) { try { const buf = await fs.readFile(path.join(appPath, asar)); if (sniffKind(buf) === "asar") { const r = readAsarFiles(buf); files.push(...r.files); summary.push(`Electron app.asar: ${r.files.length} source file(s) recovered`); recommendations.push("Run REA `analyze-javascript-application` on the extracted app for modules, IPC and preload boundaries."); } } catch { limitations.push("app.asar could not be read"); } }
+  if (asar) { try { const buf = await fs.readFile(path.join(appPath, asar)); if (sniffKind(buf) === "asar") { const r = readAsarFiles(buf); files.push(...r.files); analysis = adopt(files, await analyzePackage("app.asar", new Uint8Array(buf)), "app.asar"); summary.push(`Electron app.asar: ${r.files.length} source file(s) recovered`); recommendations.push("Run REA `analyze-javascript-application` on the extracted app for modules, IPC and preload boundaries."); } } catch { limitations.push("app.asar could not be read"); } }
   details.tree = tree.slice(0, 500); details.treeCount = tree.length;
   recommendations.push("For deep native analysis use REA with Hopper, Ghidra or IDA (needs your own installation/licence).");
-  return { kind: "app-bundle", name: path.basename(appPath), sha256: "", bytes: 0, summary, details, files, limitations, recommendations };
+  return { kind: "app-bundle", name: path.basename(appPath), sha256: "", bytes: 0, summary, details, files, limitations, recommendations, analysis };
 }
 
 /** Entry point: any path → report (never executes anything). */
@@ -239,9 +216,15 @@ export async function inspectPath(p: string): Promise<PackageReport> {
   if (st.isDirectory()) return /\.app\/?$/.test(p) ? inspectAppBundle(p.replace(/\/$/, "")) : { kind: "directory", name: path.basename(p), sha256: "", bytes: 0, summary: [`Directory with ${(await walkDir(p, 2000)).length} entries; analyse it as a source folder`], details: {}, files: [], limitations: [], recommendations: ["Use Analyze → Folder for source analysis."] };
   if (st.size > 1_500_000_000) throw new Error("File is larger than 1.5 GB");
   const buf = new Uint8Array(await fs.readFile(p));
+  if (isDocumentFile(path.basename(p), buf)) return { kind: "document", name: path.basename(p), sha256: await sha256(buf), bytes: buf.byteLength, summary: ["Document: its text is read as requirements"], details: {}, files: [{ path: path.basename(p), data: buf, origin: path.basename(p) }], limitations: [], recommendations: [] };
   const kind = sniffKind(buf);
   if (kind === "zip") return inspectZipPackage(path.basename(p), buf);
-  if (kind === "asar") { const r = readAsarFiles(buf); return { kind, name: path.basename(p), sha256: await sha256(buf), bytes: buf.byteLength, summary: [`Electron ASAR archive: ${r.files.length} source file(s)`], details: { skipped: r.skipped.slice(0, 50) }, files: r.files, limitations: r.skipped.length ? [`${r.skipped.length} file(s) skipped`] : [], recommendations: ["Run REA analyze-javascript-application for the full application graph."] }; }
+  if (kind === "asar") { const r = readAsarFiles(buf); const analysis = adopt(r.files, await analyzePackage(path.basename(p), buf), path.basename(p)); return { analysis, kind, name: path.basename(p), sha256: await sha256(buf), bytes: buf.byteLength, summary: [`Electron ASAR archive: ${r.files.length} source file(s)`], details: { skipped: r.skipped.slice(0, 50) }, files: r.files, limitations: r.skipped.length ? [`${r.skipped.length} file(s) skipped`] : [], recommendations: ["Run REA analyze-javascript-application for the full application graph."] }; }
+  const files: InputFile[] = []; const analysis = adopt(files, await analyzePackage(path.basename(p), buf), path.basename(p));
+  if (analysis && kind !== "pe") { // .deb, .rpm, .crx, AppImage, .class, .pyc: the package reader knows more than the header sniffer
+    const as: ArtifactKind = analysis.kind === "chrome-extension" ? "crx" : analysis.kind === "java" ? "jar" : analysis.kind === "deb" || analysis.kind === "rpm" || analysis.kind === "appimage" ? analysis.kind : kind;
+    return { kind: as, name: path.basename(p), sha256: await sha256(buf), bytes: buf.byteLength, summary: [`${analysis.label}${analysis.name ? `: ${analysis.name}` : ""}${known(analysis, "version") ? ` ${known(analysis, "version")}` : ""}`], details: { facts: analysis.facts }, files, limitations: analysis.limitations, recommendations: [], analysis };
+  }
   const bi = await inspectBinary(path.basename(p), buf);
-  return { kind: bi.kind, name: path.basename(p), sha256: bi.sha256, bytes: bi.bytes, summary: [`${bi.format}${bi.architectures.length ? ` · ${bi.architectures.join(", ")}` : ""}${bi.fileType ? ` · ${bi.fileType}` : ""}${bi.bits ? ` · ${bi.bits}-bit` : ""}`, ...bi.notes], details: { ...bi }, files: [], limitations: ["Static header/strings analysis only. Disassembly and decompilation need Hopper, Ghidra or IDA (via REA)."], recommendations: bi.kind === "dotnet" ? ["REA inspect-managed-members for types and CIL"] : ["REA `analyze` with a configured native provider for functions and pseudocode"] };
+  return { kind: bi.kind, name: path.basename(p), sha256: bi.sha256, bytes: bi.bytes, summary: [`${bi.format}${bi.architectures.length ? ` · ${bi.architectures.join(", ")}` : ""}${bi.fileType ? ` · ${bi.fileType}` : ""}${bi.bits ? ` · ${bi.bits}-bit` : ""}`, ...bi.notes], details: { ...bi }, files, analysis, limitations: ["Static header/strings analysis only. Disassembly and decompilation need Hopper, Ghidra or IDA (via REA)."], recommendations: bi.kind === "dotnet" ? ["REA inspect-managed-members for types and CIL"] : ["REA `analyze` with a configured native provider for functions and pseudocode"] };
 }

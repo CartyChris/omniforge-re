@@ -6,7 +6,7 @@
  * untrusted, subagents cannot delegate further, and work that writes or spends (rebuilds) goes through the host's approval.
  */
 import type { Investigation } from "../schema";
-import { collect, type ChatRequest, type Message, type ModelInfo, type Part, type Provider, type ToolCall, type ToolDef } from "./types";
+import { collect, userContent, type ChatRequest, type ImageAttachment, type Message, type ModelInfo, type Provider, type ToolCall, type ToolDef } from "./types";
 import { ROLES } from "./agents";
 import { featureBrief, siteBrief, REBUILD_MODES, STACKS, type RebuildMode } from "./plans";
 import { relevantContext } from "./retrieval";
@@ -22,8 +22,8 @@ export interface ReaHost extends AutomationHost {
   analyzeUrl(url: string, o: { maxPages?: number; signal?: AbortSignal }): Promise<Investigation>;
   /** Download and analyse a GitHub repository. */
   analyzeRepo?(url: string, o: { signal?: AbortSignal }): Promise<Investigation>;
-  /** Analyse the files the user attached to the conversation. */
-  analyzeAttachments?(o: { signal?: AbortSignal }): Promise<Investigation>;
+  /** Analyse the files the user attached to the conversation: one investigation per app package, one for the rest (see `analysisGroups`). */
+  analyzeAttachments?(o: { signal?: AbortSignal }): Promise<Investigation | Investigation[]>;
   attachments?(): { name: string; bytes: number }[];
   investigations(): Investigation[];
   /** Plan and run a rebuild into the workspace. Hosts must ask the user first; returns a factual summary. */
@@ -80,7 +80,7 @@ const invLine = (i: Investigation) => `${i.id} · ${i.name} · ${i.status} · ${
 /** Tools over the host. `withWrite` adds rebuild (orchestrator only); subagents get the read/analyse set. */
 export function reaTools(host: ReaHost, o: { withWrite: boolean; touched: Set<string> }): Record<string, ToolImpl> {
   const find = (id: string) => { const i = host.investigations().find((x) => x.id === id || x.name === id); if (!i) throw new Error(`No investigation “${id}”. Call list_investigations for ids.`); return i; };
-  const done = (i: Investigation) => { o.touched.add(i.id); return `Analysis finished: ${invLine(i)}\n\n${siteBrief(i, 9_000)}`; };
+  const done = (i: Investigation, max = 9_000) => { o.touched.add(i.id); return `Analysis finished: ${invLine(i)}\n\n${siteBrief(i, max)}`; };
   const t: Record<string, ToolImpl> = {
     list_investigations: { def: { name: "list_investigations", description: "List investigations already in this project (id, name, size, stack).", parameters: { type: "object", properties: {}, additionalProperties: false } }, run: async () => host.investigations().map(invLine).join("\n") || "No investigations yet." },
     analyze_url: {
@@ -92,7 +92,7 @@ export function reaTools(host: ReaHost, o: { withWrite: boolean; touched: Set<st
     feature_spec: { def: { name: "feature_spec", description: "Behaviour spec, evidence and any recovered source for one feature of an investigation.", parameters: { type: "object", properties: { id: { type: "string" }, feature: { type: "string", description: "feature name or id" } }, required: ["id", "feature"], additionalProperties: false } }, run: async (a) => { const i = find(String(a.id)); const q = String(a.feature ?? "").toLowerCase(); const f = i.features.find((x) => x.id === a.feature || x.name.toLowerCase() === q) ?? i.features.find((x) => x.name.toLowerCase().includes(q)); return f ? featureBrief(i, f, 12_000) : `No feature matching “${a.feature}”. Features: ${i.features.map((x) => x.name).join(", ") || "none"}`; } },
   };
   if (host.analyzeRepo) t.analyze_repo = { def: { name: "analyze_repo", description: "Download and analyse a public GitHub repository (owner/repo or URL): languages, routes, dependencies, features, key source.", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"], additionalProperties: false } }, run: async (a, c) => done(await host.analyzeRepo!(String(a.url ?? ""), { signal: c.signal })) };
-  if (host.analyzeAttachments && host.attachments?.().length) t.analyze_attachments = { def: { name: "analyze_attachments", description: `Analyse the files the user attached (${host.attachments().map((f) => f.name).slice(0, 8).join(", ")}): archives, source folders, OpenAPI/HAR/SBOM, bundles.`, parameters: { type: "object", properties: {}, additionalProperties: false } }, run: async (_a, c) => done(await host.analyzeAttachments!({ signal: c.signal })) };
+  if (host.analyzeAttachments && host.attachments?.().length) t.analyze_attachments = { def: { name: "analyze_attachments", description: `Analyse the files the user attached (${host.attachments().map((f) => f.name).slice(0, 8).join(", ")}): app packages (APK, IPA, JAR, browser extensions, .deb, Electron …), PDF and Office documents with requirements, HAR captures, OpenAPI and SBOM files, archives, source folders, bundles. Each app package becomes its own investigation.`, parameters: { type: "object", properties: {}, additionalProperties: false } }, run: async (_a, c) => { const r = [await host.analyzeAttachments!({ signal: c.signal })].flat(); return r.map((i) => done(i, Math.max(4_000, Math.floor(18_000 / Math.max(2, r.length))))).join("\n\n"); } };
   if (o.withWrite && host.rebuild) t.rebuild_app = {
     def: { name: "rebuild_app", description: `Plan and build a new implementation of an analysed app into the Code Workspace with OmniForge's build agents. The user is asked to approve first. modes: ${REBUILD_MODES.map((m) => m.id).join(", ")}. stacks: ${STACKS.map((s) => s.id).join(", ")}.`, parameters: { type: "object", properties: { id: { type: "string" }, mode: { type: "string" }, stack: { type: "string" }, features: { type: "array", items: { type: "string" }, description: "feature names (feature-only mode)" }, improvements: { type: "string" } }, required: ["id", "mode", "stack"], additionalProperties: false } },
     run: async (a, c) => {
@@ -223,7 +223,10 @@ export const ORCHESTRATOR_SYSTEM = `You are OmniForge's orchestrator, an expert 
 - Ground answers in the analysis: use investigation_overview, search_investigation and feature_spec, and cite investigation ids and evidence ids.
 - Separate what was OBSERVED or RECOVERED from what you INFER. Say plainly when the evidence does not answer a question.
 - For independent sub-questions, use delegate to run subagents in parallel, then synthesise their reports.
+- For an app package (Android, iOS, desktop, browser extension …), app_facts lists its permissions, entry points, libraries and signature. The signature is read, not verified: say so.
+- To hand over an analysed API, api_spec writes it into the Code Workspace as an OpenAPI document, a TypeScript client, a mock server or a Postman collection. It holds what was seen or documented, nothing more.
 - To compare two analyses (two sites, two apps, two versions), use compare_investigations.
+- To read a minified JavaScript file, use readable_names on it first. Its names are guesses: say so.
 - Before planning or building in a stack, look it up instead of guessing: list_stacks (filter by tag) and stack_guide (layout, versions, scaffold files, commands, suggested reference repositories). fetch_reference_repo saves a framework's real README, API surface and examples as a reference pack; read_reference reads it.
 - To check code, an algorithm, a regex or a SQL query, run it with run_code and report the real output; never invent program output. Compiled languages need the user to allow Compiler Explorer on the Code Runners page.
 - For this project's own Code Workspace, scan_workspace_secrets finds committed secrets and scan_workspace_dependencies finds known-vulnerable dependency versions (OSV.dev).
@@ -251,15 +254,6 @@ export async function runOrchestrator(o: OrchestratorOptions): Promise<Orchestra
 }
 
 /** Single-model chat with optional attached text (fenced as untrusted). */
-/** An image attached to a chat message. `data` is raw base64 (a `data:` URL is accepted and stripped). */
-export interface ImageAttachment { name?: string; mediaType: string; data: string }
-
-/** Plain string when there are no images; otherwise a text part followed by one image part per attachment. */
-export function userContent(text: string, images?: ImageAttachment[]): string | Part[] {
-  if (!images?.length) return text;
-  return [{ type: "text", text }, ...images.map((im): Part => { const m = /^data:([^;,]+);base64,(.*)$/s.exec(im.data); return { type: "image", mediaType: m?.[1] ?? im.mediaType, data: m?.[2] ?? im.data }; })];
-}
-
 export function singleChatRequest(o: { model: string; system?: string; history: { role: "user" | "assistant"; content: string }[]; message: string; attachments?: { name: string; text: string }[]; images?: ImageAttachment[] }): ChatRequest {
   const files = (o.attachments ?? []).map((f) => untrusted(`attachment:${f.name}`, f.text, 40_000)).join("\n\n");
   return { model: o.model, system: `${SECURITY_PREAMBLE}\n\n${o.system ?? "You are a helpful expert assistant inside OmniForge RE, a reverse-engineering and app-rebuilding studio."}`, messages: [...o.history.slice(-20).map((m) => ({ role: m.role, content: m.content }) as Message), { role: "user", content: userContent(files ? `${files}\n\n${o.message}` : o.message, o.images) }] };

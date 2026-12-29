@@ -1,4 +1,5 @@
 import { redactSecrets } from "@omniforge/core";
+import { apiBase } from "./assets";
 import { useApp } from "./store";
 
 export interface ProbeResult { ok: boolean; status: number; ms: number; finalUrl?: string; title?: string; vercel?: boolean; protected?: boolean; error?: string }
@@ -6,7 +7,7 @@ export interface ProbeResult { ok: boolean; status: number; ms: number; finalUrl
 /** Ask a server (hosted function or the desktop companion) to fetch the URL: browsers can't read cross-origin status codes. */
 export async function probeUrl(url: string): Promise<ProbeResult> {
   const { bridge, settings } = useApp.getState();
-  const res = bridge && settings.preferBridge ? await bridge.raw("POST", "/bridge/probe", { url }) : await fetch("/api/probe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) });
+  const res = bridge && settings.preferBridge ? await bridge.raw("POST", "/bridge/probe", { url }) : await fetch(`${apiBase()}/api/probe`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) });
   if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error ?? `Verification service error ${res.status}`); }
   return res.json();
 }

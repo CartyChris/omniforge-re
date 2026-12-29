@@ -1,7 +1,8 @@
 /** The AI Chat orchestrator's side effects, done with the app's own pipelines: the same jobs, workers and approvals as the UI. */
-import { buildRebuildPlan, parseRepoRef, REBUILD_MODES, stackById, type Investigation, type ReaHost } from "@omniforge/core";
+import { analysisGroups, buildRebuildPlan, parseRepoRef, REBUILD_MODES, stackById, type Investigation, type ReaHost } from "@omniforge/core";
 import { useApp } from "./store";
-import { analyzeFiles, analyzeWebsites, fetchRepoSnapshot, type PickedFile } from "./analyze";
+import { analyzeFiles, analyzeWebsites, type PickedFile } from "./analyze";
+import { fetchRepoSnapshot } from "./repoSnapshot";
 import { requestApproval } from "./approvals";
 import { runPlan } from "./ai";
 import { teamsHost } from "./teams";
@@ -48,6 +49,8 @@ export function chatHost(attached: PickedFile[]): ReaHost {
       async add(repo, o) { if (localOnly()) throw new Error("Local-only mode is on: reference packs are downloaded from GitHub."); return usePacks.getState().add(repo, { signal: o.signal }); },
     },
     workspace: () => projectFS(),
+    // new files only (api_spec picks a free path), so it is not asked about, like the files an answer delivers
+    async saveFile(path, content) { const fs = projectFS(); fs.write(path, content); await fs.flush(); },
     osvFetch: () => (localOnly() ? undefined : specialistFetch()),
     investigations,
     attachments: () => attached.map((f) => ({ name: f.path, bytes: f.file.size })),
@@ -61,7 +64,13 @@ export function chatHost(attached: PickedFile[]): ReaHost {
     },
     async analyzeAttachments(o) {
       if (!attached.length) throw new Error("No files are attached to this conversation.");
-      return waitForJob(await analyzeFiles(attached, attached.length === 1 ? attached[0]!.path : `${attached.length} attached files`), o.signal);
+      const done: Investigation[] = [], failed: string[] = [];
+      for (const g of analysisGroups(attached)) {
+        const name = g.length === 1 ? g[0]!.path : `${g.length} attached files`;
+        try { done.push(await waitForJob(await analyzeFiles(g, name), o.signal)); } catch (e) { if ((e as Error).name === "AbortError") throw e; failed.push(`${name}: ${(e as Error).message}`); }
+      }
+      if (failed.length) throw new Error(`${failed.join("; ")}${done.length ? `. The other attachments were analysed: ${done.map((i) => i.id).join(", ")}` : ""}`);
+      return done;
     },
     async rebuild(o) {
       const inv = investigations().find((i) => i.id === o.investigationId); if (!inv) throw new Error("Investigation not found.");

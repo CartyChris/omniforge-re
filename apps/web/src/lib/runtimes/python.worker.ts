@@ -4,7 +4,7 @@
  * extra packages Pyodide builds (numpy, pandas, matplotlib …) load from its jsDelivr CDN when imported, pure-Python wheels from PyPI
  * via micropip. Runs under the app's CSP (script-src 'self' 'wasm-unsafe-eval') — no eval needed.
  */
-import { assetUrl, PYODIDE_PACKAGES_URL, type WorkerJob, type WorkerReply } from "./protocol";
+import { PYODIDE_PACKAGES_URL, pyodideFiles, type WorkerJob, type WorkerReply } from "./protocol";
 
 interface PyProxyLike { toJs(o?: unknown): unknown; destroy(): void }
 interface Pyodide {
@@ -25,8 +25,9 @@ const dec = { out: new TextDecoder(), err: new TextDecoder() };
 
 function load(): Promise<Pyodide> {
   return (py ??= (async () => {
-    const mod = (await import(/* @vite-ignore */ assetUrl("pyodide", "pyodide.mjs"))) as { loadPyodide(o: object): Promise<Pyodide> };
-    const p = await mod.loadPyodide({ indexURL: assetUrl("pyodide", ""), packageBaseUrl: PYODIDE_PACKAGES_URL, env: { HOME: "/home/pyodide", MPLBACKEND: "Agg" } });
+    const { loader, indexURL } = await pyodideFiles();
+    const mod = (await import(/* @vite-ignore */ loader)) as { loadPyodide(o: object): Promise<Pyodide> };
+    const p = await mod.loadPyodide({ indexURL, packageBaseUrl: PYODIDE_PACKAGES_URL, env: { HOME: "/home/pyodide", MPLBACKEND: "Agg" } });
     p.setStdout({ write: (b) => { post({ id: current, type: "out", stream: "stdout", text: dec.out.decode(b, { stream: true }) }); return b.length; } });
     p.setStderr({ write: (b) => { post({ id: current, type: "out", stream: "stderr", text: dec.err.decode(b, { stream: true }) }); return b.length; } });
     await p.runPythonAsync(RUNNER);

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import Editor, { DiffEditor } from "@monaco-editor/react";
+import { fitToContainer } from "@/lib/editorLayout";
 import { langOf, monaco } from "@/lib/monaco";
 import { useApp } from "@/lib/store";
 import { Spinner } from "@/components/ui/primitives";
 
-const opts = { fontSize: 13, fontFamily: "'JetBrains Mono Variable', ui-monospace, Menlo, monospace", minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 2, renderWhitespace: "selection" as const, padding: { top: 12 }, smoothScrolling: true, bracketPairColorization: { enabled: true }, wordWrap: "off" as const };
+const opts = { fontSize: 13, fontFamily: "'JetBrains Mono Variable', ui-monospace, Menlo, monospace", minimap: { enabled: false }, scrollBeyondLastLine: false, tabSize: 2, renderWhitespace: "selection" as const, padding: { top: 12 }, smoothScrolling: true, bracketPairColorization: { enabled: true }, wordWrap: "off" as const };
 
 /** Undo history lives in the model, so models are kept while a tab is open. `scope` (project or folder id) keeps equal paths apart. */
 const modelPath = (scope: string, path: string) => `${scope}/${path}`;
@@ -19,7 +20,7 @@ export function CodeEditor({ scope, jump, onJumped, path, value, onChange, readO
   const go = () => { const j = latest.current.jump; if (!j || j.path !== path || !ed.current) return; ed.current.setPosition({ lineNumber: j.line, column: 1 }); ed.current.layout(); ed.current.revealLineInCenter(j.line, monaco.editor.ScrollType.Immediate); ed.current.focus(); onJumped?.(); };
   useEffect(go, [jump]); // eslint-disable-line react-hooks/exhaustive-deps
   const mounted = (e: CodeInstance) => {
-    ed.current = e; const m = e.getModel(); const now = latest.current.value;
+    ed.current = e; fitToContainer(e); const m = e.getModel(); const now = latest.current.value;
     // the file may have changed while its tab was in the background (an accepted AI edit, a restore): catch up, as one undoable step
     if (m && lf(m.getValue()) !== lf(now)) { m.pushStackElement(); m.pushEditOperations([], [{ range: m.getFullModelRange(), text: now }], () => null); m.pushStackElement(); }
     go();
@@ -39,5 +40,5 @@ export function DiffView({ path, original, modified, onChange }: { path: string;
   // detaching the models first (our cleanup runs before the wrapper's) avoids the uncaught error when the diff is closed.
   useEffect(() => () => { try { widget.current?.setModel(null); } catch { /* already disposed */ } widget.current = null; }, []);
   useEffect(() => { const f = () => setInline(window.innerWidth < 900); f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
-  return <DiffEditor key={path} original={original} modified={modified} language={langOf(path)} theme={theme === "dark" ? "vs-dark" : "light"} loading={<div className="grid h-full place-items-center"><Spinner /></div>} options={{ ...opts, renderSideBySide: !inline, originalEditable: false }} onMount={(ed) => { widget.current = ed; ed.getModifiedEditor().onDidChangeModelContent(() => onChange?.(ed.getModifiedEditor().getValue())); }} />;
+  return <DiffEditor key={path} original={original} modified={modified} language={langOf(path)} theme={theme === "dark" ? "vs-dark" : "light"} loading={<div className="grid h-full place-items-center"><Spinner /></div>} options={{ ...opts, renderSideBySide: !inline, originalEditable: false }} onMount={(ed) => { widget.current = ed; fitToContainer(ed); ed.getModifiedEditor().onDidChangeModelContent(() => onChange?.(ed.getModifiedEditor().getValue())); }} />;
 }

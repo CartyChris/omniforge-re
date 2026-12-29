@@ -5,6 +5,7 @@
  * project exported from one can be imported into the other.
  */
 import { z } from "zod";
+import type { PackageSummary } from "./analyze/package/summary.js";
 
 export const SCHEMA_VERSION = 1 as const;
 
@@ -168,12 +169,42 @@ export interface Graph {
   edges: GraphEdge[];
 }
 
+export type JsonType = "string" | "integer" | "number" | "boolean" | "object" | "array" | "null";
+
+/** The structure of a JSON value as a JSON Schema subset, never a value from it (see analyze/apishape.ts). No `type` means "not known". */
+export interface JsonShape {
+  type?: JsonType | JsonType[];
+  format?: string;
+  enum?: string[];
+  properties?: Record<string, JsonShape>;
+  required?: string[];
+  /** Shape of the values under keys that are data (ids, dates, names) rather than fields. */
+  additionalProperties?: JsonShape;
+  items?: JsonShape;
+}
+
+export interface EndpointParam { name: string; in: "path" | "query" | "header"; type: "string" | "integer" | "number" | "boolean"; format?: string; required: boolean }
+
+/** What requests to an endpoint look like: read from recorded traffic (`samples` > 0) or from a supplied specification (`samples` 0). */
+export interface EndpointShape {
+  /** Whole path of the URL, with `{name}` for the parts that vary. */
+  pathTemplate: string;
+  params: EndpointParam[];
+  request?: { contentType: string; schema: JsonShape };
+  responses: { status: number; contentType?: string; schema?: JsonShape }[];
+  /** The scheme only; credentials are never kept. */
+  auth?: "bearer" | "basic" | "digest" | "api-key-header" | "api-key-query" | "cookie" | "oauth2" | "other";
+  samples: number;
+}
+
 export interface Endpoint {
   url: string;
   method?: string;
   kind: "rest" | "graphql" | "websocket" | "sse" | "unknown";
   foundIn: string;
   evidence: string;
+  /** Absent when only the address is known, and in investigations saved by older versions. */
+  shape?: EndpointShape;
 }
 
 export interface CoverageCheck {
@@ -291,6 +322,8 @@ export interface Investigation {
   /** Third-party hosts contacted by pages/assets, with what they were loaded for. */
   thirdParties?: { host: string; kinds: string[]; count: number }[];
   envVars?: { name: string; files: string[] }[];
+  /** The app, when one app package was analysed: a capped, redacted summary. Read it through `packageOf`. Absent in investigations saved by older versions. */
+  package?: PackageSummary;
   /** Functions, classes, methods… parsed from source in any supported language (see analyze/structure.ts). */
   symbols?: { name: string; kind: string; file: string; line: number; language: string; container?: string }[];
   summary?: string; // optional AI-written overview (labelled as such in UI)

@@ -2,11 +2,12 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain ESM fixture
 import { createFixture } from "../../../fixtures/server.mjs";
 import { startBridge, type Bridge } from "../src/bridge/server";
 import { findChrome } from "../src/bridge/render";
+import { backupFiles, record } from "../src/bridge/changelog";
 
 let bridge: Bridge; let tmp: string; let fx: ReturnType<typeof createFixture>; let fxBase: string;
 const WEB = "https://omniforge.example";
@@ -295,6 +296,7 @@ describe("privileged capabilities through the bridge (desktop UI token)", () => 
     expect(fs.readFileSync(path.join(proj, "src/app.js"), "utf8")).toContain("edited by agent"); expect(fs.existsSync(path.join(proj, "old.txt"))).toBe(true);
     expect(ok.json.backup).toBeTruthy(); // the overwritten file was backed up so it can be restored
     expect((await ui("GET", "/bridge/changes")).json.changes.some((c: any) => c.action === "agent-apply" && c.files.includes("src/app.js"))).toBe(true);
+    const undo = await ui("POST", "/bridge/restore", { dir: ok.json.backup }); expect(undo.status).toBe(200); expect(fs.readFileSync(path.join(proj, "src/app.js"), "utf8")).toBe("console.log(1);\n");
 
     // discarding removes the copy
     expect((await ui("DELETE", `/bridge/agent/runs/${id}`)).json).toEqual({ ok: true });
@@ -338,6 +340,31 @@ describe("privileged capabilities through the bridge (desktop UI token)", () => 
       expect(run.status).toBe(400); expect(run.json.error).toMatch(/not installed/);
       expect((await ui("GET", "/bridge/craft/0123abcd/checks")).status).toBe(404);
     } finally { if (keep === undefined) delete process.env.CRAFT_ANYTHING_BIN; else process.env.CRAFT_ANYTHING_BIN = keep; }
+  });
+  it("a folder approved read-only can be looked at with git, but not initialised, committed to or switched", async () => {
+    const dir = path.join(tmp, "git-ro"); fs.mkdirSync(dir); const ro = (await ui("POST", "/bridge/roots", { path: dir, writable: false })).json.id;
+    for (const [p, b] of [["init", {}], ["commit", { message: "x" }], ["checkout", { branch: "b", create: true }]] as const) { const r = await ui("POST", `/bridge/git/${p}`, { root: ro, ...b }); expect(r.status, p).toBe(403); expect(r.json.error, p).toMatch(/read-only/); }
+    expect(fs.existsSync(path.join(dir, ".git"))).toBe(false); expect((await ui("POST", "/bridge/git/status", { root: ro })).json).toEqual({ isRepo: false });
+  });
+  it("restores only a recorded backup, into a folder approved for writing", async () => {
+    const dir = path.join(tmp, "restore-me"); fs.mkdirSync(dir); const real = fs.realpathSync(dir); const f = path.join(real, "a.txt"); fs.writeFileSync(f, "old");
+    const backup = backupFiles([f]).dir; record({ action: "agent-apply", detail: "test", backup }); fs.writeFileSync(f, "new");
+    const restore = (d: string) => ui("POST", "/bridge/restore", { dir: d });
+    expect((await restore(backup)).status).toBe(403); // not approved
+    await ui("POST", "/bridge/roots", { path: dir, writable: false }); expect((await restore(backup)).status).toBe(403); expect(fs.readFileSync(f, "utf8")).toBe("new");
+    await ui("POST", "/bridge/roots", { path: dir, writable: true });
+    for (const d of [`${backup}/../${path.basename(backup)}`, `${backup}/../../../restore-me`, dir, "/etc", ""]) expect((await restore(d)).status, d).toBe(403);
+    expect((await call("POST", "/bridge/restore", { body: { dir: backup } })).status).toBe(401);
+    const ok = await restore(backup); expect(ok.status).toBe(200); expect(ok.json.restored).toEqual([f]); expect(fs.readFileSync(f, "utf8")).toBe("old");
+  });
+  it("Integrations → Restore puts back the agent settings an REA install backed up, and nothing else in the home folder", async () => {
+    const home = path.join(tmp, "a-home"); fs.mkdirSync(home); const f = path.join(home, ".claude.json"); fs.writeFileSync(f, "old"); fs.writeFileSync(path.join(home, ".zshrc"), "old");
+    const spy = vi.spyOn(os, "homedir").mockReturnValue(home); const keep = process.env.REA_BIN; process.env.REA_BIN = process.execPath; // REA counts as installed, so npm is not run
+    try {
+      const { backup } = (await ui("POST", "/bridge/rea/install", { approved: true })).json; expect(backup.saved).toEqual([f]); fs.writeFileSync(f, "new");
+      const ok = await ui("POST", "/bridge/restore", { dir: backup.dir }); expect(ok.json).toEqual({ restored: [f] }); expect(fs.readFileSync(f, "utf8")).toBe("old");
+      const { dir, saved } = backupFiles([path.join(home, ".zshrc")]); record({ action: "backup", detail: "forged", backup: dir, files: saved }); const no = await ui("POST", "/bridge/restore", { dir }); expect(no.status).toBe(403); expect(no.json.error).toMatch(/agent settings/);
+    } finally { spy.mockRestore(); if (keep === undefined) delete process.env.REA_BIN; else process.env.REA_BIN = keep; }
   });
   it("only the desktop UI can read the change log or restore backups", async () => {
     expect((await call("GET", "/bridge/changes")).status).toBe(401);

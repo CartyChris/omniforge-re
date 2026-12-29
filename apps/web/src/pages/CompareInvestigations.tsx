@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, GitCompare } from "lucide-react";
-import { compareInvestigations, type Investigation, type SetDiff } from "@omniforge/core";
+import { compareInvestigations, sameTarget, type Investigation, type SetDiff } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { Badge, Card, CardBody, CardHeader, CardTitle, EmptyState, SectionTitle } from "@/components/ui/primitives";
 import { Select } from "@/components/ui/overlay";
+import { ChangesView } from "@/components/investigation/ChangesTab";
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
@@ -24,15 +25,18 @@ export default function CompareInvestigations() {
   const { project } = useApp(); const [sp, setSp] = useSearchParams();
   const all = useMemo(() => ((project?.investigations ?? []) as unknown as Investigation[]).slice().sort((x, y) => y.startedAt.localeCompare(x.startedAt)), [project]);
   const A = all.find((i) => i.id === sp.get("a")), B = all.find((i) => i.id === sp.get("b"));
-  const c = useMemo(() => (A && B ? compareInvestigations(A, B) : null), [A, B]);
-  const opts = all.map((i) => ({ value: i.id, label: i.name, hint: i.targets[0]?.value }));
+  const c = useMemo(() => (A && B && A !== B ? compareInvestigations(A, B) : null), [A, B]);
+  const opts = all.map((i) => ({ value: i.id, label: i.name, hint: [i.targets[0]?.value, new Date(i.startedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })].filter(Boolean).join(" · ") }));
   const set = (k: "a" | "b", v: string) => { const n = new URLSearchParams(sp); n.set(k, v); setSp(n, { replace: true }); };
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       <Link to="/investigations" className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg"><ArrowLeft className="size-3.5" />Investigations</Link>
       <SectionTitle title="Compare" sub="Two websites, two apps, or two versions of one. Every row comes from the recorded analyses; a name match between features is a hint, not proof of identical behaviour." />
       <div className="grid gap-3 sm:grid-cols-2"><Select label="Investigation A" value={A?.id ?? ""} onValueChange={(v) => set("a", v)} options={opts} placeholder="Choose A" /><Select label="Investigation B" value={B?.id ?? ""} onValueChange={(v) => set("b", v)} options={opts} placeholder="Choose B" /></div>
-      {!c ? <Card><EmptyState icon={<GitCompare className="size-5" />} title={all.length < 2 ? "You need two investigations" : "Pick two investigations"} body={all.length < 2 ? "Run a second analysis, then compare." : "Choose A and B above."} /></Card> : <>
+      {!c ? <Card><EmptyState icon={<GitCompare className="size-5" />} title={all.length < 2 ? "You need two investigations" : A && A === B ? "That is the same investigation twice" : "Pick two investigations"} body={all.length < 2 ? "Run a second analysis, then compare." : "Choose A and B above."} /></Card> : <>
+        <h2 className="text-base font-semibold tracking-tight">{sameTarget(A!, B!) ? "What changed" : "Differences"}</h2>
+        <ChangesView key={`${A!.id} ${B!.id}`} a={A!} b={B!} />
+        <h2 className="pt-2 text-base font-semibold tracking-tight">Side by side</h2>
         <Card><CardBody className="overflow-x-auto"><table className="w-full text-sm" data-testid="compare-totals"><thead><tr className="text-left text-xs text-muted"><th className="py-1 font-medium">Measure</th><th className="font-medium">A · {c.a.name}</th><th className="font-medium">B · {c.b.name}</th></tr></thead>
           <tbody>{[{ label: "coverage", a: pct(c.coverage.a), b: pct(c.coverage.b) }, ...c.totals].map((t) => <tr key={t.label} className="border-t border-line"><td className="py-1.5 capitalize text-muted">{t.label}</td><td className="tabular-nums">{t.a}</td><td className="tabular-nums">{t.b}</td></tr>)}</tbody></table></CardBody></Card>
         <Sets title="Stack" d={c.stack} extra={<Drift rows={c.stack.versionDiffs} />} />

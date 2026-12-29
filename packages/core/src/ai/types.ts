@@ -147,3 +147,12 @@ export async function collect(stream: AsyncIterable<ChatEvent>): Promise<ChatRes
   r.ms = Date.now() - started;
   return r;
 }
+
+/** An image attached to a chat message. `data` is raw base64 (a `data:` URL is accepted and stripped). */
+export interface ImageAttachment { name?: string; mediaType: string; data: string }
+
+/** Plain string when there are no images; otherwise a text part followed by one image part per attachment. */
+export function userContent(text: string, images?: ImageAttachment[]): string | Part[] {
+  if (!images?.length) return text;
+  return [{ type: "text", text }, ...images.map((im): Part => { const m = /^data:([^;,]+);base64,(.*)$/s.exec(im.data); return { type: "image", mediaType: m?.[1] ?? im.mediaType, data: m?.[2] ?? im.data }; })];
+}

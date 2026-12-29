@@ -5,9 +5,10 @@
  * works offline in the browser; identifiers are split (camelCase, snake_case, paths) so code and URLs match plain words.
  */
 import type { Investigation } from "../schema";
+import { packageOf, packagePassages } from "../analyze/package/summary";
 import { untrusted } from "./untrusted";
 
-export interface Chunk { id: string; kind: "evidence" | "page" | "file" | "endpoint" | "feature" | "finding"; label: string; text: string }
+export interface Chunk { id: string; kind: "evidence" | "page" | "file" | "endpoint" | "feature" | "finding" | "app"; label: string; text: string }
 
 const STOP = new Set("a an and are as at be by do does for from has have how i in is it its of on or that the this to was what when where which who why with you your can there their them".split(" "));
 
@@ -46,6 +47,7 @@ export function investigationChunks(inv: Investigation): Chunk[] {
   for (const e of inv.endpoints) c.push({ id: `${e.method ?? "?"} ${e.url}`, kind: "endpoint", label: `${e.kind} ${e.method ?? "?"} ${e.url}`, text: `${e.kind} ${e.method ?? ""} ${e.url} found in ${e.foundIn} ${e.evidence}` });
   for (const f of inv.features) c.push({ id: f.id, kind: "feature", label: `${f.name} [${f.provenance}]`, text: `${f.name} ${f.category} ${f.description} ${f.files.join(" ")} ${JSON.stringify(f.spec).slice(0, 1_500)}` });
   for (const f of inv.findings) c.push({ id: f.id, kind: "finding", label: `${f.severity} ${f.area}: ${f.title}`, text: `${f.title} ${f.area} ${f.detail}` });
+  const app = packageOf(inv); if (app) for (const [i, x] of packagePassages(app).entries()) c.push({ id: `app:${i}`, kind: "app", ...x });
   return c;
 }
 
@@ -99,7 +101,7 @@ export function relevantContext(inv: Investigation, question: string, o: { budge
 }
 
 /** The Investigation Detail tab that shows a chunk of each kind, for deep links from cross-investigation search. */
-export const CHUNK_TAB: Record<Chunk["kind"], string> = { evidence: "evidence", page: "pages", file: "files", endpoint: "apis", feature: "features", finding: "findings" };
+export const CHUNK_TAB: Record<Chunk["kind"], string> = { evidence: "evidence", page: "pages", file: "files", endpoint: "apis", feature: "features", finding: "findings", app: "app" };
 
 export interface CrossHit { investigationId: string; investigationName: string; kind: Chunk["kind"]; chunkId: string; label: string; snippet: string; score: number }
 

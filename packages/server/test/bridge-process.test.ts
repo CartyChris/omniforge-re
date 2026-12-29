@@ -113,13 +113,13 @@ describe("git", () => {
   it("'commit all' never commits credential-style files (.env, keys, .npmrc) and says what it left out", async () => {
     const dir = fs.mkdtempSync(path.join(tmp, "sec-"));
     await gitInit(dir);
-    fs.mkdirSync(path.join(dir, "sub")); fs.writeFileSync(path.join(dir, "a.ts"), "export {}\n"); fs.writeFileSync(path.join(dir, ".env"), "TOKEN=hunter2-value\n"); fs.writeFileSync(path.join(dir, "sub/id_rsa"), "PRIVATE"); fs.writeFileSync(path.join(dir, ".env.example"), "TOKEN=\n");
+    fs.mkdirSync(path.join(dir, "sub")); fs.writeFileSync(path.join(dir, "a.ts"), "export {}\n"); fs.writeFileSync(path.join(dir, ".env"), "TOKEN=hunter2-value\n"); fs.writeFileSync(path.join(dir, "sub/id_rsa"), "PRIVATE"); fs.writeFileSync(path.join(dir, "sub/tls.key"), "PRIVATE"); fs.writeFileSync(path.join(dir, "key.ts"), "export {}\n"); fs.writeFileSync(path.join(dir, ".env.example"), "TOKEN=\n");
     const c = await gitCommitAll(dir, "init");
     expect(c.ok).toBe(true);
-    expect(c.ok && c.excluded.sort()).toEqual([".env", "sub/id_rsa"]);
+    expect(c.ok && c.excluded.sort()).toEqual([".env", "sub/id_rsa", "sub/tls.key"]);
     const tracked = execSync("git ls-tree -r --name-only HEAD", { cwd: dir, encoding: "utf8" }).split("\n").filter(Boolean).sort();
-    expect(tracked).toEqual([".env.example", "a.ts"]); // example files are fine; real secrets are not
-    expect(await gitStatus(dir)).toMatchObject({ isRepo: true, changes: [{ status: "??", path: ".env" }, { status: "??", path: "sub/id_rsa" }] });
+    expect(tracked).toEqual([".env.example", "a.ts", "key.ts"]); // example files are fine; real secrets are not
+    expect(await gitStatus(dir)).toMatchObject({ isRepo: true, changes: [{ status: "??", path: ".env" }, { status: "??", path: "sub/id_rsa" }, { status: "??", path: "sub/tls.key" }] });
     const only = fs.mkdtempSync(path.join(tmp, "sec2-")); await gitInit(only); fs.writeFileSync(path.join(only, ".env"), "X=1");
     expect(await gitCommitAll(only, "x")).toMatchObject({ ok: false, message: expect.stringMatching(/left out because they look like secrets/) });
   });

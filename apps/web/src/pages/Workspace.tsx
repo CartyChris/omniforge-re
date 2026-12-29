@@ -75,7 +75,8 @@ export default function Workspace() {
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // clipped here: Monaco's popups wait below the editor until they have a place, and a page scrollbar for them would resize the editor again
+    <div className="flex h-full min-h-0 flex-col lg:overflow-clip">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/60 px-3 py-2">
         <CodeXml className="size-4 text-muted" />
         <div className="w-48 max-w-full"><Select label="Workspace source" value={src.kind === "local" ? `local:${src.rootId}` : "browser"} onValueChange={(v) => { if (v === "browser") setSrc({ kind: "browser" }); else { const r = roots.find((x) => `local:${x.id}` === v); if (r) setSrc({ kind: "local", rootId: r.id, label: r.label }); } }} options={[{ value: "browser", label: `${project?.name ?? "Project"} (browser)` }, ...roots.map((r) => ({ value: `local:${r.id}`, label: `${r.label} (on this Mac)` }))]} /></div>

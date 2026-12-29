@@ -1,0 +1,11 @@
+{
+  "title": "Parcel tracker",
+  "header": "Parcel tracker, draft 3",
+  "sections": [
+    { "level": 1, "heading": "1. Scope", "paragraphs": ["The tracker shows customers where a parcel is. It replaces the paper form that couriers fill in at the door, and it must keep working when the courier has no signal.", "Questions go to the office; the public notes are at the address below."], "link": { "text": "Public notes", "url": "https://example.com/notes?lang=en" } },
+    { "level": 1, "heading": "2. Sign in", "items": ["FR-1 The app must sign couriers in with a badge number and a code.", "FR-2 The app shall lock an account after five wrong codes.", "FR-3 The app should remember the badge number on the same phone."] },
+    { "level": 2, "heading": "2.1 Acceptance criteria", "items": ["Given a locked account, when the right code is typed, then the app still refuses it.", "The sixth attempt shows the office phone number."] },
+    { "level": 1, "heading": "3. Parcel service", "paragraphs": ["As a customer, I want to see the last scan so that I can plan my day.", "The service must answer GET /v1/parcels/{id} within 300 milliseconds. A new scan is sent with POST /v1/scans and must carry the time, the place and the badge number of the courier who made it."], "table": [["Field", "Type", "Rule"], ["id", "text", "12 letters"], ["place", "text", "required"], ["time", "date", "UTC only"]] },
+    { "level": 1, "heading": "4. Later", "paragraphs": ["Maps are out of scope for the first release. They may follow in spring."] }
+  ]
+}

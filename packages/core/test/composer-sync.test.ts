@@ -6,11 +6,11 @@ import { ENV_KEY_PRESETS, maskSecret, presetForEnvKey, summarizeSync } from "../
 import { PRESETS, configFromPreset, createProvider } from "../src/ai/registry";
 import { ollamaDirectModelName, isOllamaCloud } from "../src/ai/providers/ollama";
 import { openAIChatUsable } from "../src/ai/providers/openai";
-import { singleChatRequest, userContent } from "../src/ai/orchestrator";
+import { singleChatRequest } from "../src/ai/orchestrator";
 import { toOpenAIMessages } from "../src/ai/providers/openai";
 import { toAnthropicMessages } from "../src/ai/providers/anthropic";
 import { toOllamaMessages } from "../src/ai/providers/ollama";
-import { collect } from "../src/ai/types";
+import { collect, userContent } from "../src/ai/types";
 
 type Call = { url: string; init: RequestInit };
 function recorder(responder: (url: string, init: RequestInit) => Response) {

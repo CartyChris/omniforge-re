@@ -5,6 +5,8 @@
  */
 import type { Feature, Investigation } from "../schema.js";
 
+export * from "./changes.js"; // what changed on one target over time
+
 export interface SetDiff { onlyA: string[]; onlyB: string[]; both: string[]; overlap: number }
 export interface FeatureMatch { a: Feature; b: Feature; how: "same-name" | "similar-name" }
 export interface InvestigationComparison {

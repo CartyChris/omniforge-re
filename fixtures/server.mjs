@@ -29,6 +29,11 @@ export const PAGES = {
   // Not linked from anywhere (Binary Lab tests target it directly): loads a real WebAssembly module and links a native download.
   "/wasm-app": page("Wasm app", `<p>Runs WebAssembly</p><script src="/static/wasm-loader.js"></script><a href="/downloads/hello-x64.exe">Download for Windows</a>`),
 };
+// Not linked from anywhere: a page that changes between two analyses of it. GET /__watch?v=1 or ?v=2 picks which version is served.
+const WATCH = {
+  1: page("Plans", `<h2>Pro</h2><p>Pro costs $10 a month</p><p>Cancel by phone</p>`),
+  2: page("Plans", `<h2>Pro</h2><p>Pro costs $12 a month</p><p>Cancel online</p><form action="/api/subscribe" method="post"><label for="m">Email</label><input id="m" name="email" type="email" required><button>Subscribe</button></form>`),
+};
 const BIN = (f) => fs.readFileSync(new URL("../packages/core/test/fixtures/binary/" + f, import.meta.url));
 
 const JS = `import React from "react";
@@ -49,7 +54,7 @@ const MAP = JSON.stringify({
 const CSS = `:root{--brand:#3366ff;--r:8px}body{font-family:Inter,sans-serif;color:#111}@media (prefers-color-scheme: dark){body{background:#000}}@font-face{font-family:Inter;src:url(/static/inter.woff2)}.hero{background:url(/static/hero.png)}`;
 
 export function createFixture() {
-  const hits = [];
+  const hits = []; let watch = 1;
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://x");
     hits.push(url.pathname);
@@ -73,6 +78,8 @@ export function createFixture() {
     if (url.pathname === "/downloads/hello-x64.exe") return send(200, "application/octet-stream", BIN("hello-x64.exe"));
     if (url.pathname === "/admin/blocked.wasm") return send(200, "application/wasm", BIN("module.wasm"));
     if (url.pathname === "/sw.js") return send(200, "application/javascript", "self.addEventListener('install',()=>{});");
+    if (url.pathname === "/__watch") { watch = url.searchParams.get("v") === "2" ? 2 : 1; return send(200, "text/plain", String(watch)); }
+    if (url.pathname === "/watch") return send(200, "text/html; charset=utf-8", WATCH[watch]);
     const p = PAGES[url.pathname];
     if (p) return send(200, "text/html; charset=utf-8", p, { "x-powered-by": "Express", "set-cookie": ["sid=abc123; HttpOnly", "pref=dark; Secure; SameSite=Lax"] });
     return send(404, "text/html", "<h1>Not found</h1>");
