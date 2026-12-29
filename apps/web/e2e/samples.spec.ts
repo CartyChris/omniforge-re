@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
-import { noErrors, prepare, underProductionCsp } from "./helpers";
+import { animationsDone, noErrors, prepare, underProductionCsp } from "./helpers";
 import { layoutProblems, SIZES } from "./layout";
 
 /** One press on Analyze: the normal analysis runs and its result opens by itself, with no question asked first. */
@@ -10,7 +10,8 @@ async function trySample(page: Page, label: string) {
   await expect(page).toHaveURL(/#\/investigations\/[^?]+\?tab=/, { timeout: 60_000 });
 }
 const onASmallPhone = async (page: Page) => { await page.setViewportSize(SIZES["small phone"]); await page.waitForTimeout(200); expect(await layoutProblems(page)).toEqual([]); await page.setViewportSize(SIZES.laptop); };
-const accessible = async (page: Page, selector: string) => { const axe = await new AxeBuilder({ page }).include(selector).withTags(["wcag2a", "wcag2aa"]).analyze(); expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes[0]?.target}`), "a11y").toEqual([]); };
+/** Colours are measured once the page has faded in (.animate-in): half-way there, any text is too faint. */
+const accessible = async (page: Page, selector: string) => { await expect(page.locator(selector)).toBeVisible(); await animationsDone(page); const axe = await new AxeBuilder({ page }).include(selector).withTags(["wcag2a", "wcag2aa"]).analyze(); expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes[0]?.target}`), "a11y").toEqual([]); };
 
 test("Android sample: the App tab says what it is, may do, is opened by, is built with and is signed by", async ({ page }) => {
   test.setTimeout(120_000); const errors = await prepare(page); await underProductionCsp(page); await page.goto("/#/analyze");
