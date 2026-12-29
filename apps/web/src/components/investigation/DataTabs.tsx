@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, lazy, Suspense, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { BookmarkPlus, BookmarkCheck, ChevronRight, Copy, FileCode2, Hammer, Search, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +10,8 @@ import { Badge, Button, Card, CardBody, CardHeader, CardTitle, CopyButton, Empty
 import { Dialog, DialogContent } from "@/components/ui/overlay";
 import { ConfidenceBar, KindBadge } from "@/components/domain/bits";
 import { EvidenceChips, useEvidence } from "./EvidenceLink";
+
+const ReadableNames = lazy(() => import("./ReadableNames")); // the parser and rename engine load with the first file opened
 
 const SEV = { high: "bad", medium: "warn", low: "info", info: "neutral" } as const;
 const statusColor = (s: number) => (s >= 200 && s < 300 ? "text-ok" : s >= 300 && s < 400 ? "text-info" : "text-bad");
@@ -125,6 +127,7 @@ export function FilesTab({ inv }: { inv: Investigation }) {
         <Card className="max-h-[65dvh] overflow-auto"><ul className="divide-y divide-line">{rows.slice(0, n).map((f) => <li key={f.path}><button onClick={() => setSel(f)} className={cn("flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] transition hover:bg-elevated", sel?.path === f.path && "bg-accent-soft")}><FileCode2 className="size-4 shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate font-mono text-xs" title={f.path}>{f.path}</span><Badge tone={PROV[f.provenance]}>{f.provenance}</Badge></button></li>)}</ul><More n={n} total={rows.length} onMore={() => setN(n + 150)} /></Card>
         <Card className="min-h-64 overflow-hidden">{!sel ? <EmptyState title="Select a file" body="Recovered files are exact originals from public source maps; reconstructed files are rebuilt and may differ from the author's source." /> : <>
           <CardHeader><div className="min-w-0"><div className="truncate font-mono text-xs">{sel.path}</div><div className="mt-1 flex flex-wrap gap-2 text-xs text-muted"><Badge tone={PROV[sel.provenance]}>{sel.provenance}</Badge>{sel.redacted?.length ? <Badge tone="warn" title="Secret-shaped values are never stored">{sel.redacted[0] === "har-capture-not-stored" ? "capture not stored" : `redacted: ${sel.redacted.join(", ")}`}</Badge> : null}<span>{sel.language}</span><span>{fmtNum(sel.lines)} lines</span><span>{fmtBytes(sel.bytes)}</span></div></div>{sel.content !== undefined && <Button size="xs" variant="ghost" icon={<Copy className="size-3.5" />} onClick={() => navigator.clipboard?.writeText(sel.content!).then(() => toast.success("Copied"))}>Copy</Button>}</CardHeader>
+          <Suspense fallback={null}><ReadableNames key={sel.path} inv={inv} file={sel} onSaved={setSel} /></Suspense>
           {sel.content === undefined ? <p className="p-4 text-[13px] text-muted">{sel.redacted?.[0] === "har-capture-not-stored" ? "HAR captures contain cookies, tokens and bodies, so the file is analysed but never stored. " : "Content isn't stored (binary or very large). "}SHA-256 {sel.hash}</p> : <pre className="max-h-[60dvh] overflow-auto p-4 font-mono text-xs leading-relaxed"><code>{sel.content.length > 200_000 ? sel.content.slice(0, 200_000) + "\n… (preview truncated; copy to workspace for the full file)" : sel.content}</code></pre>}
           <div className="border-t border-line px-4 py-2 text-[11px] text-faint">Origin: {sel.origin}</div></>}</Card>
       </div>
