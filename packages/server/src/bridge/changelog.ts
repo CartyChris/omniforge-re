@@ -38,7 +38,7 @@ export function backupFiles(files: string[]): { dir: string; saved: string[] } {
  * put back when one copy fails; either way the change is recorded.
  */
 export function restoreBackup(dir: string): string[] {
-  const files = fs.readdirSync(dir).filter((n) => n.endsWith(".origin")).map((f) => ({ origin: fs.readFileSync(path.join(dir, f), "utf8"), src: path.join(dir, f.replace(/\.origin$/, "")) })).filter((f) => fs.existsSync(f.src));
+  const files = fs.readdirSync(dir).filter((n) => n.endsWith(".origin")).sort().map((f) => ({ origin: fs.readFileSync(path.join(dir, f), "utf8"), src: path.join(dir, f.replace(/\.origin$/, "")) })).filter((f) => fs.existsSync(f.src));
   fs.mkdirSync(home(), { recursive: true });
   const aside = fs.mkdtempSync(path.join(home(), "restore-"));
   const undo: (() => void)[] = []; let stuck = false;
