@@ -1,6 +1,6 @@
 /**
- * Persistent analysis report: the 20 sections required by the spec, every
- * finding linked to evidence ids, unknowns stated explicitly.
+ * Persistent analysis report: the 20 sections required by the spec (and one
+ * more for an app package), every finding linked to evidence ids, unknowns stated explicitly.
  * Imported material is untrusted → every value is escaped for its output format.
  */
 import { strToU8, zipSync } from "fflate";
@@ -8,6 +8,7 @@ import type { Evidence, EvidenceKind, Finding, Investigation } from "../schema.j
 import { formatBytes } from "../util/index.js";
 import { safeEntryPath } from "../analyze/archive.js";
 import { pageKey } from "../crawl/sitemap.js";
+import { packageOf, packageTitle, SDK_CATEGORY, signedBy, type PackageList, type PackageSummary } from "../analyze/package/summary.js";
 import { apiKitFiles } from "./apikit/index.js";
 
 export interface ReportSection {
@@ -77,6 +78,23 @@ export function recommendations(inv: Investigation): string[] {
   return rec;
 }
 
+/** What an app package is, may do, is opened by, is built with and is signed by, each with the file it was read from. */
+function appSection(p: PackageSummary, inv: Investigation): string {
+  const part = <T>(key: PackageList, title: string, head: string[], rows: T[], cells: (x: T) => (string | number | undefined)[], max = 100, left = p.left?.[key] ?? 0) => {
+    const more = Math.max(0, rows.length - max) + left;
+    return `**${title}**\n\n${table(head, rows.slice(0, max).map(cells))}${more ? `\n… ${more} more not listed here.\n` : ""}\n`;
+  };
+  const open = p.entryPoints.filter((x) => x.exposed);
+  return `**${mdEsc(packageTitle(p))}** — ${mdEsc(p.label)}. Everything here was read from the package's own files; the app was not run.\n\n` +
+    part("facts", "Identity", ["What", "Value", "Read from"], p.facts, (f) => [f.label, f.value, f.source]) +
+    (!p.permissions.length ? `**What it can access**\n\n${mdEsc(inv.coverage.checks.find((c) => c.id === "package-permissions")?.detail ?? "No permission was found")}.\n\n` : part("permissions", "What it can access (listed means that it may ask, not that it does)", ["Permission", "In plain words", "Sensitive", "The app's own reason", "Read from"], p.permissions, (x) => [x.name, x.meaning, x.risk === "sensitive" ? "yes" : "", x.reason ?? "", x.source])) +
+    part("entryPoints", "Who can open it from outside", ["Entry point", "Kind", "Detail", "Read from"], open, (x) => [x.name, x.kind.replace("-", " "), x.detail, x.source], 100, open.length < p.entryPoints.length ? 0 : undefined) + // the open ones come first, so none of them was left out when others are here
+    part("sdks", "What it is built with", ["Library", "Kind", "Version", "Confidence", "Found by"], p.sdks, (s) => [s.name, SDK_CATEGORY[s.category], s.version ?? "unknown", s.confidence, s.source]) +
+    part("signing", "Signed by (read, not verified)", ["Scheme", "Signer", "Read from"], p.signing, (s) => [s.scheme, signedBy(s), s.source]) +
+    (p.codeTree.length ? part("codeTree", "Code by package", ["Package", "Classes"], p.codeTree, (c) => [c.name, c.classes], 20) : "") +
+    (p.limitations.length ? `**What could not be read**\n\n${p.limitations.map((l) => `- ${mdEsc(l)}`).join("\n")}\n` : "");
+}
+
 export function buildSections(inv: Investigation): ReportSection[] {
   const ok = inv.pages.filter((p) => p.status >= 200 && p.status < 400);
   const evBy = (k: EvidenceKind) => inv.evidence.filter((e) => e.kind === k);
@@ -84,12 +102,13 @@ export function buildSections(inv: Investigation): ReportSection[] {
   for (const a of inv.assets) assetsByKind[a.kind] = (assetsByKind[a.kind] ?? 0) + 1;
   const totalBytes = inv.assets.reduce((n, a) => n + (a.bytes ?? 0), 0) + inv.pages.reduce((n, p) => n + p.bytes, 0);
   const sec = (n: number, id: string, title: string, md: string): ReportSection => ({ n, id, title, md });
-  const out: ReportSection[] = [];
+  const out: ReportSection[] = []; const app = packageOf(inv);
 
   out.push(sec(1, "overview", "Executive application overview",
     `**${mdEsc(inv.name)}** — ${ok.length} page(s), ${inv.assets.length} asset(s), ${inv.technologies.length} technolog${inv.technologies.length === 1 ? "y" : "ies"}, ${inv.features.length} feature(s), ${inv.evidence.length} evidence record(s).\n\n` +
     `Status: \`${inv.status}\` · Coverage: **${Math.round(inv.coverage.score * 100)}%** of applicable checks (see section 19) · Fetched ≈ ${formatBytes(totalBytes)}.\n\n` +
     (inv.summary ? `> **AI-written summary** (model output, not evidence):\n> ${inv.summary.split("\n").map(mdEsc).join("\n> ")}\n\n` : "") +
+    (app ? "This is an app package: see section 21 for its identity, permissions, entry points, libraries and signature.\n\n" : "") +
     `Headline stack: ${inv.technologies.filter((t) => t.confidence >= 0.8).slice(0, 8).map((t) => mdEsc(`${t.name}${t.version ? " " + t.version : ""}`)).join(", ") || "_none detected with high confidence_"}.\n`));
 
   out.push(sec(2, "scope", "Input sources and analysis scope",
@@ -154,6 +173,7 @@ export function buildSections(inv: Investigation): ReportSection[] {
     (inv.questions.length ? "\n**Unresolved questions**\n" + inv.questions.map((q) => `- ${mdEsc(q)}`).join("\n") + "\n" : "")));
 
   out.push(sec(20, "recommendations", "Reconstruction recommendations", recommendations(inv).map((r) => `- ${r}`).join("\n") + "\n"));
+  if (app) out.push(sec(21, "app", "App package", appSection(app, inv)));
   return out;
 }
 
