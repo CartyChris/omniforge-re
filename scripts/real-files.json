@@ -21,7 +21,7 @@
       "expect": {"type": "deb", "facts": {"id": "hello", "version": "2.10-2ubuntu4", "architecture": "amd64"}, "limitation": "Zstandard"} },
     {"id": "setuptools.src.rpm", "kind": "package", "licence": "PSF or ZPL", "url": "https://files.pythonhosted.org/packages/1e/b7/a4639da3c762e3162b23b439ed8d91076499464dce2f35e4826d1e2b3559/setuptools-0.6c11-1.src.rpm", "sha256": "90910d56c99159563080625c82d95d4c9b1c38c18fdddd2a88e75332e23c6ec1",
       "expect": {"type": "rpm", "facts": {"id": "setuptools", "version": "0.6c11-1", "architecture": "noarch"}} },
-    {"id": "Newtonsoft.Json.nupkg", "kind": "package", "licence": "MIT", "url": "https://api.nuget.org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg", "sha256": null,
+    {"id": "Newtonsoft.Json.nupkg", "kind": "package", "licence": "MIT", "url": "https://api.nuget.org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg", "sha256": "872fc189e638ab1056555b03aaa38f68bcb54286e221aa646eb1129babf63c77",
       "expect": {"type": "nuget", "facts": {"id": "Newtonsoft.Json", "version": "13.0.3"}} },
     {"id": "two-column paper.pdf", "kind": "document", "licence": "test data of an MIT package", "url": "https://registry.npmjs.org/pdf-parse/-/pdf-parse-1.1.1.tgz", "sha256": "ebca13fce97da77fd529f570188aee0fa696d00aac335914cef87d62ac2ac1b1", "inner": "package/test/data/01-valid.pdf",
       "expect": {"type": "pdf", "units": 14, "sentences": ["Dynamic languages such as JavaScript are more difficult to compile than statically typed ones.", "Representation-Based Just-In-time Specialization and the Psyco Prototype for Python."]} },
