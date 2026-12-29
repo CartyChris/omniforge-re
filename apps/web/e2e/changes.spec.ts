@@ -23,7 +23,7 @@ test("analyse a site again: the earlier run is kept and the Changes tab says wha
   const items = page.getByTestId("change-item");
   await expect(items.first()).toContainText("Price text changed on /watch: $10 → $12");
   await expect(items.filter({ hasText: "New form on /watch: POST /api/subscribe" })).toBeVisible();
-  await expect(items.filter({ hasText: "Text changed on /watch" })).toBeVisible();
+  await expect(items.filter({ hasText: /Text changed on \/watch/ })).toBeVisible(); // a pattern minds the case: "Price text changed on /watch" is another item
   await expect(page.getByTestId("changes-summary")).toContainText(/changes?: 1 price/);
   // evidence of both runs opens from the item
   await items.first().getByRole("button", { name: /evidence/ }).click();

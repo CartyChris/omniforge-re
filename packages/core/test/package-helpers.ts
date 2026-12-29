@@ -6,8 +6,8 @@ export const concat = (...parts: Uint8Array[]): Uint8Array => { const out = new 
 export const le32 = (...v: number[]) => { const b = new Uint8Array(v.length * 4); const d = new DataView(b.buffer); v.forEach((x, i) => d.setUint32(i * 4, x, true)); return b; };
 export const be32 = (...v: number[]) => { const b = new Uint8Array(v.length * 4); const d = new DataView(b.buffer); v.forEach((x, i) => d.setUint32(i * 4, x, false)); return b; };
 
-export function asarRaw(files: Record<string, unknown>, body: Uint8Array): Uint8Array {
-  const json = strToU8(JSON.stringify({ files })); const pad = (4 - (json.length % 4)) % 4;
+export function asarRaw(files: Record<string, unknown> | string, body: Uint8Array): Uint8Array {
+  const json = strToU8(typeof files === "string" ? files : JSON.stringify({ files })); const pad = (4 - (json.length % 4)) % 4;
   return concat(le32(4, json.length + pad + 8, json.length + pad + 4, json.length), json, new Uint8Array(pad), body);
 }
 export function asar(files: Record<string, string | Uint8Array>): Uint8Array {

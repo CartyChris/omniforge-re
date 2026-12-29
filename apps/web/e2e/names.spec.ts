@@ -27,7 +27,7 @@ test("Files: short names become readable by rules, then with a model that only s
   await page.getByRole("button", { name: /large\.min\.js/ }).click();
   await page.getByRole("button", { name: "Make names readable" }).click();
   await expect(page.getByText(/variables renamed\. Checked: only names changed/)).toBeVisible({ timeout: 60_000 });
-  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click(); // a toast on screen has a "Close toast" button
 
   await page.getByRole("button", { name: /app\.min\.js/ }).click();
   await page.getByRole("button", { name: "Make names readable" }).click();

@@ -23,7 +23,7 @@ async function offline(page: Page, answer: (path: string) => Buffer | null = () 
     const u = route.request().url(); const body = u.startsWith(`${HOSTED}/`) ? answer(decodeURIComponent(new URL(u).pathname.slice(1))) : null; asked.push(u);
     return body ? route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "content-type": "application/octet-stream" }, body }) : route.abort();
   });
-  const errors = await prepare(page); return { asked, failed, errors };
+  const errors = await prepare(page, {}, true); return { asked, failed, errors };
 }
 const fromBuild = (p: string) => { const f = path.resolve(DIST, p); return f.startsWith(DIST + path.sep) && fs.existsSync(f) ? fs.readFileSync(f) : null; };
 const out = (page: Page) => page.getByTestId("runner-output");

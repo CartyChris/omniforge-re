@@ -33,9 +33,9 @@ describe("asar", () => {
     expect(readAsarFiles(a, { maxTotal: 13 }).files.map((f) => f.path)).toEqual(["a", "b"]);
   });
   it("does not follow folders without end", () => {
-    let node: any = { files: { "x.js": { size: 1, offset: "0" } } };
-    for (let i = 0; i < 3000; i++) node = { files: { d: node } };
-    expect(parseAsar(asarRaw(node.files, strToU8("1"))).entries).toEqual([]);
+    // Written as text: JSON.stringify recurses, and runs out of stack at this depth under Node. JSON.parse, which the reader uses, does not.
+    const depth = 3000, file = '"x.js":{"size":1,"offset":"0"}';
+    expect(parseAsar(asarRaw('{"files":{"d":'.repeat(depth) + `{"files":{${file}}}` + "}}".repeat(depth), strToU8("1"))).entries).toEqual([]);
   });
   it("answers damaged files with an ArchiveError or a list, never anything else", () => {
     fuzz(asar({ "main.js": "console.log(1)", "a/b.json": "{}" }), (b) => { if (isAsar(b)) readAsarFiles(b); }, "ArchiveError");
