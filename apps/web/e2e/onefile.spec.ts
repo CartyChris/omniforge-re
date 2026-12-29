@@ -69,6 +69,11 @@ test("from disk, with no network: a ZIP is analysed in a worker, with the gramma
   expect(asked).toEqual([]); noErrors(errors);
 });
 
+test("from disk, with no network: a sample is inside the file and opens its result", async ({ page }) => {
+  test.setTimeout(180_000); const { asked, errors } = await offline(page); await page.goto(at("/analyze")); await page.getByRole("group", { name: "Samples to try" }).getByRole("button", { name: "Android app" }).click();
+  await expect(page.getByRole("heading", { name: "Pocket Garden 1.2.0" })).toBeVisible({ timeout: 90_000 }); expect(asked).toEqual([]); noErrors(errors);
+});
+
 test("from disk, with no network: Binary Lab disassembles a program in its worker", async ({ page }) => {
   test.setTimeout(120_000); const { asked, errors } = await offline(page); await page.goto(at("/binary"));
   await page.getByTestId("binary-file").setInputFiles(path.resolve(DIST, "../../../packages/core/test/fixtures/binary/hello-x86_64.elf")); await expect(page.getByTestId("bin-arch")).toHaveText("x86_64", { timeout: 60_000 });

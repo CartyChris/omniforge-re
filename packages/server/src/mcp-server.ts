@@ -12,14 +12,14 @@
  * Tools with an output schema return `structuredContent` (plus the same JSON as text) to clients that negotiated 2025-06-18; older
  * clients get the text only and no output schemas.
  */
-import { REBUILD_MODES, STACKS, STACK_TAGS, changesMarkdown, fetchRepoSnapshot, findStack, investigate, investigateSource, isStackTag, listStacks, parseRepoRef, rebuildInstruction, renderMarkdown, searchInvestigations, siteBrief, stackReference, toCycloneDX, toMockServer, toOpenApi, toPostman, toSarif, toTsClient, unknownStackMessage, untrusted, validateUrl, whatChanged, BlockedUrlError, type Investigation, type RebuildMode, type RepoRef, type StructureExtractor } from "@omniforge/core";
+import { REBUILD_MODES, STACKS, STACK_TAGS, changesMarkdown, fetchRepoSnapshot, findStack, investigate, investigateSource, isStackTag, listStacks, packageOf, packagePassages, parseRepoRef, rebuildInstruction, renderMarkdown, searchInvestigations, siteBrief, stackReference, toCycloneDX, toMockServer, toOpenApi, toPostman, toSarif, toTsClient, unknownStackMessage, untrusted, validateUrl, whatChanged, BlockedUrlError, type Investigation, type RebuildMode, type RepoRef, type StructureExtractor } from "@omniforge/core";
 import { nodeStructureExtractor } from "@omniforge/structure/node";
 import { nodeNet, type NodeNet } from "./net.js";
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 /** The first protocol version with tool output schemas and `structuredContent`. */
 const STRUCTURED_SINCE = "2025-06-18";
-const SECTIONS = ["overview", "pages", "content", "features", "endpoints", "technologies", "findings", "dependencies", "design", "limitations", "files"] as const;
+const SECTIONS = ["overview", "pages", "content", "features", "endpoints", "technologies", "findings", "dependencies", "design", "limitations", "files", "app"] as const;
 const MAX_KEPT = 20;
 const EXPORT_FORMATS = ["cyclonedx", "sarif", "markdown", "json", "openapi", "postman", "typescript-client", "mock-server"] as const;
 const MAX_EXPORT = 200_000;
@@ -124,6 +124,7 @@ function section(inv: Investigation, name: (typeof SECTIONS)[number]): string {
     case "design": return inv.designTokens ? `colors: ${inv.designTokens.colors.slice(0, 12).map((c) => c.value).join(", ")}\nfonts: ${inv.designTokens.fonts.map((f) => f.value).join(", ")}\nvariables: ${Object.entries(inv.designTokens.variables).slice(0, 30).map(([k, v]) => `${k}:${v}`).join("; ")}` : "No design tokens were extracted.";
     case "limitations": return inv.limitations.join("\n") || "None recorded.";
     case "files": return inv.files.length ? `${inv.files.length} source file(s)${inv.files.length > 300 ? ", first 300" : ""}:\n` + inv.files.slice(0, 300).map((f) => `${f.path} (${f.language}, ${f.lines} lines)`).join("\n") : "No source files were analysed (a website analysis has pages instead; see the pages section).";
+    case "app": { const p = packageOf(inv); return p ? packagePassages(p).map((x) => `${x.label}\n${x.text}`).join("\n\n") : "This is not the analysis of an app package."; }
   }
 }
 

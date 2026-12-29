@@ -13,6 +13,7 @@ import { mdEsc } from "../report/report.js";
 import { lineDiff } from "../trace/journal.js";
 import { formatBytes } from "../util/index.js";
 import { redactForStorage } from "../util/redact.js";
+import { packageOf, permissionsRead, SDK_CATEGORY, type PackageSummary } from "./package/summary.js";
 
 /* ------------------------------ the same target ------------------------------ */
 
@@ -87,7 +88,7 @@ export function together(investigations: readonly Investigation[]): Investigatio
 
 /* ------------------------------ the report ------------------------------ */
 
-export const CHANGE_AREAS = ["permission", "price", "advisory", "finding", "third-party", "endpoint", "page", "form", "navigation", "text", "meta", "technology", "dependency", "feature", "route", "design", "asset", "file"] as const;
+export const CHANGE_AREAS = ["permission", "app", "price", "advisory", "finding", "third-party", "endpoint", "page", "form", "navigation", "text", "meta", "technology", "dependency", "feature", "route", "design", "asset", "file"] as const;
 export type ChangeArea = (typeof CHANGE_AREAS)[number];
 export type ChangeLevel = "high" | "medium" | "low" | "info";
 export interface ChangeLine { kind: "+" | "-" | " "; text: string }
@@ -327,12 +328,14 @@ const sev = (s: string) => SEV[s] ?? SEV.info!;
 const SENSITIVE = /CAMERA|RECORD_AUDIO|LOCATION|CONTACTS|SMS|CALL_LOG|PHONE|STORAGE|CALENDAR|SENSORS|SYSTEM_ALERT|INSTALL_PACKAGES|ACCESSIBILITY|Camera|Microphone|Location|Contacts|Photo|Calendars|Health|Tracking|debugger|nativeMessaging|<all_urls>/;
 const SOCIAL = /^(?:og|twitter):/;
 const LABEL: Record<ChangeArea, [string, string]> = {
-  permission: ["permission", "permissions"], price: ["price", "prices"], advisory: ["advisory", "advisories"], finding: ["finding", "findings"], "third-party": ["third-party service", "third-party services"], endpoint: ["endpoint", "endpoints"], page: ["page", "pages"],
+  permission: ["permission", "permissions"], app: ["app detail", "app details"], price: ["price", "prices"], advisory: ["advisory", "advisories"], finding: ["finding", "findings"], "third-party": ["third-party service", "third-party services"], endpoint: ["endpoint", "endpoints"], page: ["page", "pages"],
   form: ["form", "forms"], navigation: ["navigation change", "navigation changes"], text: ["text", "texts"], meta: ["title or description", "titles or descriptions"], technology: ["technology", "technologies"], dependency: ["dependency", "dependencies"], feature: ["feature", "features"], route: ["route", "routes"], design: ["design change", "design changes"], asset: ["asset change", "asset changes"], file: ["file change", "file changes"],
 };
 export const changeAreaLabel = (a: ChangeArea, n = 2) => LABEL[a][n === 1 ? 0 : 1];
 
 const group = <T>(xs: T[], key: (x: T) => string): Map<string, T[]> => { const m = new Map<string, T[]>(); for (const x of xs) { const k = key(x); const at = m.get(k); if (at) at.push(x); else m.set(k, [x]); } return m; };
+/** What an app package says of itself that is worth telling when it differs: how much it matters, by the parsers' fact keys. */
+const APP_FACTS: Record<string, number> = { version: 58, versionCode: 14, build: 14, minSdk: 56, minOs: 56, minBrowser: 50, minEditor: 50, requiresPython: 50, javaVersion: 50, targetSdk: 46, targetFramework: 46, sdk: 30 };
 const major = (v: string) => /\d+/.exec(v)?.[0];
 
 /** What is different between two analyses, heaviest first. For one target the order of the arguments does not matter: the older run comes first. */
@@ -351,6 +354,9 @@ export function whatChanged(x: Investigation, y: Investigation): ChangeReport {
     for (const [k, fs] of ys) if (!xs.has(k)) { const f = fs[0]!; if (!looked(b, a, fs.flatMap((g) => o.src(b, g)), false)) { withheld++; continue; } items.push({ area, action: "added", weight: w(f, true), text: said("added", noun, o.name?.(k, f) ?? k), ea: o.ev(b, f) }); }
     for (const [k, fs] of xs) if (!ys.has(k)) { const f = fs[0]!; if (!looked(a, b, fs.flatMap((g) => o.src(a, g)), true)) { withheld++; continue; } items.push({ area, action: "removed", weight: w(f, false), text: said("removed", noun, o.name?.(k, f) ?? k, o.gone), eb: o.ev(a, f) }); }
   };
+
+  /* the structure of an app package. Without one in both runs (older saved ones) their evidence is compared instead */
+  const ka = packageOf(a.inv), kb = packageOf(b.inv); const apps = ka && kb && !a.web && !b.web ? new Map<View, PackageSummary>([[a, ka], [b, kb]]) : undefined; const app = (v: View) => apps!.get(v)!;
 
   /* pages, and what is on the pages both runs read */
   const onPages = new Map<string, { pages: string[]; eb: string[]; ea: string[]; make: (where: string, n: number) => Omit<ChangeItem, "level" | "evidence" | "pages"> }>();
@@ -440,7 +446,30 @@ export function whatChanged(x: Investigation, y: Investigation): ChangeReport {
   facts("third-party", "third-party service", group(list(a.inv.thirdParties), (p) => str(p.host, 300)), group(list(b.inv.thirdParties), (p) => str(p.host, 300)), { weight: [70, 45], src: (v, p) => party(v, str(p.host, 300)).map((source) => ({ source })), ev: (v, p) => party(v, str(p.host, 300)).flatMap((u) => v.evBySource.get(u) ?? []).slice(0, 3) });
   const routes = (v: View, eps: Map<string, unknown>) => group(list(v.inv.routes).filter((r) => (r.via === "bundle" || r.via === "file-system" || r.via === "code") && !v.pages.has(str(r.route)) && ![...["", "GET ", "POST ", "PUT ", "PATCH ", "DELETE "]].some((m) => eps.has(m + str(r.route)))), (r) => str(r.route, 500));
   facts("route", "route in the code", routes(a, ea), routes(b, eb), { weight: [34, 28], src: (_, r) => [{ source: str(r.source).replace(/:\d+$/, "") }], ev: () => [] });
-  facts("feature", "feature", group(list(a.inv.features), (f) => str(f.name, 200).toLowerCase()), group(list(b.inv.features), (f) => str(f.name, 200).toLowerCase()), { weight: [33, 29], src: (v, f) => sources(v, f.evidence), ev: evOf, name: (_, f) => `${str(f.name, 200)} (inferred)`, gone: "no longer detected" });
+  const features = (v: View) => group(list(v.inv.features).filter((f) => !apps || f.category !== "App package"), (f) => str(f.name, 200).toLowerCase()); // those only sum up the structure, which is compared itself
+  facts("feature", "feature", features(a), features(b), { weight: [33, 29], src: (v, f) => sources(v, f.evidence), ev: evOf, name: (_, f) => `${str(f.name, 200)} (inferred)`, gone: "no longer detected" });
+
+  /* an app package: what its own files state */
+  const records = new Map([a, b].map((v) => [v, apps ? list(v.inv.evidence, 20_000).filter((e) => /^app-p(?:ackage|ermission)$/.test(str(e.method, 200))) : []]));
+  /** The merge step's record of what the summary says, found by its source and first words. */
+  const proof = (v: View, source: string, says: string) => { const from = source.replace(/…$/, ""); return ids(records.get(v)!.find((x) => str(x.source).startsWith(from) && str(x.summary).startsWith(says))?.id); };
+  const libs = new Set(apps ? [a, b].flatMap((v) => app(v).sdks.map((s) => s.name.toLowerCase())) : []);
+  if (apps) {
+    for (const [key, weight] of Object.entries(APP_FACTS)) {
+      const [f, g] = [a, b].map((v) => app(v).facts.find((x) => x.key === key)); if (!f && !g || f?.value === g?.value) continue;
+      if (!f || !g) { if (!permissionsRead(app(f ? b : a)) || app(f ? b : a).left?.facts) { withheld++; continue; } } // the file that states it was not read there
+      const label = (g ?? f)!.label; const eb = f && proof(a, f.source, `${f.label}: `), ea = g && proof(b, g.source, `${g.label}: `);
+      items.push({ area: "app", action: !f ? "added" : !g ? "removed" : "changed", weight, text: f && g ? `${label} ${W}: ${f.value} → ${g.value}` : over ? `${label} is ${g ? "now stated" : "no longer stated"}: ${(g ?? f)!.value}` : said(g ? "added" : "removed", label, (g ?? f)!.value), before: f?.value, after: g?.value, eb, ea });
+    }
+    for (const [from, to, action] of [[b, a, "added"], [a, b, "removed"]] as const) for (const s of app(from).sdks) {
+      const same = (x: { name: string }) => str(x.name, 200).toLowerCase() === s.name.toLowerCase(); const other = app(to).sdks.find(same); const id = proof(from, s.source, s.name);
+      if (other) { if (action === "added" && s.version && other.version && s.version !== other.version) items.push({ area: "technology", action: "changed", weight: major(other.version) !== major(s.version) ? 52 : 30, text: `${s.name} ${over ? "changed version" : "has different versions"}: ${other.version} → ${s.version}`, before: other.version, after: s.version, eb: proof(to, other.source, other.name), ea: id }); continue; }
+      if (list(to.inv.technologies).some(same)) continue; // found there in another way
+      if (!to.complete || app(to).left?.sdks || !(app(to).sdks.length || app(to).codeTree.length)) { withheld++; continue; }
+      const watches = /^(?:ads|analytics)$/.test(s.category), what = `${SDK_CATEGORY[s.category]}; found by ${s.source}`;
+      items.push({ area: "technology", action, weight: action === "added" ? (watches ? 72 : 48) : 40, text: said(action, "built-in library", `${s.name}${s.version ? ` ${s.version}` : ""}`, "no longer found"), ...(action === "added" ? { after: what, ea: id } : { before: what, eb: id }) });
+    }
+  }
 
   /* technologies and dependencies */
   const upgraded = new Set<string>();
@@ -450,7 +479,7 @@ export function whatChanged(x: Investigation, y: Investigation): ChangeReport {
       upgraded.add(k); items.push({ area, action: "changed", weight: major(v[0]!) !== major(u[0]!) ? w[0] : w[1], text: `${name(fs[0]!)} ${over ? "changed version" : "has different versions"}: ${names(v, 3)} → ${names(u, 3)}`, before: v.join(", "), after: u.join(", "), eb: ev(gs[0]!), ea: ev(fs[0]!) });
     }
   };
-  const tech = (v: View) => group(list(v.inv.technologies), (x) => str(x.name, 200).toLowerCase()); const ta = tech(a), tb = tech(b);
+  const tech = (v: View) => group(list(v.inv.technologies).filter((x) => !libs.has(str(x.name, 200).toLowerCase())), (x) => str(x.name, 200).toLowerCase()); const ta = tech(a), tb = tech(b);
   facts("technology", "technology", ta, tb, { weight: [48, 40], src: (v, x) => sources(v, x.evidence), ev: evOf, name: (_, x) => `${str(x.name, 200)}${x.version ? ` ${str(x.version, 80)}` : ""}`, gone: "no longer detected" });
   drift("technology", ta, tb, (x) => str(x.name, 200), [52, 30], (x) => ids(x.evidence));
   const deps = (v: View) => group(list(v.inv.dependencies, 20_000), (d) => `${str(d.ecosystem, 40)}:${str(d.name, 300).toLowerCase()}`); const da = deps(a), db = deps(b); const dname = (d: { name: string; ecosystem: string }) => `${str(d.name, 300)} (${str(d.ecosystem, 40)})`;
@@ -486,10 +515,13 @@ export function whatChanged(x: Investigation, y: Investigation): ChangeReport {
     for (const e of evidence) { scan(`${str(e.summary)} ${str(e.snippet)} ${str(e.source)}`, ids(e.id)); if (/permission/i.test(str(e.method, 200)) && !/\.permission\.|UsageDescription/.test(str(e.summary))) add(str(e.summary).split(/[:—(]/)[0]!.replace(/^permission\s+/i, "").trim(), ids(e.id)); }
     return out;
   };
-  const pa = permissions(a), pb = permissions(b); const told = new Set<string>();
+  const summed = apps && !ka!.left?.permissions && !kb!.left?.permissions; const risky = new Set<string>(); // a list that was cut says nothing about what is missing from it
+  const stated = (v: View) => new Map(app(v).permissions.map((x) => { means.set(x.name, x.meaning); if (x.risk === "sensitive") risky.add(x.name); return [x.name, proof(v, x.source, x.name)]; }));
+  const pa = summed ? stated(a) : permissions(a), pb = summed ? stated(b) : permissions(b); const told = new Set<string>();
+  const saw = (v: View) => v.complete && (!apps || permissionsRead(app(v)));
   if (!a.web && !b.web) {
-    for (const [p, ev] of pb) if (!pa.has(p)) { if (!a.complete) { withheld++; continue; } told.add(p); items.push({ area: "permission", action: "added", weight: SENSITIVE.test(p) ? 95 : 64, text: said("added", "permission", p), after: means.get(p) || undefined, ea: ev }); }
-    for (const [p, ev] of pa) if (!pb.has(p)) { if (!b.complete) { withheld++; continue; } told.add(p); items.push({ area: "permission", action: "removed", weight: 44, text: said("removed", "permission", p), before: means.get(p) || undefined, eb: ev }); }
+    for (const [p, ev] of pb) if (!pa.has(p)) { told.add(p); if (!saw(a)) { withheld++; continue; } items.push({ area: "permission", action: "added", weight: risky.has(p) || SENSITIVE.test(p) ? 95 : 64, text: said("added", "permission", p), after: means.get(p) || undefined, ea: ev }); }
+    for (const [p, ev] of pa) if (!pb.has(p)) { told.add(p); if (!saw(b)) { withheld++; continue; } items.push({ area: "permission", action: "removed", weight: 44, text: said("removed", "permission", p), before: means.get(p) || undefined, eb: ev }); }
   }
 
   /* findings, matched by what they say */

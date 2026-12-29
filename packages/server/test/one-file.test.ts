@@ -46,6 +46,7 @@ const dist = (): Map<string, Uint8Array | string> => new Map<string, Uint8Array 
   ["runtimes/pyodide/1.2.3/pyodide.asm.mjs", `export default 7`], ["runtimes/pyodide/1.2.3/pyodide.asm.wasm", Buffer.from("0061736d", "hex")],
   ["runtimes/sqljs/1.0.0/sql.wasm", Buffer.from("0061736d01", "hex")],
   ["tree-sitter/tree-sitter-go.wasm", Buffer.from("0061736d02", "hex")],
+  ["samples/garden.apk", Buffer.from("PK garden")],
   ["linux/bzImage", Buffer.from("kernel")], ["linux/NOTICE.txt", "notice"],
   ["portable.html", "<p>the small one</p>"], ["omniforge-full.html", "an older run"],
 ]);
@@ -106,7 +107,7 @@ describe("packing a build into one file", () => {
   });
 
   it("embeds the small engines and lists the large ones with the SHA-256 and size they must have", () => {
-    expect(blocks(html).filter((b) => b.kind === "file").map((b) => b.name).sort()).toEqual(["assets/regex.worker-FFFFFFFF.js", "assets/v86-GGGGGGGG.wasm", "runtimes/sqljs/1.0.0/sql.wasm", "tree-sitter/tree-sitter-go.wasm"]);
+    expect(blocks(html).filter((b) => b.kind === "file").map((b) => b.name).sort()).toEqual(["assets/regex.worker-FFFFFFFF.js", "assets/v86-GGGGGGGG.wasm", "runtimes/sqljs/1.0.0/sql.wasm", "samples/garden.apk", "tree-sitter/tree-sitter-go.wasm"]);
     expect(info(html).remote).toEqual({
       "assets/kernel-HHHHHHHH.wasm": [sha(KERNEL), KERNEL.length, "application/wasm"], "linux/bzImage": [sha("kernel"), 6, "application/octet-stream"],
       "runtimes/pyodide/1.2.3/pyodide.asm.mjs": [sha("export default 7"), 16, "text/javascript"], "runtimes/pyodide/1.2.3/pyodide.asm.wasm": [sha(Buffer.from("0061736d", "hex")), 4, "application/wasm"],

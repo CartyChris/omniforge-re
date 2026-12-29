@@ -18,6 +18,7 @@ import { DEFAULT_NESTED_BYTES, keepNested, parseJson, plural, textOf } from "./s
 import { emptyPackage, type PackageAnalysis, type PackageKind, type PackageOptions } from "./types.js";
 
 export * from "./types.js";
+export * from "./summary.js";
 export { mergePackageAnalysis, redactPackage } from "./merge.js";
 export { isAsar, parseAsar, readAsarFiles, type AsarEntry } from "./asar.js";
 

@@ -3,7 +3,7 @@ import { PassThrough } from "node:stream";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gzipSync, strToU8 } from "fflate";
-import { STACK_TAGS, STACKS, investigate, type Investigation, type StackPreset } from "@omniforge/core";
+import { STACK_TAGS, STACKS, emptyPackage, investigate, investigateSource, type Investigation, type StackPreset } from "@omniforge/core";
 // @ts-expect-error plain ESM fixture shared with core tests and e2e
 import { createFixture } from "../../../fixtures/server.mjs";
 import { createMcpServer, serveMcpStdio } from "../src/mcp-server";
@@ -131,6 +131,12 @@ describe("investigations, sections and rebuild briefs (real crawl of the fixture
     }
     const unknown = await call(s, "get_investigation", { id: "inv_missing" }); expect(unknown.isError).toBe(true);
     expect((await call(s, "get_investigation", { id, section: "secrets" })).isError).toBe(true);
+    expect(body(await call(s, "get_investigation", { id, section: "app" }))).toContain("not the analysis of an app package");
+  });
+  it("section app: what an app package is, may do and is opened by, fenced as untrusted", async () => {
+    const p = emptyPackage("android", "Android app (APK)"); p.name = "Garden"; p.permissions.push({ name: "android.permission.CAMERA", meaning: "Take photos and record video", risk: "sensitive", source: "AndroidManifest.xml" }); p.entryPoints.push({ kind: "deep-link", name: "garden://plant", exposed: true, source: "AndroidManifest.xml" });
+    const inv = await investigateSource("garden.apk", [], { package: p }); const s = createMcpServer({ allowPrivate: true, investigate: (async () => inv) as never }); await call(s, "analyze_url", { url: base + "/" });
+    const r = body(await call(s, "get_investigation", { id: inv.id, section: "app" })); expect(r).toContain("Android app (APK): Garden"); expect(r).toContain("The app may: Take photos and record video. Sensitive."); expect(r).toContain("garden://plant\ndeep link, can be opened from outside the app."); expect(r).toMatch(/untrusted/i);
   });
   it("search_investigations ranks hits across analyses, fenced as untrusted, and validates its arguments", async () => {
     const r = await call(s, "search_investigations", { query: "widget", k: 3 }); expect(r.isError).toBeUndefined();

@@ -5,6 +5,7 @@
  * project exported from one can be imported into the other.
  */
 import { z } from "zod";
+import type { PackageSummary } from "./analyze/package/summary.js";
 
 export const SCHEMA_VERSION = 1 as const;
 
@@ -321,6 +322,8 @@ export interface Investigation {
   /** Third-party hosts contacted by pages/assets, with what they were loaded for. */
   thirdParties?: { host: string; kinds: string[]; count: number }[];
   envVars?: { name: string; files: string[] }[];
+  /** The app, when one app package was analysed: a capped, redacted summary. Read it through `packageOf`. Absent in investigations saved by older versions. */
+  package?: PackageSummary;
   /** Functions, classes, methods… parsed from source in any supported language (see analyze/structure.ts). */
   symbols?: { name: string; kind: string; file: string; line: number; language: string; container?: string }[];
   summary?: string; // optional AI-written overview (labelled as such in UI)

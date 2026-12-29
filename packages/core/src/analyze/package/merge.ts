@@ -5,17 +5,13 @@ import { redactForStorage, redactSecrets } from "../../util/redact.js";
 import { redactUrl } from "../artifacts.js";
 import { mergeTechnologies } from "../fingerprint.js";
 import { clip, plural } from "./shared.js";
-import type { PackageAnalysis, PackageKind, PackageSdk } from "./types.js";
+import { PACKAGE_IDENTITY as IDENTITY, SDK_CATEGORY as CATEGORY, summarizePackage } from "./summary.js";
+import type { PackageAnalysis, PackageKind } from "./types.js";
 
 const MAX_ENDPOINTS = 1000, MAX_LISTED = 40, MAX_GRAPH = 60;
-const CATEGORY: Record<PackageSdk["category"], string> = {
-  framework: "App framework", language: "Language", analytics: "Analytics", ads: "Advertising", "crash-reporting": "Error monitoring", payments: "Payments", auth: "Authentication", networking: "Networking", database: "Database", push: "Push messages",
-  maps: "Maps", media: "Media", ui: "UI library", "game-engine": "Game engine", ai: "AI", security: "Security", other: "Library",
-};
 const CONFIDENCE = { high: 0.95, medium: 0.75, low: 0.5 } as const;
 /** Package types whose platform keeps a list of what the app may do. */
 const HAS_PERMISSIONS = new Set<PackageKind>(["android", "ios", "macos", "chrome-extension", "firefox-extension"]);
-const IDENTITY = new Set(["id", "bundleId", "package", "name", "version"]);
 /** Addresses that name a format, a licence or a standard: written in files, never contacted. */
 const NOT_CONTACTED = /^https?:\/\/(?:schemas?\.[\w.-]+|(?:www\.)?w3\.org|ns\.adobe\.com|xmlpull\.org|json-schema\.org|purl\.org|(?:www\.)?opensource\.org|creativecommons\.org|java\.sun\.com|javax\.xml\.XMLConstants|xml\.org\/sax|apache\.org\/xml\/(?:features|properties)|xmlns\.\w+\.\w+|(?:www\.)?apache\.org\/licenses|xml\.apache\.org|maven\.apache\.org\/(?:POM|xsd|SETTINGS)|(?:www\.)?apple\.com\/DTDs|(?:www\.)?gnu\.org\/licenses|(?:www\.)?slf4j\.org\/codes|(?:www\.)?example\.(?:com|org|net))(?:[/:?#]|$)/i;
 
@@ -112,7 +108,7 @@ export function mergePackageAnalysis(base: Investigation, read: PackageAnalysis)
   const edges: GraphEdge[] = shown.map((x) => ({ id: `${root}->classes:${x.name}`, source: root, target: `classes:${x.name}`, type: "contains" }));
 
   return {
-    ...base, technologies: mergeTechnologies([base.technologies, technologies]), features: [...features, ...base.features], findings: [...findings, ...base.findings], evidence: [...base.evidence, ...evidence],
+    ...base, package: summarizePackage(add), technologies: mergeTechnologies([base.technologies, technologies]), features: [...features, ...base.features], findings: [...findings, ...base.findings], evidence: [...base.evidence, ...evidence],
     endpoints: [...endpoints, ...base.endpoints], dependencies: [...base.dependencies, ...dependencies], thirdParties: hosts.size ? [...hosts.values()] : base.thirdParties,
     graph: { nodes: [...base.graph.nodes, ...nodes], edges: [...base.graph.edges, ...edges] }, coverage: { score: coverageScore(allChecks), checks: allChecks },
     limitations: [...add.limitations.slice(0, 40), ...(dropped ? [`${dropped} more addresses were found than are listed (${MAX_ENDPOINTS}).`] : []), ...base.limitations],
