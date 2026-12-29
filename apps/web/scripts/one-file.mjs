@@ -238,6 +238,8 @@ export function oneFileWorker(scope, runtime, load) {
   let started = false; const early = [];
   const first = (e) => {
     e.stopImmediatePropagation(); if (started) { early.push(e); return; } started = true;
+    // the code was written for a module worker: there importScripts exists but always throws, which is how Pyodide tells the two apart
+    scope.importScripts = () => { throw new TypeError("Module scripts don't support importScripts()."); };
     runtime(scope, e.data.state);
     load(scope.URL.createObjectURL(e.data.code)).then(
       () => { scope.removeEventListener("message", first); for (const m of early) scope.dispatchEvent(new MessageEvent("message", { data: m.data, ports: [...m.ports] })); },

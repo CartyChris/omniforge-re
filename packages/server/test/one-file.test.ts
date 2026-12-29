@@ -227,9 +227,9 @@ describe("workers in the one file", () => {
     const c = s.URL.createObjectURL(new Blob(["y"], { type: "text/javascript" })); new s.Worker(c); expect(workers[1]!.url).toBe(c); expect(workers[1]!.sent).toEqual([]);
   });
   it("inside the worker: the files are there, and messages that came early arrive once, in order, after the code is ready", async () => {
-    const t = new EventTarget() as any; const { s, made } = scope(async () => { throw new Error("network"); }); Object.assign(t, s, { Worker: undefined }); const got: unknown[] = [];
+    const t = new EventTarget() as any; const { s, made } = scope(async () => { throw new Error("network"); }); Object.assign(t, s, { Worker: undefined, importScripts: () => {} }); const got: unknown[] = [];
     let ready!: () => void; const loaded: string[] = [];
-    oneFileWorker(t, oneFileRuntime, (u: string) => { loaded.push(u); t.addEventListener("message", (e: MessageEvent) => got.push(e.data)); return new Promise<void>((r) => (ready = r)); });
+    oneFileWorker(t, oneFileRuntime, (u: string) => { loaded.push(u); expect(() => t.importScripts("data:text/javascript,")).toThrow(TypeError); /* as in a module worker: Pyodide refuses to run in any other */ t.addEventListener("message", (e: MessageEvent) => got.push(e.data)); return new Promise<void>((r) => (ready = r)); });
     const send = (data: unknown) => t.dispatchEvent(new MessageEvent("message", { data }));
     send({ code: new Blob(["worker code"], { type: "text/javascript" }), state: state({ alias: { "blob:null/parent": "assets/a.wasm" } }) }); send("one"); send("two"); expect(got).toEqual([]);
     ready(); await new Promise((r) => setTimeout(r, 0)); expect(got).toEqual(["one", "two"]); send("three"); expect(got).toEqual(["one", "two", "three"]);
