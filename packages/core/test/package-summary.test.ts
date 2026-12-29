@@ -103,7 +103,8 @@ describe("comparing two versions of an app", () => {
   });
   it("a list that was cut does not make the rest look new or gone", () => {
     const many = (n: number) => (p: PackageAnalysis) => { for (let i = 0; i < n; i++) p.sdks.push({ name: `Lib ${i}`, category: "other", confidence: "high", source: "classes.dex" }); };
-    expect(texts(two(all(id, has("AdLib")), all(id, many(PACKAGE_CAPS.sdks + 1), has("AdLib"))), "technology").some((t) => t.includes("AdLib"))).toBe(false);
+    const r = two(all(id, has("AdLib"), many(600)), all(id, many(600), has("AdLib"))); // last in the second: past the cap, and past the 500 technologies that are listed
+    expect(texts(r).filter((t) => t.includes("AdLib"))).toEqual([]); expect(r.limits.join()).toMatch(/found only where one of the runs did not look/);
     const grants = (n: number) => (p: PackageAnalysis) => { for (let i = 0; i < n; i++) p.permissions.push({ name: `x.permission.P${i}`, meaning: "m", risk: "normal", source: "AndroidManifest.xml" }); };
     expect(texts(two(all(id, grants(PACKAGE_CAPS.permissions + 5)), all(id, grants(PACKAGE_CAPS.permissions + 4))), "permission")).toEqual([`Permission gone: x.permission.P${PACKAGE_CAPS.permissions + 4}`]); // from the evidence, which has them all
   });

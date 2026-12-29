@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Download, Hammer, Wand2, MoreHorizontal, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { earlierVersions, type Investigation } from "@omniforge/core";
+import { earlierVersions, packageOf, type Investigation } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { markFeaturesOpened } from "@/lib/workflow";
 import { analyzeWebsites } from "@/lib/analyze";
@@ -12,6 +12,7 @@ import { Badge, Button, EmptyState } from "@/components/ui/primitives";
 import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSep, DropdownTrigger, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlay";
 import { CoverageRing, StatusBadge } from "@/components/domain/bits";
 import { EvidenceProvider } from "@/components/investigation/EvidenceLink";
+import { AppTab } from "@/components/investigation/AppTab";
 import { OverviewTab } from "@/components/investigation/OverviewTab";
 import { GraphTab } from "@/components/investigation/GraphTab";
 import { ApisTab, DepsTab, EvidenceTab, FeaturesTab, FilesTab, FindingsTab, PagesTab, StackTab } from "@/components/investigation/DataTabs";
@@ -27,14 +28,16 @@ export default function InvestigationDetail() {
   const [params, setParams] = useSearchParams();
   const inv = useMemo(() => (project?.investigations as unknown as Investigation[] | undefined)?.find((i) => i.id === id), [project, id]);
   const earlier = useMemo(() => (inv && inv.status !== "running" ? earlierVersions(inv, project!.investigations as unknown as Investigation[]) : []), [inv, project]);
+  const app = useMemo(() => (inv ? !!packageOf(inv) : false), [inv]);
   const [confirmDelete, setConfirmDelete] = useState(false); const [busy, setBusy] = useState(false);
-  const wanted = params.get("tab") ?? "overview"; const tab = wanted === "changes" && !earlier.length ? "overview" : wanted;
+  const wanted = params.get("tab") ?? "overview"; const tab = (wanted === "changes" && !earlier.length) || (wanted === "app" && !app) ? "overview" : wanted;
   const setTab = (t: string) => setParams({ tab: t }, { replace: true });
   useEffect(() => { if (tab === "features" && inv) markFeaturesOpened(); }, [tab, inv]);
   if (!inv) return <div className="mx-auto max-w-3xl p-6"><EmptyState title="Investigation not found" body="It may belong to another project, or it was deleted." action={<Link to="/investigations"><Button variant="primary">All investigations</Button></Link>} /></div>;
   const web = inv.pages.length > 0;
   const tabs: { id: string; label: string; count?: number; show?: boolean }[] = [
     { id: "overview", label: "Overview" },
+    { id: "app", label: "App", show: app },
     { id: "changes", label: "Changes", show: earlier.length > 0 },
     { id: "insights", label: "Insights" },
     { id: "pages", label: "Pages", count: inv.pages.length, show: web },
@@ -80,6 +83,7 @@ export default function InvestigationDetail() {
           <TabsList className="-mx-4 px-4 sm:mx-0 sm:px-0">{tabs.filter((t) => t.show !== false).map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}{t.count !== undefined && <Badge className="ml-1.5">{t.count}</Badge>}</TabsTrigger>)}</TabsList>
           <div className="pt-4">
             <TabsContent value="overview"><OverviewTab inv={inv} go={setTab} /></TabsContent>
+            <TabsContent value="app"><AppTab inv={inv} /></TabsContent>
             <TabsContent value="changes">{earlier.length > 0 && <ChangesTab inv={inv} earlier={earlier} />}</TabsContent>
             <TabsContent value="insights"><InsightsTab inv={inv} /></TabsContent>
             <TabsContent value="pages"><PagesTab inv={inv} /></TabsContent>

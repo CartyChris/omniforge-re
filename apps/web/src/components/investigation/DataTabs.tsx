@@ -15,10 +15,10 @@ const ReadableNames = lazy(() => import("./ReadableNames")); // the parser and r
 
 const SEV = { high: "bad", medium: "warn", low: "info", info: "neutral" } as const;
 const statusColor = (s: number) => (s >= 200 && s < 300 ? "text-ok" : s >= 300 && s < 400 ? "text-info" : "text-bad");
-function Filter({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+export function Filter({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return <div className="relative w-full max-w-xs"><Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-faint" /><Input className="pl-8" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} /></div>;
 }
-const More = ({ n, total, onMore }: { n: number; total: number; onMore: () => void }) => (n < total ? <div className="flex justify-center p-3"><Button size="sm" variant="ghost" onClick={onMore}>Show {Math.min(100, total - n)} more ({total - n} left)</Button></div> : null);
+export const More = ({ n, total, onMore }: { n: number; total: number; onMore: () => void }) => (n < total ? <div className="flex justify-center p-3"><Button size="sm" variant="ghost" onClick={onMore}>Show {Math.min(100, total - n)} more ({total - n} left)</Button></div> : null);
 
 /* ------------------------------ Pages ------------------------------ */
 export function PagesTab({ inv }: { inv: Investigation }) {
