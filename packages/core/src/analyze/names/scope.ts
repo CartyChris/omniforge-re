@@ -9,7 +9,7 @@
  */
 import { parseProgram, type ParserName } from "../parse-program.js";
 
-export const NAMES_LIMITS = { chars: 1_500_000, depth: 500, work: 6_000_000 } as const;
+export const NAMES_LIMITS = { chars: 1_500_000, depth: 500, work: 6_000_000, /** The renamed copy, which is read again to check it: longer names make it larger than the original. */ checked: 4_500_000 } as const;
 
 export class NamesError extends Error {
   constructor(readonly code: "too-large" | "syntax" | "unsupported" | "too-complex", message: string) { super(message); this.name = "NamesError"; }
@@ -109,8 +109,8 @@ interface Decl { kind: BindingKind; exported?: boolean }
 interface Frame { n: AstNode; s: Scope; d?: Decl }
 
 /** `parsed` is for a tree that was already made from exactly this code. */
-export function analyzeNames(code: string, parsed?: Parsed): NameProgram {
-  if (code.length > NAMES_LIMITS.chars) throw new NamesError("too-large", `This file has ${code.length.toLocaleString("en")} characters. The limit for renaming is ${NAMES_LIMITS.chars.toLocaleString("en")}.`);
+export function analyzeNames(code: string, parsed?: Parsed, chars: number = NAMES_LIMITS.chars): NameProgram {
+  if (code.length > chars) throw new NamesError("too-large", `This file has ${code.length.toLocaleString("en")} characters. The limit for renaming is ${chars.toLocaleString("en")}.`);
   const { ast, parser, module } = parsed ?? parse(code);
   const scopes: Scope[] = []; const bindings: Binding[] = []; const sites: Site[] = [];
   const hoisted: { name: string; block: Scope; binding: Binding }[] = []; // functions declared in a block of sloppy code

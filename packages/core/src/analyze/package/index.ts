@@ -43,7 +43,7 @@ function bySignature(name: string, b: Uint8Array, opts: PackageOptions): Reading
     const left = keepNested(p, entries, budget) + skipped.length; if (left) p.limitations.push(`${plural(left, "file")} skipped by the size limits.`);
     return p;
   }];
-  if (isDeb(b)) return ["deb", "Debian package (.deb)", () => { const { analysis, files } = analyzeDeb(b, opts); return withElectron(analysis, name, files, opts); }];
+  if (isDeb(b)) return ["deb", "Debian package (.deb)", () => { const { analysis, files } = analyzeDeb(b, opts, name); return withElectron(analysis, name, files, opts); }];
   if (isRpm(b)) return ["rpm", "RPM package (.rpm)", () => analyzeRpm(b)];
   if (isAppImage(b)) return ["appimage", "AppImage", () => analyzeAppImage(name, b)];
   if (isFlatpak(b) || isSnap(name, b)) return ["appimage", "Linux app bundle", () => analyzeSnapOrFlatpak(name, isFlatpak(b))];

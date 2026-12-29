@@ -49,6 +49,7 @@ export function analyzePython(name: string, bytes: Uint8Array, entries: ArchiveE
     for (const u of [get("home-page"), ...(m.get("project-url") ?? []).slice(0, 20).map((x) => x.split(",").pop()!.trim())]) if (u) p.urls.push({ url: u, source: src("Project-URL") });
     for (const line of (m.get("requires-dist") ?? []).slice(0, 2000)) { const q = parseRequirement(line); if (q) addDependency(p, { name: q.name, version: q.version, ecosystem: "pypi", source: `${src("Requires-Dist")}${q.marker ? `; only when ${clip(q.marker, 120)}` : ""}` }); }
   }
+  if (!p.dependencies.length) requiresTxt(p, entries);
   const wheelFile = entries.find((e) => /^[^/]+\.dist-info\/WHEEL$/.test(e.path)); if (wheelFile) addFact(p, "tags", "Runs on", parseMetadata(textOf(wheelFile.data)).get("tag")?.join(", "), `${wheelFile.path} (Tag)`);
 
   const ep = entries.find((e) => /^(?:[^/]+\.dist-info|EGG-INFO|[^/]+\/[^/]+\.egg-info)\/entry_points\.txt$/.test(e.path)); let section = "";
@@ -70,6 +71,15 @@ export function analyzePython(name: string, bytes: Uint8Array, entries: ArchiveE
   if (pyc.length && !py.length) p.limitations.push("Only compiled .pyc files are inside; they were not decompiled, so the code itself is not analysed.");
   if (native.length) p.limitations.push(`${plural(native.length, "native module")} ${native.length === 1 ? "is" : "are"} machine code and not analysed here; open ${native.length === 1 ? "it" : "them"} in Binary Lab.`);
   return p;
+}
+
+/** Where older eggs and source packages list what they need: one requirement a line, in sections named `[extra]`, `[extra:condition]` or `[:condition]`. */
+function requiresTxt(p: PackageAnalysis, entries: ArchiveEntry[]): void {
+  const file = entries.find((e) => /^(?:EGG-INFO|(?:[^/]+\/){0,3}[^/]+\.egg-info)\/requires\.txt$/.test(e.path)); if (!file) return; let when = "";
+  for (const line of textOf(file.data, 200_000).split(/\r?\n/).slice(0, 2000)) {
+    const s = /^\[([^\]:]{0,100})(?::([^\]]{1,300}))?\]/.exec(line); if (s) { when = [s[1] && `extra == "${s[1]}"`, s[2]].filter(Boolean).join(" and "); continue; }
+    const q = line.trim() && !line.startsWith("#") ? parseRequirement(line) : null; if (q) addDependency(p, { name: q.name, version: q.version, ecosystem: "pypi", source: `${file.path}${when ? `; only when ${clip(when, 120)}` : ""}` });
+  }
 }
 
 /** A lone .pyc file, or null when it is not one. */

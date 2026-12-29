@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { loadOxc, oxcAvailable, setForceAcorn } from "../src/analyze/parse-program";
 import { isSafeIdentifier, renameBindings, verifySameProgram } from "../src/analyze/names/rename";
-import { analyzeNames, NamesError } from "../src/analyze/names/scope";
+import { analyzeNames, NAMES_LIMITS, NamesError } from "../src/analyze/names/scope";
 
 /** Rename by old name: every variable called `a` is asked to become map.a. */
 const byName = (code: string, map: Record<string, string>) => { const p = analyzeNames(code); return renameBindings(p, p.groups.filter((g) => Object.hasOwn(map, g.name)).map((g) => [g.id, map[g.name]!] as const)); };
@@ -222,4 +222,10 @@ describe.runIf(hasOxc)("with oxc-parser's syntax tree", () => {
       expect(renamed.code).toBe(renameBindings(viaAcorn, viaAcorn.groups.map((g) => [g.id, `v_${g.id}`] as const)).code);
     }
   });
+});
+
+it("checks a renamed file that grew past the size limit for the original", () => {
+  // just under the limit; the longer names make it larger, which used to fail the check
+  const one = "!function(){var a=1;return a+a+a+a+a+a+a+a}();\n", code = one + `/*${"x".repeat(NAMES_LIMITS.chars - one.length - 10)}*/`, r = byName(code, { a: "aMuchLongerName" });
+  expect(r.error).toBeUndefined(); expect(r.code.length).toBeGreaterThan(NAMES_LIMITS.chars); expect(() => analyzeNames(r.code)).toThrow(/limit for renaming is 1,500,000/);
 });

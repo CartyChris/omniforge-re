@@ -72,7 +72,7 @@ export function parseArsc(b: Uint8Array): ResourceTable {
     });
     packages.push(p);
   });
-  if (!packages.length) throw new ArscError("the resource table holds no package");
+  if (!packages.length && r.u32(8)) throw new ArscError("the resource table holds no package"); // a test APK without resources says 0 itself
 
   /** Offset of entry `i` in a chunk. */
   const locate = (c: TypeChunk, i: number): number | undefined => {
