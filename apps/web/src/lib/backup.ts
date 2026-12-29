@@ -10,7 +10,7 @@ import { requestApproval } from "./approvals";
 import { useApp, type ProjectIndexItem } from "./store";
 import { db, ls, unsavedKeys } from "./storage";
 import { flushJournal, journal } from "./trace";
-import { openSaveTarget, saveChunks, SaveCancelled } from "./saveFile";
+import { openSaveTarget, saveChunks } from "./saveFile";
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
 
@@ -69,7 +69,6 @@ export async function exportEverything(): Promise<{ projects: number; runs: numb
   let size: number;
   try { size = await saveChunks(target, zipChunks(backupEntries(w, { onProgress: (m) => toast.loading(m, { id }) }), { level: 1 })); }
   catch (e) {
-    if (e instanceof SaveCancelled) throw e;
     throw new Error(`The export stopped and no file was saved: ${(e as Error).message.replace(/\.$/, "")}.${w.left.length ? ` Not exported: ${some(w.left)}.` : ""} Nothing in this browser was changed.`);
   } finally { toast.dismiss(id); }
   if (w.missing.length) throw new Error(`Exported ${w.projects} project(s) and ${w.runs} recorded run(s), but these could not be read and are not in the file: ${w.missing.join(", ")}.`);
