@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { framePage, loadFramePage, oneFileVersion } from "@/lib/assets";
+import { afterResize } from "@/lib/editorLayout";
 import { applySafeArea, fitScale, screenSize, type Device, type Orientation } from "@/lib/devices";
 import { cn } from "@/lib/utils";
 
@@ -50,11 +51,12 @@ export function openInNewTab(html: string) {
  */
 export function DeviceFrame({ device, orientation = "portrait", zoom = "fit", html, children, reloadKey, onMessage, colorScheme, title }: { device: Device | null; orientation?: Orientation; zoom?: "fit" | number; html?: string; children?: ReactNode; reloadKey?: number; onMessage?: (m: PreviewMessage) => void; colorScheme?: "light" | "dark"; title?: string }) {
   const box = useRef<HTMLDivElement>(null); const [avail, setAvail] = useState({ w: 0, h: 0 });
+  const fit = !!device && zoom === "fit"; // a page that fills the pane, or has a fixed zoom, needs no measuring
   useLayoutEffect(() => {
-    const el = box.current; if (!el) return;
-    const ro = new ResizeObserver(() => setAvail({ w: el.clientWidth - 24, h: el.clientHeight - 24 })); ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    const el = box.current; if (!el || !fit) return;
+    const measure = () => setAvail({ w: el.clientWidth - 24, h: el.clientHeight - 24 }); measure();
+    return afterResize(el, measure);
+  }, [fit]);
   const doc = useMemo(() => (html === undefined ? undefined : applySafeArea(colorScheme ? html.replace(/<head[^>]*>/i, (h) => `${h}<meta name="color-scheme" content="${colorScheme}"><style>:root{color-scheme:${colorScheme}}</style>`) : html, device, orientation)), [html, device, orientation, colorScheme]);
   const screen = (content: ReactNode) => content;
   const body = doc !== undefined ? <RunnerFrame html={doc} reloadKey={reloadKey} onMessage={onMessage} colorScheme={colorScheme} title={title} /> : children;
