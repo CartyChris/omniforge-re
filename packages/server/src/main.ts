@@ -2,10 +2,14 @@
 /** Sidecar entry: `omniforge-bridge [--port N]` (or `omniforge-bridge mcp`). The desktop app reads the ready line on stdout. */
 import { startBridge } from "./bridge/server.js";
 
-// `omniforge-bridge mcp [--allow-private]`: serve OmniForge's read/plan tools to an MCP client over stdio instead of starting the bridge.
+// `omniforge-bridge mcp [--allow-private] [--allow-files <folder>]…`: serve OmniForge's read/plan tools to an MCP client over stdio instead of starting the bridge.
 if (process.argv[2] === "mcp") {
   const { serveMcpStdio } = await import("./mcp-server.js");
-  await serveMcpStdio({ version: process.env.OMNIFORGE_VERSION ?? "0.1.0", allowPrivate: process.argv.includes("--allow-private") });
+  const { AllowedFiles, allowFilesArgs } = await import("./allowed-files.js");
+  let files;
+  try { const folders = allowFilesArgs(process.argv); if (folders.length) files = await AllowedFiles.open(folders); }
+  catch (e) { console.error(`omniforge-bridge mcp: ${(e as Error).message}`); process.exit(2); }
+  await serveMcpStdio({ version: process.env.OMNIFORGE_VERSION ?? "0.1.0", allowPrivate: process.argv.includes("--allow-private"), files });
   process.exit(0);
 }
 
