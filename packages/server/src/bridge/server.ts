@@ -16,7 +16,7 @@ import { binreStatus, runDeepAnalysis, type DeepTool } from "./binre.js";
 import { HttpError, UserError, bytesToB64, err, json, readJson, sse } from "../http.js";
 import { BlockedUrlError, ProviderError, RightsError } from "@omniforge/core";
 import { AuthError, BridgeAuth, need, type Principal, type Scope, DANGEROUS_SCOPES } from "./auth.js";
-import { readChanges, restoreBackup, listBackups } from "./changelog.js";
+import { checkRestore, readChanges, restoreBackup, listBackups } from "./changelog.js";
 import { ADAPTERS, detectClis, probeCli, runCli, testCli } from "./clis.js";
 import { detectLocalRuntimes, detectTools, systemInfo } from "./detect.js";
 import { FsError, Roots, deleteFile, listTree, readText, snapshotFolder, writeText } from "./fsx.js";
@@ -324,7 +324,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
     if (is("POST", "/bridge/git/log")) { need(p, "git"); const b = await readJson(req, 2000); return json(await gitLog(root(b.root).path)); }
     if (is("POST", "/bridge/git/init")) { need(p, "git"); need(p, "fs:write"); const b = await readJson(req, 2000); if (!root(b.root).writable) throw new FsError(403, "Folder is read-only"); return json({ ok: await gitInit(root(b.root).path) }); }
     if (is("POST", "/bridge/git/commit")) { need(p, "git"); need(p, "fs:write"); const b = await readJson(req, 8000); if (!root(b.root).writable) throw new FsError(403, "Folder is read-only"); return json(await gitCommitAll(root(b.root).path, String(b.message ?? "Update"))); }
-    if (is("POST", "/bridge/git/checkout")) { need(p, "git"); need(p, "fs:write"); const b = await readJson(req, 2000); return json(await gitCheckout(root(b.root).path, String(b.branch), !!b.create)); }
+    if (is("POST", "/bridge/git/checkout")) { need(p, "git"); need(p, "fs:write"); const b = await readJson(req, 2000); if (!root(b.root).writable) throw new FsError(403, "Folder is read-only"); return json(await gitCheckout(root(b.root).path, String(b.branch), !!b.create)); }
 
     /* ---- browser rendering + full local analysis ---- */
     if (is("GET", "/bridge/render/status")) { need(p, "render"); const c = findChrome(); return json({ available: !!c, path: c }); }
@@ -443,7 +443,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
     if (is("POST", "/bridge/launch/native")) { ui(); return json(await launch.native(await readJson(req, 60_000))); }
     if (is("GET", "/bridge/skills")) { ui(); return json(scanSkills(o.skillsHome)); }
     if (is("GET", "/bridge/changes")) { ui(); return json({ changes: readChanges(), backups: listBackups() }); }
-    if (is("POST", "/bridge/restore")) { ui(); const b = await readJson(req, 2000); return json({ restored: restoreBackup(String(b.dir)) }); }
+    if (is("POST", "/bridge/restore")) { ui(); const b = await readJson(req, 2000); await checkRestore(String(b.dir), roots); return json({ restored: restoreBackup(String(b.dir)) }); }
     return err("Not found", 404);
   };
 
