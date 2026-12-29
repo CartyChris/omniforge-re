@@ -5,6 +5,7 @@
  * This is a browser JS runtime, not Node: no fs, child processes or listening servers.
  */
 import { reactImportMap } from "@omniforge/core";
+import { loadFramePage } from "../assets";
 
 const RUNNER_URL = "/preview-frame.html";
 
@@ -92,7 +93,7 @@ export function runInFrame(kind: "worker" | "react", code: string, css: string, 
   const frame = document.createElement("iframe");
   frame.title = kind === "react" ? "React preview" : "JavaScript runner";
   frame.setAttribute("sandbox", "allow-scripts allow-modals allow-popups allow-forms"); // matches the runner's own CSP sandbox
-  frame.src = RUNNER_URL;
+  loadFramePage(frame, RUNNER_URL);
   frame.dataset.testid = "runner-frame";
   if (opts.mount) { opts.mount.replaceChildren(frame); frame.className = "size-full border-0 bg-white"; }
   else { frame.style.cssText = "position:fixed;width:1px;height:1px;left:-10px;top:-10px;border:0;opacity:0;pointer-events:none"; frame.setAttribute("aria-hidden", "true"); document.body.appendChild(frame); }

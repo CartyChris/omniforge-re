@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { ASSET_FILES, assembleAssets } from "../../packages/structure/assets.mjs";
 import { runtimeAssets } from "./scripts/runtime-assets.mjs";
 import { CSP, LAUNCH_CSP, LAUNCH_PATH, PREVIEW_CSP, PREVIEW_PATH } from "./scripts/csp.mjs";
+import { packDist } from "./scripts/one-file.mjs";
 import { buildPortable } from "../../scripts/build-artifact.mjs";
 
 /**
@@ -83,8 +84,29 @@ function portableSingleFile(): Plugin {
   };
 }
 
+/**
+ * Writes /omniforge-full.html: this whole build as one file (scripts/one-file.mjs). It reads the finished folder, so it runs after
+ * everything is written, public files included. The Mac app is the web app already and does not carry a second copy.
+ */
+function oneFileEdition(): Plugin {
+  let dir = "";
+  return {
+    name: "omniforge-one-file",
+    apply: "build",
+    enforce: "post",
+    writeBundle: { order: "post", handler(o) { dir = o.dir ?? ""; } }, // not reached when the build failed
+    closeBundle: {
+      order: "post", sequential: true,
+      handler() {
+        if (!dir || process.env.TAURI_ENV_PLATFORM) return;
+        packDist(dir, { version: APP_VERSION, frames: { "preview-frame.html": PREVIEW_CSP, "launch-frame.html": LAUNCH_CSP }, log: (m) => console.log(`one-file: ${m}`) });
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwind(), treeSitterAssets(), codeRunnerAssets(), productionCspPreview(), launchFramePolicy(), portableSingleFile()],
+  plugins: [react(), tailwind(), treeSitterAssets(), codeRunnerAssets(), productionCspPreview(), launchFramePolicy(), portableSingleFile(), oneFileEdition()],
   define: { __RUNTIME_VERSIONS__: JSON.stringify(RUNTIMES.versions), __APP_VERSION__: JSON.stringify(APP_VERSION) },
   resolve: { alias: { "@codesandbox/nodebox": path.resolve(__dirname, "src/lib/nodebox-stub.ts"), "@": path.resolve(__dirname, "src") } }, // Nodebox: licence forbids our use; see nodebox-stub.ts
   server: { host: "0.0.0.0", port: 5173, strictPort: true, allowedHosts: ["workspace-ijwhnkin.v0.build"], proxy: { "/api": { target: "http://127.0.0.1:8787", changeOrigin: false } } },
@@ -109,7 +131,8 @@ export default defineConfig({
       },
     },
   },
-  worker: { format: "es" },
+  // one file per worker: the one-file edition has no addresses a worker could import further chunks from
+  worker: { format: "es", rollupOptions: { output: { inlineDynamicImports: true } } },
   // unkernel loads unkernel.wasm (and its GL/Vulkan renderers) from next to its entry; Vite before 8 would pre-bundle the entry away from them
   optimizeDeps: { exclude: ["unkernel"] },
 });

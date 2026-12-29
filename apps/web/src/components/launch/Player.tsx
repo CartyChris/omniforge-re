@@ -6,7 +6,7 @@ import { Button, Progress } from "@/components/ui/primitives";
 import { useApp } from "@/lib/store";
 import { library, type LaunchItem } from "@/lib/launch/library";
 import { canFull } from "@/lib/launch/fullscreen";
-import { frameUrl, startItem } from "@/lib/launch/run";
+import { launchFrame, startItem } from "@/lib/launch/run";
 import { hold, openTab, tabLabel } from "@/lib/launch/tab";
 import { useFullScreen } from "@/lib/launch/useFullScreen";
 import { cn } from "@/lib/utils";
@@ -94,7 +94,7 @@ export function Player({ item, file, fresh, discs, alone, onClose }: { item: Lau
         {has("key") && <Tool label="Show keys" pressed={keys} onClick={() => setKeys(!keys)}><Keyboard /></Tool>}
       </Bar>
       <div className="relative min-h-0 min-w-0 flex-1 bg-black" style={big ? undefined : STAGE}>
-        {payload && <iframe ref={frame} title={`${item.title} screen`} src={frameUrl(bridge)} sandbox={LAUNCH_SANDBOX} allow="fullscreen; autoplay; gamepad" className="absolute inset-0 size-full border-0" data-testid="launch-frame" />}
+        {payload && <iframe ref={frame} title={`${item.title} screen`} {...launchFrame(bridge)} sandbox={LAUNCH_SANDBOX} allow="fullscreen; autoplay; gamepad" className="absolute inset-0 size-full border-0" data-testid="launch-frame" />}
         {state !== "running" && (
           <div className="absolute inset-0 grid place-items-center overflow-auto bg-black/80 p-6 text-center text-sm text-white" role={state === "failed" ? "alert" : "status"} data-testid="launch-state">
             {state === "failed" ? <div className="max-w-md space-y-3 [overflow-wrap:anywhere]"><p className="font-medium">It did not start</p><p className="text-white/80">{error}</p></div>

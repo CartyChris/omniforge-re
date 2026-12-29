@@ -73,3 +73,16 @@ it("launch-frame.html alone gets the launch policy: sandboxed, no network, reval
   expect(h["content-security-policy"]).toBe(LAUNCH_CSP); expect(h["cache-control"]).toBe("no-cache"); expect(LAUNCH_CSP).toMatch(/^sandbox allow-scripts/); expect(LAUNCH_CSP).not.toContain("allow-same-origin");
   for (const p of ["/", "/launch-frame.htm", "/x/launch-frame.html", "/preview-frame.html"]) expect(headersFor(routes, p)["content-security-policy"]).not.toBe(LAUNCH_CSP);
 });
+
+describe("what the one-file edition needs from this site", () => {
+  const routes = vercelConfig(CSP, PREVIEW_CSP, LAUNCH_CSP).routes;
+  it("sends /omniforge-full.html as a download, never as a page on this origin", () => {
+    expect(headersFor(routes, "/omniforge-full.html")).toMatchObject({ "content-security-policy": CSP, "cache-control": "no-cache", "content-disposition": 'attachment; filename="omniforge-full.html"' });
+    for (const p of ["/omniforge-full.htmlx", "/omniforge-fullxhtml", "/assets/omniforge-full.html"]) expect(headersFor(routes, p)["content-disposition"], p).toBeUndefined();
+  });
+  it("lets any page read the engine files, and only those", () => {
+    for (const p of ["/runtimes/pyodide/314.0.8/pyodide.asm.wasm", "/tree-sitter/tree-sitter-go.wasm", "/linux/bzImage", "/unkernel/alpine.erofs", "/assets/unkernel-3f9a2b1c.wasm"]) { const h = headersFor(routes, p); expect(h["access-control-allow-origin"], p).toBe("*"); expect(h["access-control-allow-credentials"], p).toBeUndefined(); expect(h["content-security-policy"], p).toBe(CSP); }
+    for (const p of ["/", "/index.html", "/assets/index-3f9a2b1c.js", "/assets/x.wasm.js", "/portable.html", "/preview-frame.html", "/launch-frame.html", "/api/analyze", "/api/forward", "/api/linux/x", "/linuxx/a", "/x/linux/bzImage"]) expect(headersFor(routes, p)["access-control-allow-origin"], p).toBeUndefined();
+    expect(headersFor(routes, "/runtimes/pyodide/314.0.8/pyodide.mjs")["cache-control"]).toMatch(/immutable/); // the version caching still applies
+  });
+});

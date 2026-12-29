@@ -19,6 +19,7 @@ import { useApp } from "@/lib/store";
 import { LEAVE_HINT, leavesTerminal } from "@/lib/hostterm";
 import { downloadBlob } from "@/components/preview/LivePreview";
 import { Badge, Button, Card, CardBody, Input, Progress, SectionTitle } from "@/components/ui/primitives";
+import { appOrigin } from "@/lib/assets";
 import { cn } from "@/lib/utils";
 
 const QUICK = [
@@ -32,7 +33,7 @@ const QUICK = [
 ];
 const SNIPPETS = [
   { label: "Network status", cmd: "ifconfig eth0; route -n" },
-  { label: "Fetch this app's notice file", cmd: `wget -q -O - ${typeof location !== "undefined" ? location.origin : ""}/linux/NOTICE.txt` },
+  { label: "Fetch this app's notice file", cmd: `wget -q -O - ${appOrigin()}/linux/NOTICE.txt` },
   { label: "Disk & memory", cmd: "df -h; free" },
   { label: "Hash every file here", cmd: "sha256sum *" },
   { label: "Send a file to the browser", cmd: "omni send " },

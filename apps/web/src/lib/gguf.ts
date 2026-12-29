@@ -11,6 +11,7 @@ import { create } from "zustand";
 import wasmUrl from "@wllama/wllama/esm/wasm/wllama.wasm?url";
 import compatWasmUrl from "@wllama/wllama-compat/wasm/wllama.wasm?url";
 import { CPU_ONLY_MAX_BYTES, ggufSplitPart, hfResolveUrl, readGGUFHeader, type GGUFChatParams, type GGUFChunk, type GGUFEngineLike, type GGUFInstalled, type GGUFProgress, type GGUFSupport } from "@omniforge/core";
+import { publicFile } from "./assets";
 import { gpuSupport } from "./webgpu";
 
 type WllamaMod = typeof import("@wllama/wllama");
@@ -70,9 +71,9 @@ let loading: Promise<void> | null = null;
 let usedGpu = false;
 
 async function newEngine(): Promise<Wllama> {
-  const { Wllama } = await lib();
-  const w = new Wllama({ default: wasmUrl }, { suppressNativeLog: true, allowOffline: true });
-  w.setCompat({ wasm: compatWasmUrl });
+  const { Wllama } = await lib(); const compat = needsCompat(); // the one-file edition downloads only the build this browser uses
+  const w = new Wllama({ default: compat ? wasmUrl : await publicFile(wasmUrl) }, { suppressNativeLog: true, allowOffline: true });
+  w.setCompat({ wasm: compat ? await publicFile(compatWasmUrl) : compatWasmUrl });
   return w;
 }
 

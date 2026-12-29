@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { framePage, loadFramePage, oneFileVersion } from "@/lib/assets";
 import { applySafeArea, fitScale, screenSize, type Device, type Orientation } from "@/lib/devices";
 import { cn } from "@/lib/utils";
 
@@ -6,6 +7,7 @@ import { cn } from "@/lib/utils";
 export interface PreviewMessage { source: "omniforge-preview"; type: "console" | "error" | "ready"; level?: string; args?: string[] }
 export const RUNNER_URL = "/preview-frame.html";
 export const PREVIEW_SANDBOX = "allow-scripts allow-modals allow-pointer-lock allow-forms allow-popups";
+const PREVIEW_ALLOW = "fullscreen; autoplay; clipboard-write; accelerometer; gyroscope";
 
 function hash(s: string) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 
@@ -26,11 +28,17 @@ export function RunnerFrame({ html, reloadKey = 0, title = "App preview", onMess
     };
     window.addEventListener("message", on); return () => window.removeEventListener("message", on);
   }, []);
-  return <iframe ref={ref} key={`${reloadKey}:${hash(html)}`} title={title} src={RUNNER_URL} sandbox={PREVIEW_SANDBOX} allow="fullscreen; autoplay; clipboard-write; accelerometer; gyroscope" className={cn("block size-full border-0 bg-white", className)} style={{ colorScheme }} data-testid="preview-iframe" />;
+  return <iframe ref={ref} key={`${reloadKey}:${hash(html)}`} title={title} {...framePage(RUNNER_URL)} sandbox={PREVIEW_SANDBOX} allow={PREVIEW_ALLOW} className={cn("block size-full border-0 bg-white", className)} style={{ colorScheme }} data-testid="preview-iframe" />;
 }
 
 /** Open a generated document in its own tab, through the same sandboxed runner. */
 export function openInNewTab(html: string) {
+  if (oneFileVersion()) { // no response header can sandbox a tab here, so the tab holds a sandboxed frame and nothing else
+    const tab = window.open("", "_blank"); if (!tab) return false; const frame = tab.document.createElement("iframe");
+    frame.title = "App preview"; frame.setAttribute("sandbox", PREVIEW_SANDBOX); frame.allow = PREVIEW_ALLOW; frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff"; loadFramePage(frame, RUNNER_URL);
+    tab.addEventListener("message", (e: MessageEvent) => { if (e.source === frame.contentWindow && (e.data as PreviewMessage)?.type === "ready") frame.contentWindow!.postMessage({ type: "omniforge-render", html }, "*"); });
+    tab.document.title = "OmniForge preview"; tab.document.body.append(frame); return true;
+  }
   const w = window.open(RUNNER_URL, "_blank"); if (!w) return false;
   const on = (e: MessageEvent) => { if (e.source !== w || (e.data as PreviewMessage)?.type !== "ready") return; w.postMessage({ type: "omniforge-render", html }, "*"); window.removeEventListener("message", on); };
   window.addEventListener("message", on); setTimeout(() => window.removeEventListener("message", on), 60_000);
