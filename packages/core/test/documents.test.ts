@@ -40,6 +40,14 @@ describe("reading office files", () => {
       { kind: "heading", level: 1, text: "Old", page: 2 }, { kind: "table", page: 2, rows: [["x", "1.5", "TRUE"]] }]);
     expect(d.notes.join()).toMatch(/hidden sheets are included: Old/);
   });
+  it("says which charts, diagrams and endnotes it left out", async () => {
+    const rel = (type: string) => `<Relationships><Relationship Id="r1" Type="x/${type}" Target="x.xml"/></Relationships>`;
+    const deck = await read("a.pptx", zip({ "ppt/presentation.xml": '<p:presentation><p:sldId id="1" r:id="r1"/></p:presentation>', "ppt/_rels/presentation.xml.rels": '<Relationships><Relationship Id="r1" Type="x/slide" Target="slides/s.xml"/></Relationships>', "ppt/slides/s.xml": "<p:sld/>", "ppt/slides/_rels/s.xml.rels": rel("chart") }));
+    expect(deck.notes).toEqual(["1 chart(s) or diagram(s) were not read"]);
+    const doc = await read("a.docx", word("<w:p><w:r><w:t>Text</w:t><w:endnoteReference w:id=\"2\"/></w:r></w:p>", { "word/endnotes.xml": "<w:endnotes/>", "word/_rels/document.xml.rels": rel("diagramData") }));
+    expect(doc.notes).toEqual(["its endnotes were not read", "its charts and diagrams were not read"]);
+    expect((await read("a.docx", word("<w:p><w:r><w:t>Text</w:t></w:r></w:p>", { "word/endnotes.xml": "<w:endnotes/>" }))).notes).toEqual([]); // Word adds the empty part to every file
+  });
   it("keeps the first rows of a long sheet and says so", async () => {
     const rows = Array.from({ length: 500 }, (_, i) => `<row><c r="A${i + 1}"><v>${i}</v></c></row>`).join("");
     const d = await read("a.xlsx", zip({ "xl/workbook.xml": '<workbook><sheets><sheet name="S" r:id="r1"/></sheets></workbook>', "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="r1" Type="x/worksheet" Target="worksheets/s.xml"/></Relationships>', "xl/worksheets/s.xml": `<worksheet><sheetData>${rows}</sheetData></worksheet>` }));

@@ -137,10 +137,26 @@ jobs:
           OMNIFORGE_OPENCODE_BIN: ${{ runner.temp }}/clis/node_modules/.bin/opencode
           OMNIFORGE_AIDER_BIN: ${{ runner.temp }}/aider/bin/aider
 
+  # Published files (apps, packages, PDFs, an API description) read by core and compared with what other programs read from them.
+  # They are downloaded and parsed, never run. A download that fails is listed as SKIPPED; a changed file or a wrong fact fails.
+  real-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Rules of the check itself (no network)
+        run: node --test scripts/real-files.test.mjs
+      - name: Real published files
+        run: node scripts/real-files.mjs
+
   # Runs whatever happened above: a job that failed, was cancelled or was skipped makes this one fail.
   ci-ok:
     if: always()
-    needs: [check, rust, e2e, webkit, bundle, agent-clis]
+    needs: [check, rust, e2e, webkit, bundle, agent-clis, real-files]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

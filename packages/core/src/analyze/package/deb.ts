@@ -60,7 +60,7 @@ function adminScript(p: PackageAnalysis, names: string[], source: string) {
 }
 
 /** `files`: what the package installs, when its data part could be opened (so an app inside can be looked at too). */
-export function analyzeDeb(bytes: Uint8Array, opts: PackageOptions = {}): { analysis: PackageAnalysis; files: ArchiveEntry[] } {
+export function analyzeDeb(bytes: Uint8Array, opts: PackageOptions = {}, name = ""): { analysis: PackageAnalysis; files: ArchiveEntry[] } {
   const p = emptyPackage("deb", "Debian package (.deb)"); const { members, complete } = readAr(bytes); const part = (n: string) => members.find((m) => m.name === n || m.name.startsWith(`${n}.`));
   if (!complete) p.limitations.push("The package file is cut short or damaged; what comes after the damage is missing.");
   const control = part("control.tar"); const files = tarball(p, control, "control.tar", 20_000_000) ?? [];
@@ -75,6 +75,10 @@ export function analyzeDeb(bytes: Uint8Array, opts: PackageOptions = {}): { anal
       const m = /^\s*([a-z0-9][a-z0-9+.-]{0,200})(?::\w+)?\s*(?:\(([^()]{1,100})\))?(\s*\|)?/i.exec(item); // the first of several alternatives
       if (m) addDependency(p, { name: m[1]!, version: m[2]?.trim(), ecosystem: "other", source: `${src(field)}${m[3] ? ` — or: ${clip(item.slice(item.indexOf("|") + 1).trim(), 100)}` : ""}` });
     }
+  }
+  else { // most current packages use XZ or Zstandard; Debian's own naming still tells which one this is
+    const m = /^([a-z0-9][a-z0-9+.-]{1,100})_(\d[\w.+~:%-]{0,100})_([a-z0-9-]{2,30})\.deb$/.exec(name.replace(/^.*\//, ""));
+    if (m) { p.name = m[1]; addFact(p, "id", "Package (from the file name)", m[1], "file name"); addFact(p, "version", "Version (from the file name)", m[2]!.replace(/%3a/i, ":"), "file name"); addFact(p, "architecture", "Processor (from the file name)", m[3], "file name"); }
   }
   const scripts = files.filter((f) => SCRIPTS[f.path]);
   for (const s of scripts) p.entryPoints.push({ kind: "script", name: s.path, exposed: false, detail: `Runs as root ${SCRIPTS[s.path]}`, source: `${control!.name}/${s.path}` });
@@ -126,7 +130,8 @@ export function readRpmHeader(b: Uint8Array, at: number): { tags: RpmTags; end: 
 const RPM_SCRIPTS: [number, string, string][] = [[1023, "%pre", "before installation"], [1024, "%post", "after installation"], [1025, "%preun", "before removal"], [1026, "%postun", "after removal"]];
 
 export function analyzeRpm(bytes: Uint8Array): PackageAnalysis {
-  const p = emptyPackage("rpm", "RPM package (.rpm)"); let tags: RpmTags = new Map(), sig: RpmTags = new Map();
+  const source = bytes[6] === 0 && bytes[7] === 1; // the type in the lead: what the package is built from, not what it installs
+  const p = emptyPackage("rpm", source ? "RPM source package (.src.rpm)" : "RPM package (.rpm)"); let tags: RpmTags = new Map(), sig: RpmTags = new Map();
   try {
     const first = readRpmHeader(bytes, 96); sig = first.tags; // after the 96-byte lead: signatures, padded to 8 bytes, then the real header
     tags = readRpmHeader(bytes, Math.ceil(first.end / 8) * 8).tags;
@@ -136,7 +141,7 @@ export function analyzeRpm(bytes: Uint8Array): PackageAnalysis {
   addFact(p, "id", "Package", get(1000), src("Name")); addFact(p, "version", "Version", get(1001) && `${get(1001)}${get(1002) ? `-${get(1002)}` : ""}`, src("Version, Release"));
   addFact(p, "architecture", "Processor", get(1022), src("Arch")); addFact(p, "description", "Description", get(1004), src("Summary")); addFact(p, "license", "Licence", get(1014), src("License"));
   addFact(p, "vendor", "Vendor", get(1011), src("Vendor")); addFact(p, "homepage", "Homepage", get(1020), src("URL")); if (get(1020)) p.urls.push({ url: get(1020)!, source: src("URL") });
-  addFact(p, "payload", "Files packed with", get(1125) ?? get(1124), src("Payload")); const files = list(1117).length; if (files) addFact(p, "files", "Installed files", plural(files, "file"), src("BaseNames"));
+  addFact(p, "payload", "Files packed with", get(1125) ?? get(1124), src("Payload")); const files = list(1117).length; if (files) addFact(p, "files", source ? "Source files" : "Installed files", plural(files, "file"), src("BaseNames"));
   list(1049).forEach((n, i) => {
     if (typeof n !== "string" || n.startsWith("rpmlib(") || n.startsWith("config(")) return; const v = list(1050)[i], f = Number(list(1048)[i] ?? 0);
     const op = `${f & 2 ? "<" : ""}${f & 4 ? ">" : ""}${f & 8 ? "=" : ""}`; addDependency(p, { name: clip(n, 200), version: typeof v === "string" && v ? `${op}${op ? " " : ""}${v}` : undefined, ecosystem: "other", source: src("Requires") });

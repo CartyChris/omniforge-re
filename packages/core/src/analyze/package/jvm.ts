@@ -11,7 +11,7 @@ import { emptyPackage, type PackageAnalysis, type PackageOptions, type PackageSd
 
 export interface ClassFile { name: string; superName?: string; interfaces: string[]; methods: string[]; /** Java release the class needs, e.g. 17. */ java: number; annotations: string[]; urls: string[] }
 
-const MAX_METHODS = 2000;
+const MAX_METHODS = 2000, MAX_CLASSES = 60_000;
 
 /** Read a class file's header and member names. Throws BinaryParseError on anything malformed. */
 export function parseClassFile(b: Uint8Array): ClassFile {
@@ -66,14 +66,15 @@ const POM = /^META-INF\/maven\/([^/]+)\/([^/]+)\/pom\.properties$/;
 
 /* ---------------- libraries known by their packages ---------------- */
 
-type Lib = [prefix: string, name: string, category: PackageSdk["category"], group?: string];
+/** `maven`: a group whose parts are all released with one version, or `group:artifact` where only that artifact's version is the library's. */
+type Lib = [prefix: string, name: string, category: PackageSdk["category"], maven?: string];
 const LIBS: Lib[] = [
   ["org/springframework/boot/", "Spring Boot", "framework", "org.springframework.boot"], ["org/springframework/", "Spring", "framework", "org.springframework"], ["io/quarkus/", "Quarkus", "framework", "io.quarkus"], ["io/micronaut/", "Micronaut", "framework", "io.micronaut"],
   ["io/vertx/", "Vert.x", "framework", "io.vertx"], ["io/helidon/", "Helidon", "framework"], ["io/dropwizard/", "Dropwizard", "framework"], ["io/ktor/", "Ktor", "framework"], ["play/api/", "Play Framework", "framework"], ["org/apache/struts2/", "Apache Struts 2", "framework"],
-  ["jakarta/servlet/", "Jakarta Servlet", "framework"], ["javax/servlet/", "Java Servlet", "framework"], ["org/apache/catalina/", "Tomcat", "networking"], ["org/eclipse/jetty/", "Jetty", "networking"], ["io/undertow/", "Undertow", "networking"], ["io/netty/", "Netty", "networking", "io.netty"],
-  ["okhttp3/", "OkHttp", "networking"], ["retrofit2/", "Retrofit", "networking"], ["org/apache/http/", "Apache HttpClient", "networking"], ["org/apache/hc/", "Apache HttpClient 5", "networking"], ["io/grpc/", "gRPC", "networking"], ["org/apache/kafka/", "Apache Kafka", "networking"], ["com/rabbitmq/", "RabbitMQ client", "networking"],
+  ["jakarta/servlet/", "Jakarta Servlet", "framework"], ["javax/servlet/", "Java Servlet", "framework", "javax.servlet:javax.servlet-api"], ["org/apache/catalina/", "Tomcat", "networking"], ["org/eclipse/jetty/", "Jetty", "networking", "org.eclipse.jetty"], ["io/undertow/", "Undertow", "networking"], ["io/netty/", "Netty", "networking", "io.netty"],
+  ["okhttp3/", "OkHttp", "networking", "com.squareup.okhttp3:okhttp"], ["retrofit2/", "Retrofit", "networking"], ["org/apache/http/", "Apache HttpClient", "networking", "org.apache.httpcomponents:httpclient"], ["org/apache/hc/", "Apache HttpClient 5", "networking", "org.apache.httpcomponents.client5:httpclient5"], ["io/grpc/", "gRPC", "networking"], ["org/apache/kafka/", "Apache Kafka", "networking"], ["com/rabbitmq/", "RabbitMQ client", "networking"],
   ["org/hibernate/", "Hibernate", "database"], ["org/postgresql/", "PostgreSQL driver", "database"], ["com/mysql/", "MySQL driver", "database"], ["org/mariadb/", "MariaDB driver", "database"], ["com/mongodb/", "MongoDB driver", "database"], ["org/h2/", "H2", "database"], ["org/sqlite/", "SQLite driver", "database"], ["redis/clients/jedis/", "Jedis (Redis)", "database"], ["io/lettuce/", "Lettuce (Redis)", "database"], ["com/zaxxer/hikari/", "HikariCP", "database"], ["org/flywaydb/", "Flyway", "database"],
-  ["com/fasterxml/jackson/", "Jackson", "other", "com.fasterxml.jackson.core"], ["com/google/gson/", "Gson", "other", "com.google.code.gson"], ["com/google/common/", "Guava", "other", "com.google.guava"], ["com/google/protobuf/", "Protocol Buffers", "other"], ["org/apache/commons/", "Apache Commons", "other"], ["org/apache/logging/log4j/", "Log4j 2", "other", "org.apache.logging.log4j"], ["org/apache/log4j/", "Log4j 1", "other"], ["ch/qos/logback/", "Logback", "other"], ["org/slf4j/", "SLF4J", "other", "org.slf4j"],
+  ["com/fasterxml/jackson/", "Jackson", "other", "com.fasterxml.jackson.core"], ["com/google/gson/", "Gson", "other", "com.google.code.gson:gson"], ["com/google/common/", "Guava", "other", "com.google.guava:guava"], ["com/google/protobuf/", "Protocol Buffers", "other", "com.google.protobuf:protobuf-java"], ["org/apache/commons/", "Apache Commons", "other"], ["org/apache/logging/log4j/", "Log4j 2", "other", "org.apache.logging.log4j"], ["org/apache/log4j/", "Log4j 1", "other"], ["ch/qos/logback/", "Logback", "other", "ch.qos.logback"], ["org/slf4j/", "SLF4J", "other", "org.slf4j"],
   ["org/bouncycastle/", "Bouncy Castle", "security"], ["io/jsonwebtoken/", "JJWT", "auth"], ["org/keycloak/", "Keycloak", "auth"], ["com/stripe/", "Stripe", "payments"], ["io/sentry/", "Sentry", "crash-reporting"], ["com/google/firebase/", "Firebase", "other"], ["software/amazon/awssdk/", "AWS SDK", "other"], ["com/amazonaws/", "AWS SDK 1", "other"],
   ["javafx/", "JavaFX", "ui"], ["org/eclipse/swt/", "SWT", "ui"], ["com/formdev/flatlaf/", "FlatLaf", "ui"], ["androidx/compose/", "Compose", "ui"], ["org/lwjgl/", "LWJGL", "game-engine"], ["com/badlogic/gdx/", "libGDX", "game-engine"], ["net/minecraft/", "Minecraft", "game-engine"], ["org/spongepowered/asm/", "Mixin", "other"],
   ["kotlinx/coroutines/", "Kotlin coroutines", "other"], ["kotlin/", "Kotlin", "language", "org.jetbrains.kotlin"], ["scala/", "Scala", "language"], ["groovy/lang/", "Groovy", "language"], ["clojure/lang/", "Clojure", "language"], ["android/support/", "Android support library", "ui"], ["androidx/", "AndroidX", "ui"],
@@ -89,13 +90,17 @@ export function analyzeJvm(name: string, entries: ArchiveEntry[], opts: PackageO
   const mfPath = "META-INF/MANIFEST.MF"; const mf = parseJarManifest(textOf(find(mfPath)?.data ?? new Uint8Array(0)));
   const poms = entries.filter((e) => POM.test(e.path) && e.bytes < 100_000).map((e) => { const t = textOf(e.data), m = POM.exec(e.path)!; return { path: e.path, group: property(t, "groupId") ?? m[1]!, artifact: property(t, "artifactId") ?? m[2]!, version: property(t, "version") }; });
   const stem = name.replace(/^.*\//, "").toLowerCase();
-  const self = poms.find((x) => stem.startsWith(x.artifact.toLowerCase())) ?? (poms.length === 1 ? poms[0] : undefined);
+  // the longest name that fits: "app-cli.jar" is app-cli, not the app library it also holds
+  const self = poms.filter((x) => stem.startsWith(x.artifact.toLowerCase())).sort((a, b) => b.artifact.length - a.artifact.length)[0] ?? (poms.length === 1 ? poms[0] : undefined);
+  const createdBy = mf["Created-By"]; // the Java version for the jar tool, else the name of another tool
   addFact(p, "id", "Maven coordinates", self && `${self.group}:${self.artifact}`, self?.path ?? "");
   addFact(p, "name", "Name", mf["Implementation-Title"] ?? mf["Bundle-Name"] ?? mf["Specification-Title"], mfPath);
   addFact(p, "version", "Version", self?.version ?? mf["Implementation-Version"] ?? mf["Bundle-Version"] ?? mf["Specification-Version"], self?.version ? self.path : mfPath);
   addFact(p, "vendor", "Vendor", mf["Implementation-Vendor"] ?? mf["Bundle-Vendor"], mfPath);
   addFact(p, "module", "Module name", mf["Automatic-Module-Name"] ?? mf["Bundle-SymbolicName"], mfPath);
-  addFact(p, "buildJdk", "Built with Java", mf["Build-Jdk-Spec"] ?? mf["Build-Jdk"] ?? mf["Created-By"], mfPath);
+  addFact(p, "buildJdk", "Built with Java", mf["Build-Jdk-Spec"] ?? mf["Build-Jdk"] ?? (/^\d/.test(createdBy ?? "") ? createdBy : undefined), mfPath);
+  if (!/^\d/.test(createdBy ?? "")) addFact(p, "packedBy", "Packed by", createdBy, mfPath);
+  if (poms.length > 2 && !self && p.facts.some((f) => f.key === "name" || f.key === "vendor" || f.key === "module")) p.limitations.push(`${plural(poms.length, "library", "libraries")} were merged into this JAR and none of them carries its name; the name, version and vendor in its manifest may belong to one of them.`);
   for (const [k, what] of [["Main-Class", "Starts with java -jar"], ["Start-Class", "The application class the Spring Boot launcher starts"], ["Premain-Class", "Java agent: changes other classes as they load"], ["Agent-Class", "Java agent that can attach to a running program"]] as const) if (mf[k]) p.entryPoints.push({ kind: "main", name: clip(mf[k], 200), exposed: false, detail: what, source: `${mfPath} (${k})` });
   for (const x of poms) if (x !== self) addDependency(p, { name: `${x.group}:${x.artifact}`, version: x.version, ecosystem: "maven", source: x.path });
   p.name = p.facts.find((f) => f.key === "name")?.value;
@@ -128,7 +133,7 @@ export function analyzeJvm(name: string, entries: ArchiveEntry[], opts: PackageO
   const tree = new Map<string, number>(); const annotations = new Map<string, number>(); let java = 0, methods = 0, broken = 0, read = 0; const urlSeen = new Set<string>();
   for (const c of classes) {
     const pkg = c.path.includes("/") ? c.path.slice(0, c.path.lastIndexOf("/")).replace(/\//g, ".") : "(no package)"; tree.set(pkg, (tree.get(pkg) ?? 0) + 1);
-    if (read >= 20_000 || opts.signal?.aborted) continue;
+    if (read >= MAX_CLASSES || opts.signal?.aborted) continue;
     read++;
     try {
       const k = parseClassFile(c.data); if (!c.newer && !c.path.endsWith("module-info.class")) java = Math.max(java, k.java); methods += k.methods.length; // extra classes for newer releases do not raise the minimum
@@ -137,7 +142,7 @@ export function analyzeJvm(name: string, entries: ArchiveEntry[], opts: PackageO
     } catch { broken++; }
   }
   if (classes.length) {
-    addFact(p, "classes", "Classes", `${plural(classes.length, "class", "classes")} in ${plural(tree.size, "package")}, ${plural(methods, "method")}`, "class files");
+    addFact(p, "classes", "Classes", `${plural(classes.length, "class", "classes")} in ${plural(tree.size, "package")}, ${plural(methods, "method")}${read < classes.length ? ` in the ${read.toLocaleString("en")} that were opened` : ""}`, "class files");
     if (java) addFact(p, "javaVersion", "Needs Java", java <= 8 ? `1.${java}` : java, "class files (highest version)");
     p.codeTree = [...tree].map(([n, k]) => ({ name: n, classes: k })).sort((a, b) => b.classes - a.classes || a.name.localeCompare(b.name)).slice(0, 200);
     p.limitations.push("Classes were read for names, versions and text only; the bytecode was not decompiled.");
@@ -147,15 +152,19 @@ export function analyzeJvm(name: string, entries: ArchiveEntry[], opts: PackageO
 
   // technologies: classes first (certain), then bundled JARs by coordinates
   const has = (n: string) => p.sdks.some((s) => s.name === n);
-  const names = classes.map((c) => c.path);
-  for (const [prefix, lib, category, group] of LIBS) {
-    const hit = names.find((n) => n.startsWith(prefix)); const dep = p.dependencies.find((d) => (group ? d.name.startsWith(`${group}:`) : false));
-    if ((hit || dep) && !has(lib)) p.sdks.push({ name: lib, category, version: dep?.version, confidence: "high", source: hit ? `${prefix.slice(0, -1).replace(/\//g, ".")} classes` : dep!.source });
+  const names = classes.map((c) => c.path), packages = [...tree.keys()].map((n) => `${n.replace(/\./g, "/")}/`);
+  for (const [prefix, lib, category, maven] of LIBS) {
+    const hit = names.find((n) => n.startsWith(prefix)), group = maven?.split(":")[0]; const deps = group ? p.dependencies.filter((d) => d.name.startsWith(`${group}:`)) : [];
+    const exact = maven?.includes(":") ? deps.find((d) => d.name === maven) : deps[0], dep = exact ?? deps[0];
+    if ((hit || dep) && !has(lib)) { p.sdks.push({ name: lib, category, version: exact?.version, confidence: "high", source: hit ? `${prefix.slice(0, -1).replace(/\//g, ".")} classes` : dep!.source }); continue; }
+    // a copy moved under the app's own name ("wiremock.com.google.common"), so that it cannot clash with another version
+    const moved = has(lib) || prefix.split("/").length < 4 ? undefined : packages.find((n) => n.includes(`/${prefix}`));
+    if (moved) p.sdks.push({ name: lib, category, confidence: "medium", source: `${moved.slice(0, moved.indexOf(`/${prefix}`) + prefix.length).replace(/\//g, ".")} classes (a copy under another name)` });
   }
   if (!has("Kotlin") && annotations.has("kotlin/Metadata")) p.sdks.push({ name: "Kotlin", category: "language", confidence: "high", source: "kotlin.Metadata annotation in the classes" });
   if (!has("Spring") && [...annotations.keys()].some((a) => a.startsWith("org/springframework/"))) p.sdks.push({ name: "Spring", category: "framework", confidence: "high", source: "Spring annotations in the classes" });
   const top = [...annotations].filter(([a]) => a !== "kotlin/Metadata").sort((a, b) => b[1] - a[1]).slice(0, 12);
-  addFact(p, "annotations", "Annotations on classes", top.map(([a, n]) => `@${a.split("/").pop()} (${n})`).join(", "), "class files");
+  addFact(p, "annotations", "Annotations on classes", top.map(([a, n]) => `@${top.some(([b]) => b !== a && b.split("/").pop() === a.split("/").pop()) ? a.replace(/\//g, ".") : a.split("/").pop()} (${n})`).join(", "), "class files");
 
   const web = find("WEB-INF/web.xml");
   if (web) for (const m of textOf(web.data, 500_000).matchAll(/<url-pattern>\s*([^<\s]{1,200})\s*<\/url-pattern>/g)) if (p.endpoints.length < 300 && !p.endpoints.some((x) => x.url === m[1])) p.endpoints.push({ url: m[1]!, kind: "unknown", foundIn: web.path, source: "WEB-INF/web.xml (url-pattern)" });

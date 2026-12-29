@@ -335,7 +335,8 @@ export async function analyzeSourceTree(inputs: InputFile[], opts: { includeCont
     }
     // secrets: record that something secret-shaped exists in this file, never the value
     if (decoded || (!/\.(md|mdx|txt|lock)$/.test(f.path) && !isLock)) {
-      const kinds = findSecretLikeValues(decoded ? text : text.slice(0, 400_000));
+      // what was replaced in the stored copy: there, "token = next()" in code is not taken for a password in a settings file
+      const kinds = stored ? stored.kinds : findSecretLikeValues(decoded ? text : text.slice(0, 400_000));
       if (kinds.length) secretFiles.push({ path: f.path, kinds });
     }
 

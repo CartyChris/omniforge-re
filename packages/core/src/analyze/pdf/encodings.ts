@@ -31,6 +31,10 @@ const NAMES = new Map<string, string>(("space=\u0020 exclam=! quotedbl=\" number
   "AE=Æ ae=æ OE=Œ oe=œ Oslash=Ø oslash=ø germandbls=ß Germandbls=ẞ Eth=Ð eth=ð Thorn=Þ thorn=þ Lslash=Ł lslash=ł dotlessi=ı dotlessj=ȷ Dcroat=Đ dcroat=đ Hbar=Ħ hbar=ħ Eng=Ŋ eng=ŋ " +
   "ff=ff fi=fi fl=fl ffi=ffi ffl=ffl f_f=ff f_i=fi f_l=fl f_f_i=ffi f_f_l=ffl " +
   "notequal=≠ lessequal=≤ greaterequal=≥ approxequal=≈ infinity=∞ summation=∑ product=∏ radical=√ integral=∫ partialdiff=∂ element=∈ arrowleft=← arrowup=↑ arrowright=→ arrowdown=↓ arrowboth=↔ lozenge=◊ checkmark=✓ filledbox=■ H22073=□ H18543=▪ H18533=■ circle=○ H18531=■ triagrt=► numero=№ afii61352=№ " +
+  // mathematics: the names TeX's fonts use, in the Adobe Glyph List or not
+  "similar=∼ similarequal=≃ equivalence=≡ congruent=≅ proportional=∝ equivasymptotic=≍ precedes=≺ follows=≻ precedesequal=⪯ followsequal=⪰ lessmuch=≪ greatermuch=≫ minusplus=∓ asteriskmath=∗ dotmath=⋅ openbullet=◦ diamondmath=⋄ star=⋆ circleplus=⊕ circleminus=⊖ circlemultiply=⊗ circledivide=⊘ circledot=⊙ circlecopyrt=◯ bardbl=∥ prime=′ minute=′ second=″ " +
+  "propersubset=⊂ propersuperset=⊃ reflexsubset=⊆ reflexsuperset=⊇ subsetsqequal=⊑ supersetsqequal=⊒ notsubset=⊄ union=∪ intersection=∩ unionmulti=⊎ unionsq=⊔ intersectionsq=⊓ emptyset=∅ owner=∋ notelement=∉ logicaland=∧ logicalor=∨ universal=∀ existential=∃ turnstileleft=⊢ turnstileright=⊣ perpendicular=⊥ latticetop=⊤ therefore=∴ angle=∠ gradient=∇ nabla=∇ coproduct=∐ wreathproduct=≀ mapsto=↦ negationslash=\u0338 " +
+  "arrownortheast=↗ arrowsoutheast=↘ arrownorthwest=↖ arrowsouthwest=↙ arrowbothv=↕ arrowdblleft=⇐ arrowdblright=⇒ arrowdblup=⇑ arrowdbldown=⇓ arrowdblboth=⇔ arrowdblbothv=⇕ floorleft=⌊ floorright=⌋ ceilingleft=⌈ ceilingright=⌉ angbracketleft=⟨ angbracketright=⟩ triangle=△ triangleinv=▽ triangleright=▷ triangleleft=◁ club=♣ diamond=♦ heart=♥ spade=♠ flat=♭ natural=♮ sharp=♯ aleph=ℵ Rfractur=ℜ Ifractur=ℑ lscript=ℓ weierstrass=℘ epsilon1=ϵ theta1=ϑ pi1=ϖ omega1=ϖ rho1=ϱ phi1=ϕ Upsilon1=ϒ " +
   "Alpha=Α Beta=Β Gamma=Γ Delta=Δ Epsilon=Ε Zeta=Ζ Eta=Η Theta=Θ Iota=Ι Kappa=Κ Lambda=Λ Mu=Μ Nu=Ν Xi=Ξ Omicron=Ο Pi=Π Rho=Ρ Sigma=Σ Tau=Τ Upsilon=Υ Phi=Φ Chi=Χ Psi=Ψ Omega=Ω " +
   "alpha=α beta=β gamma=γ delta=δ epsilon=ε zeta=ζ eta=η theta=θ iota=ι kappa=κ lambda=λ nu=ν xi=ξ omicron=ο pi=π rho=ρ sigma=σ sigma1=ς tau=τ upsilon=υ phi=φ chi=χ psi=ψ omega=ω").split(" ").filter(Boolean).map((p) => { const i = p.indexOf("="); return [p.slice(0, i), p.slice(i + 1) || " "] as [string, string]; }));
 const MARKS: Record<string, string> = { grave: "\u0300", acute: "\u0301", circumflex: "\u0302", tilde: "\u0303", macron: "\u0304", breve: "\u0306", dotaccent: "\u0307", dieresis: "\u0308", ring: "\u030a", hungarumlaut: "\u030b", caron: "\u030c", cedilla: "\u0327", commaaccent: "\u0327", ogonek: "\u0328", tonos: "\u0301" };
@@ -41,6 +45,7 @@ export function glyphText(name: string): string {
   const base = name.replace(/\..*$/, ""); // "a.sc", "one.oldstyle"
   if (base !== name && base) return glyphText(base);
   if (/^[A-Za-z]$/.test(name)) return name;
+  const large = /^([a-z]{3,30}?)(?:big|Big|bigg|Bigg|display|text)$/.exec(name); if (large) return NAMES.get(large[1]!) ?? ""; // "parenleftbig", "summationdisplay"
   let m = /^uni((?:[0-9A-Fa-f]{4})+)$/.exec(name);
   if (m && m[1]!.length <= 32) return m[1]!.match(/.{4}/g)!.map((h) => String.fromCharCode(parseInt(h, 16))).join("");
   m = /^u([0-9A-Fa-f]{4,6})$/.exec(name);

@@ -5,7 +5,7 @@
  * `renameBindings` refuses a name that would change which declaration any identifier refers to, then `verifySameProgram`
  * parses the result again and compares it with the original. If that check fails, nothing is applied.
  */
-import { analyzeNames, moduleName, NamesError, type AstNode, type Binding, type NameGroup, type NameProgram, type Scope, type Site } from "./scope.js";
+import { analyzeNames, moduleName, NAMES_LIMITS, NamesError, type AstNode, type Binding, type NameGroup, type NameProgram, type Scope, type Site } from "./scope.js";
 
 const RESERVED = new Set(("break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with " +
   "let static yield await implements interface package private protected public " + // reserved in strict code or modules
@@ -108,7 +108,7 @@ const NOT_COMPARED = new Set(["start", "end", "loc", "range", "parent", "shortha
  */
 export function verifySameProgram(before: string | NameProgram, after: string): SameProgram {
   let a: NameProgram, b: NameProgram;
-  try { a = typeof before === "string" ? analyzeNames(before) : before; b = analyzeNames(after); } catch (e) { if (e instanceof NamesError) return { ok: false, why: e.message }; throw e; }
+  try { a = typeof before === "string" ? analyzeNames(before) : before; b = analyzeNames(after, undefined, NAMES_LIMITS.checked); } catch (e) { if (e instanceof NamesError) return { ok: false, why: e.message }; throw e; }
   const no = (why: string): SameProgram => ({ ok: false, why });
   if (a.parser !== b.parser || a.mode !== b.mode) return no("the two were parsed differently");
 

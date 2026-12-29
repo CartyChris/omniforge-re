@@ -107,3 +107,10 @@ describe("analyzeSourceTree", () => {
     expect(ts.files).toBe(4);
   });
 });
+
+it("flags a file for a secret, not for code that has a variable called token or password", async () => {
+  const file = (path: string, text: string) => ({ path, data: new TextEncoder().encode(text) });
+  const code = "let token = stream.nextToken(); this.password = document.querySelector('#password'); const style = { token: \"variable-2\" };";
+  const r = await analyzeSourceTree([file("lib/codemirror.js", code), file("settings.ini", "password = correct-horse-9"), file("lib/key.js", `const k = "${"AKIA"}${"IOSFODNN7EXAMPL2"}";`)]);
+  expect(r.secretFiles.map((s) => [s.path, s.kinds])).toEqual([["settings.ini", ["assignment"]], ["lib/key.js", ["aws-access-key"]]]);
+});

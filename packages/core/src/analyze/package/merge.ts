@@ -17,7 +17,7 @@ const CONFIDENCE = { high: 0.95, medium: 0.75, low: 0.5 } as const;
 const HAS_PERMISSIONS = new Set<PackageKind>(["android", "ios", "macos", "chrome-extension", "firefox-extension"]);
 const IDENTITY = new Set(["id", "bundleId", "package", "name", "version"]);
 /** Addresses that name a format, a licence or a standard: written in files, never contacted. */
-const NOT_CONTACTED = /^https?:\/\/(?:schemas?\.[\w.-]+|(?:www\.)?w3\.org|ns\.adobe\.com|xmlpull\.org|json-schema\.org|purl\.org|(?:www\.)?opensource\.org|creativecommons\.org|java\.sun\.com|xmlns\.\w+\.\w+|(?:www\.)?apache\.org\/licenses|xml\.apache\.org|maven\.apache\.org\/(?:POM|xsd|SETTINGS)|(?:www\.)?apple\.com\/DTDs|(?:www\.)?gnu\.org\/licenses|(?:www\.)?slf4j\.org\/codes|(?:www\.)?example\.(?:com|org|net))(?:[/:?#]|$)/i;
+const NOT_CONTACTED = /^https?:\/\/(?:schemas?\.[\w.-]+|(?:www\.)?w3\.org|ns\.adobe\.com|xmlpull\.org|json-schema\.org|purl\.org|(?:www\.)?opensource\.org|creativecommons\.org|java\.sun\.com|javax\.xml\.XMLConstants|xml\.org\/sax|apache\.org\/xml\/(?:features|properties)|xmlns\.\w+\.\w+|(?:www\.)?apache\.org\/licenses|xml\.apache\.org|maven\.apache\.org\/(?:POM|xsd|SETTINGS)|(?:www\.)?apple\.com\/DTDs|(?:www\.)?gnu\.org\/licenses|(?:www\.)?slf4j\.org\/codes|(?:www\.)?example\.(?:com|org|net))(?:[/:?#]|$)/i;
 
 /** Done checks over applicable ones; "unavailable" ones do not count. */
 export function coverageScore(checks: CoverageCheck[]): number {
