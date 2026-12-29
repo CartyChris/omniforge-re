@@ -46,7 +46,7 @@ const list = (xs: string[]) => `${xs.slice(0, MAX_LISTED).join("; ")}${xs.length
 export function mergePackageAnalysis(base: Investigation, read: PackageAnalysis): Investigation {
   const add = redactPackage(read); // first, so that shortening a text below cannot cut a key into something no rule recognises
   const evidence: Evidence[] = []; const bySource = new Map<string, string>();
-  const ev = (source: string, summary: string, kind: Evidence["kind"] = "observed", confidence = 1) => { const id = uid("ev"); evidence.push({ id, timestamp: now(), kind, method: "app-package", source: clip(source), confidence, summary: clip(summary, 500) }); return id; };
+  const ev = (source: string, summary: string, kind: Evidence["kind"] = "observed", confidence = 1, more: Partial<Evidence> = {}) => { const id = uid("ev"); evidence.push({ id, timestamp: now(), kind, method: "app-package", source: clip(source), confidence, summary: clip(summary, 500), ...more }); return id; };
   /** One record for everything of a sort that came from the same place. */
   const once = (source: string, what: string, summary: string) => { const k = `${what}\0${source}`; let id = bySource.get(k); if (!id) { id = ev(source, summary); bySource.set(k, id); } return id; };
 
@@ -67,7 +67,9 @@ export function mergePackageAnalysis(base: Investigation, read: PackageAnalysis)
   feature("App package", `${add.label}${title ? `: ${title}` : ""}. ${list(facts.map((f) => `${f.label}: ${f.value}`))}`.trim(), facts.length ? facts.map((f) => f.evidence) : [typeEvidence], "Identify the app and how it was built.");
   const permissions = [...add.permissions].sort((a, b) => Number(b.risk === "sensitive") - Number(a.risk === "sensitive")); const sensitive = permissions.filter((x) => x.risk === "sensitive");
   const say = (x: (typeof permissions)[number]) => `${x.name}: ${x.meaning}${x.reason ? ` (the app's reason: “${clip(x.reason, 200)}”)` : ""}`;
-  const permissionEvidence = (xs: typeof permissions) => xs.map((x) => once(x.source, "permission", `Permissions declared in ${x.source}: ${add.permissions.filter((y) => y.source === x.source).map((y) => y.name).join(", ")}`));
+  /** One record each, with the bare name in `snippet`: changes.ts compares two versions of an app by them. */
+  const permissionIds = new Map(permissions.map((x) => [x, ev(x.source, `${clip(x.name)}: ${x.meaning}`, "observed", 1, { method: "app-permission", snippet: clip(x.name) })]));
+  const permissionEvidence = (xs: typeof permissions) => xs.map((x) => permissionIds.get(x)!);
   if (permissions.length) feature("Permissions", `${plural(permissions.length, "permission")}, ${sensitive.length} sensitive. ${list(permissions.map(say))}`, permissionEvidence(permissions), "State what the app may do on the device or in the browser.");
   const open = add.entryPoints.filter((x) => x.exposed); const doors = [...open, ...add.entryPoints.filter((x) => !x.exposed)].slice(0, 1000);
   if (doors.length) feature("Entry points", `${plural(add.entryPoints.length, "entry point")}, ${open.length} reachable from outside the app. ${list(doors.map((x) => `${x.name} (${x.kind.replace("-", " ")}${x.exposed ? ", open to others" : ""})`))}`, doors.map((x) => once(x.source, "entry", `Entry points in ${x.source}`)), "Show where the app starts and what can start or reach it.");

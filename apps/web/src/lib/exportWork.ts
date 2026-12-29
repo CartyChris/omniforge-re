@@ -5,8 +5,7 @@
  * Credentials are never part of a project, so none of these can contain them.
  */
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { describeEvent, exportProject, textAt, type AgentTask, type Conversation, type Project, type Snapshot, type TraceEvent, type TraceRun } from "@omniforge/core";
-import { projectZipEntries, zipChunks } from "../../../../packages/core/src/report/zipstream";
+import { describeEvent, exportProject, projectZipEntries, textAt, zipChunks, type AgentTask, type Conversation, type Project, type Snapshot, type TraceEvent, type TraceRun } from "@omniforge/core";
 import { openSaveTarget, saveChunks } from "./saveFile";
 import { download } from "./utils";
 

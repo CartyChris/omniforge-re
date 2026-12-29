@@ -41,7 +41,7 @@ export function Omnibox({ autoFocus, compact, onStarted }: { autoFocus?: boolean
     if (d.repos.length) { nav(`/repo-rip?repos=${encodeURIComponent(d.repos.join("\n"))}`); return; }
     guard(async () => { const id = await analyzeWebsites(d.websites); onStarted?.(id); nav(`/analyze?job=${id}`); });
   };
-  const files = (picked: Awaited<ReturnType<typeof collectFiles>>) => { if (!picked.length) return; guard(async () => { const id = await analyzeFiles(picked); onStarted?.(id); nav(`/analyze?job=${id}`); }); };
+  const files = (picked: Awaited<ReturnType<typeof collectFiles>>) => { if (!picked.length) return; guard(async () => { const shots = picked.every((p) => /\.(?:png|jpe?g|webp|gif|avif|bmp)$/i.test(p.path)) ? await import("@/lib/visualAnalysis") : null; const id = shots?.isScreenshots(picked) ? shots.analyzeScreenshots(picked) : await analyzeFiles(picked); onStarted?.(id); nav(`/analyze?job=${id}`); }); };
 
   return (
     <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={async (e) => { e.preventDefault(); setDrag(false); files(await collectFiles(e.dataTransfer.items.length ? e.dataTransfer.items : e.dataTransfer.files)); }}
@@ -56,7 +56,7 @@ export function Omnibox({ autoFocus, compact, onStarted }: { autoFocus?: boolean
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 px-1 pb-0.5">
         {d.kind !== "empty" && <>{d.websites.length > 0 && <Badge tone="info">{d.websites.length} website{d.websites.length > 1 ? "s" : ""}</Badge>}{d.repos.length > 0 && <Badge tone="teal">{d.repos.length} repo{d.repos.length > 1 ? "s" : ""}</Badge>}{d.invalid.length > 0 && <Badge tone="warn">{d.invalid.length} unrecognised</Badge>}{d.kind === "mixed" && <span className="text-[11px] text-warn">Repos open in Repo Rip first; run websites separately.</span>}</>}
-        {d.kind === "empty" && <span className="text-[11px] text-faint">Multiple URLs allowed (one per line). Press <Kbd>Enter</Kbd> to start. Or drop a file: ZIP, APK, IPA, JAR, .deb, app.asar or a browser extension.</span>}
+        {d.kind === "empty" && <span className="text-[11px] text-faint">Multiple URLs allowed (one per line). Press <Kbd>Enter</Kbd> to start. Or drop a file: ZIP, APK, IPA, JAR, .deb, app.asar, a browser extension, PDF, Word or screenshots.</span>}
         <div className="ml-auto flex items-center gap-1">
           <input ref={fileRef} type="file" multiple hidden onChange={async (e) => { files(await collectFiles(e.target.files ?? [])); e.target.value = ""; }} />
           <input ref={dirRef} type="file" hidden multiple onChange={async (e) => { files(await collectFiles(e.target.files ?? [])); e.target.value = ""; }} />

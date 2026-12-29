@@ -211,6 +211,9 @@ export interface SourceTreeAnalysis {
 }
 
 const MAX_TEXT_BYTES = 1_500_000;
+/** Text a package reader took out of compiled files (string tables, property lists). It can be longer than a source file, and is where keys are left. */
+const isDecoded = (f: InputFile) => f.provenance === "recovered" && f.path.startsWith("decoded/");
+const MAX_DECODED_BYTES = 10_000_000;
 const LOCKFILES = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|Pipfile\.lock|go\.sum|composer\.lock|Gemfile\.lock)$/;
 
 /** Conventional framework entrypoints & route files. */
@@ -267,8 +270,9 @@ export async function analyzeSourceTree(inputs: InputFile[], opts: { includeCont
       binaries.push({ path: f.path, kind: documentKind(f.path, f.data) ?? sniff ?? "binary", bytes: f.data.byteLength });
       continue;
     }
-    if (f.data.byteLength > MAX_TEXT_BYTES) {
-      skipped.push({ path: f.path, reason: `larger than ${MAX_TEXT_BYTES} bytes; content not analysed` });
+    const decoded = isDecoded(f), limit = decoded ? MAX_DECODED_BYTES : MAX_TEXT_BYTES;
+    if (f.data.byteLength > limit) {
+      skipped.push({ path: f.path, reason: `larger than ${limit} bytes; content not analysed` });
       continue;
     }
     const text = decoder.decode(f.data);
@@ -330,8 +334,8 @@ export async function analyzeSourceTree(inputs: InputFile[], opts: { includeCont
       envMap.set(n, set);
     }
     // secrets: record that something secret-shaped exists in this file, never the value
-    if (!/\.(md|mdx|txt|lock)$/.test(f.path) && !isLock) {
-      const kinds = findSecretLikeValues(text.slice(0, 400_000));
+    if (decoded || (!/\.(md|mdx|txt|lock)$/.test(f.path) && !isLock)) {
+      const kinds = findSecretLikeValues(decoded ? text : text.slice(0, 400_000));
       if (kinds.length) secretFiles.push({ path: f.path, kinds });
     }
 

@@ -48,9 +48,8 @@ const starts = (b: Uint8Array, s: string, within = 0) => { for (let at = 0; at <
 
 /** A document this module reads, by content first and by name only to tell the zip-based formats apart. Plain text is judged later, by what it says. */
 export function documentKind(path: string, data: Uint8Array): Exclude<DocumentKind, "requirements"> | null {
-  if (starts(data, "%PDF-", 1_024)) return "pdf";
-  if (starts(data, "{\\rtf")) return "rtf";
-  if (!starts(data, "PK\x03\x04")) return null;
+  const zip = starts(data, "PK\x03\x04"); // first: a ZIP can hold an uncompressed PDF right behind its first header
+  if (!zip) return starts(data, "%PDF-", 1_024) ? "pdf" : starts(data, "{\\rtf") ? "rtf" : null;
   const ext = /\.(\w+)$/.exec(path.toLowerCase())?.[1] ?? "";
   return /^(?:docx|docm|dotx)$/.test(ext) ? "docx" : /^(?:pptx|pptm|ppsx|potx)$/.test(ext) ? "pptx" : /^(?:xlsx|xlsm|xltx)$/.test(ext) ? "xlsx" : /^(?:odt|ott)$/.test(ext) ? "odt" : null;
 }

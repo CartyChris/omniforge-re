@@ -162,7 +162,7 @@ export async function startBridge(o: BridgeOptions = {}): Promise<Bridge> {
       need(p, "fs:read"); const b = await readJson(req, 4000);
       const abs = await roots.resolve(b.root, b.path ?? ".", { mustExist: true });
       const report = await inspectPath(abs);
-      const inv = report.files.length ? await investigateSource(report.name, report.files, { kind: "files", origin: abs, structure }) : null;
+      const inv = report.files.length || report.analysis ? await investigateSource(report.name, report.files, { kind: "files", origin: abs, structure, package: report.analysis }) : null;
       return json({ report: { ...report, files: report.files.map((f) => f.path) }, investigation: inv });
     }
 

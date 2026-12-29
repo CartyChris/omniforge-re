@@ -7,6 +7,7 @@ import { androidAttr, childrenOf, isAxml, parseAxml, parseProtoXml, plainAttr, x
 import { parseArsc, type ResourceTable } from "./arsc.js";
 import { readApkSigning } from "./codesign.js";
 import { addressesIn, hermesVersion, keyShaped, parseDex, redactList, summariseDex, type DexSummary } from "./dex.js";
+import { clip } from "./shared.js";
 import { emptyPackage, type PackageAnalysis, type PackageEntryPoint, type PackageFinding, type PackageOptions, type PackagePermission, type PackageSdk } from "./types.js";
 
 const MAX_NESTED_BYTES = 60_000_000;
@@ -119,7 +120,7 @@ function open(entries: ArchiveEntry[], bytes: Uint8Array | undefined): Opened | 
   let left = MAX_UNPACKED_BYTES;
   for (const apk of [base, ...apks.filter((e) => e !== base)].slice(0, 100)) {
     try {
-      const { entries: inner, skipped } = readZip(apk.data, { maxTotalBytes: left, maxEntryBytes: 64_000_000 }); left -= inner.reduce((n, e) => n + e.bytes, 0);
+      const { entries: inner, skipped } = readZip(apk.data, { maxTotalBytes: left, maxEntryBytes: 150_000_000 }); left -= inner.reduce((n, e) => n + e.bytes, 0);
       if (skipped.length) out.limitations.push(`${skipped.length} file(s) in ${apk.path} were skipped by the size limits.`);
       if (apk === base) { out.signedEntries = inner; out.items.push(...plain(inner, `${apk.path}/`)); }
       else out.items.push(...plain(inner, `${apk.path}/`).filter((i) => i.path !== "AndroidManifest.xml" && i.path !== "resources.arsc")); // a split's own describe only the split
@@ -257,7 +258,7 @@ function readFrameworkFiles(out: PackageAnalysis, items: Item[], keep: (path: st
   const u = named("Unity"); if (u && engine) { u.version = engine; u.source = unity!.source; }
   const kernel = get(/^assets\/flutter_assets\/kernel_blob\.bin$/); if (kernel) finding(out, "medium", "A debug build of a Flutter app", "It ships the app's Dart code in a form that can be turned back into source.", kernel.source);
   const cap = get(/^assets\/capacitor\.config\.json$/);
-  if (cap) try { const url = JSON.parse(new TextDecoder().decode(cap.data))?.server?.url; if (typeof url === "string") { out.urls.push({ url: url.slice(0, 2000), source: cap.source }); finding(out, "medium", "The app loads its pages from a server", "Capacitor's server.url is set, so what the app shows and does can change without an update.", cap.source); } } catch { /* not JSON */ }
+  if (cap) try { const url = JSON.parse(new TextDecoder().decode(cap.data))?.server?.url; if (typeof url === "string") { out.urls.push({ url: clip(url, 2000), source: cap.source }); finding(out, "medium", "The app loads its pages from a server", "Capacitor's server.url is set, so what the app shows and does can change without an update.", cap.source); } } catch { /* not JSON */ }
 }
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
@@ -273,7 +274,7 @@ export function analyzeAndroid(entries: ArchiveEntry[], bytes?: Uint8Array, o: P
   const opened = open(entries, bytes); if (!opened) return null;
   const { form, items } = opened, out = emptyPackage("android", { APK: "Android app (APK)", AAB: "Android app bundle (AAB)", APKS: "Android app in several APKs (APKS)", XAPK: "Android app with extra files (XAPK)", APKM: "Android app in several APKs (APKM)" }[form]);
   out.limitations.push(...opened.limitations);
-  const enc = new TextEncoder(), fact = (key: string, label: string, value: string | undefined, source: string) => { if (value) out.facts.push({ key, label, value: value.slice(0, 500), source }); };
+  const enc = new TextEncoder(), fact = (key: string, label: string, value: string | undefined, source: string) => { if (value) out.facts.push({ key, label, value: clip(value, 500), source }); };
   const url = (u: string, source: string) => { if (out.urls.length < MAX_URLS) out.urls.push({ url: u, source }); };
   let nested = 0;
   const keep = (path: string, data: Uint8Array) => { if (nested + data.length > (o.maxNestedBytes ?? MAX_NESTED_BYTES)) { if (!out.limitations.includes("Some files were not read further: too large together.")) out.limitations.push("Some files were not read further: too large together."); return; } nested += data.length; out.nestedFiles.push({ path, bytes: data.length, data }); };
@@ -286,11 +287,11 @@ export function analyzeAndroid(entries: ArchiveEntry[], bytes?: Uint8Array, o: P
   try { doc = isAxml(manifest.data) ? parseAxml(manifest.data) : form === "AAB" ? parseProtoXml(manifest.data) : undefined; if (!doc) out.limitations.push("AndroidManifest.xml is not in the compiled form of a built app, so it was not read here."); else out.limitations.push(...doc.notes.map((n) => `AndroidManifest.xml: ${n}`)); }
   catch (e) { out.limitations.push(`AndroidManifest.xml could not be read: ${(e as Error).message}.`); }
   if (doc && doc.root.name === "manifest") {
-    const root = doc.root, source = manifest.source, attr: Reading["attr"] = (e, name) => { const a = androidAttr(e, name); if (!a) return undefined; const v = a.type === "reference" ? res?.resolve(a.data) ?? a.value : a.value; return v === "" ? undefined : v.slice(0, 2000); };
+    const root = doc.root, source = manifest.source, attr: Reading["attr"] = (e, name) => { const a = androidAttr(e, name); if (!a) return undefined; const v = a.type === "reference" ? res?.resolve(a.data) ?? a.value : a.value; return v === "" ? undefined : clip(v, 2000); };
     const uses = childrenOf(root, "uses-sdk")[0], app = childrenOf(root, "application")[0], sdkOf = (n: string) => (uses && attr(uses, n)) || undefined, num = (v: string | undefined) => (v && /^\d+$/.test(v) ? Number(v) : 0);
     const minSdk = num(sdkOf("minSdkVersion")), targetSdk = num(sdkOf("targetSdkVersion")) || minSdk || 1, pkg = plainAttr(root, "package") ?? "";
     const r: Reading = { out, attr, minSdk, targetSdk, pkg, source };
-    const label = app && (attr(app, "label") ?? undefined); if (label && !/^@/.test(label)) out.name = label.slice(0, 200);
+    const label = app && (attr(app, "label") ?? undefined); if (label && !/^@/.test(label)) out.name = clip(label, 200);
     fact("id", "App ID", pkg, source); fact("version", "Version", attr(root, "versionName"), source); fact("versionCode", "Version number", attr(root, "versionCode"), source);
     fact("minSdk", "Oldest Android version (API level)", sdkOf("minSdkVersion") && api(sdkOf("minSdkVersion")!), source); fact("targetSdk", "Built for Android version (API level)", sdkOf("targetSdkVersion") && api(sdkOf("targetSdkVersion")!), source); fact("compileSdk", "Compiled with (API level)", attr(root, "compileSdkVersion") ?? plainAttr(root, "platformBuildVersionCode"), source);
     if (app) fact("applicationClass", "Application class", attr(app, "name"), source);
@@ -313,7 +314,7 @@ export function analyzeAndroid(entries: ArchiveEntry[], bytes?: Uint8Array, o: P
     const lines: string[] = []; let size = 0;
     for (const s of res.strings()) {
       const a = addressesIn(s.value); for (const u of a.urls) url(u, `${arscItem!.source} (${s.name})`);
-      if (size < 3_000_000) { const l = `  <string name="${escape(s.name.slice(s.name.indexOf("/") + 1))}">${escape(s.value.slice(0, 5000))}</string>`; lines.push(l); size += l.length; }
+      if (size < 3_000_000) { const l = `  <string name="${escape(s.name.slice(s.name.indexOf("/") + 1))}">${escape(clip(s.value, 5000))}</string>`; lines.push(l); size += l.length; }
     }
     if (lines.length) keep("decoded/res/values/strings.xml", enc.encode(`<?xml version="1.0" encoding="utf-8"?>\n<resources>\n${lines.join("\n")}\n</resources>\n`));
     if (res.locales.length) fact("locales", "Languages", `${res.locales.length}: ${res.locales.slice(0, 30).join(", ")}${res.locales.length > 30 ? ", …" : ""}`, arscItem!.source);

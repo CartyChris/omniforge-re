@@ -3,6 +3,7 @@
  * contents to the normal source analysis. Works on bytes in memory, so it is the same in the browser, the desktop app and MCP.
  */
 import { detectArchive, readArchive, readZip, safeEntryPath, stripCommonRoot, type ArchiveEntry, type ArchiveReadOptions, type ArchiveResult } from "../archive.js";
+import { isDocumentFile } from "../documents.js";
 import type { InputFile } from "../source.js";
 import { analyzeAndroid } from "./android.js";
 import { analyzeApple } from "./apple.js";
@@ -21,7 +22,7 @@ export { mergePackageAnalysis, redactPackage } from "./merge.js";
 export { isAsar, parseAsar, readAsarFiles, type AsarEntry } from "./asar.js";
 
 /** One app package can hold a few very large files (a whole Electron app in one app.asar), so the per-file cap is wider than for source archives. */
-export const PACKAGE_LIMITS: ArchiveReadOptions = { maxTotalBytes: 400_000_000, maxEntryBytes: 150_000_000, maxEntries: 40_000 };
+export const PACKAGE_LIMITS: ArchiveReadOptions = { maxTotalBytes: 400_000_000, maxEntryBytes: 300_000_000, maxEntries: 40_000 };
 
 type Reading = [kind: PackageKind, label: string, read: () => PackageAnalysis | null];
 /** A zipapp behind its "#!" line. Python writes offsets from the start of the file; files joined by hand count from the ZIP's own start. */
@@ -53,6 +54,10 @@ function bySignature(name: string, b: Uint8Array, opts: PackageOptions): Reading
 }
 
 const APP_PLIST = /^(?:[^/]+\/)?[^/]+\.app\/(?:Contents\/)?Info\.plist$/;
+/** A zipped .app, also one that was zipped without its own folder. */
+const isAppleApp = (entries: ArchiveEntry[]) => entries.some((e) => APP_PLIST.test(e.path)) || (entries.some((e) => e.path === "Contents/Info.plist") && entries.some((e) => e.path.startsWith("Contents/MacOS/")));
+/** What is said about a package that is recognised, but whose reader found nothing to read. */
+function unread(kind: PackageKind, label: string, why: string): PackageAnalysis { const p = emptyPackage(kind, label); p.limitations.push(`The package is damaged or incomplete: ${why}.`); return p; }
 function isAndroid(name: string, entries: ArchiveEntry[]): boolean {
   const get = (p: string) => entries.find((e) => e.path === p); const manifest = get("AndroidManifest.xml");
   if (manifest && (manifest.data[0] === 3 || !!get("classes.dex") || !!get("resources.arsc"))) return true; // a source tree holds the text form
@@ -67,8 +72,9 @@ function isJvm(name: string, entries: ArchiveEntry[]): boolean {
 
 /** Packages that are ordinary archives with known contents. Null for a plain archive, source code included. */
 function byContents(name: string, b: Uint8Array, entries: ArchiveEntry[], opts: PackageOptions): Reading | null {
-  if (isAndroid(name, entries)) return ["android", "Android app", () => analyzeAndroid(name, b, entries, opts)];
-  if (entries.some((e) => /^Payload\/[^/]+\.app\//.test(e.path) || APP_PLIST.test(e.path))) return ["macos", "Apple app", () => analyzeApple(name, b, entries, opts)];
+  if (isAndroid(name, entries)) return ["android", "Android app", () => analyzeAndroid(entries, b, opts) ?? unread("android", "Android app", "the app inside it could not be opened")];
+  const ipa = entries.some((e) => /^Payload\/[^/]+\.app\//.test(e.path));
+  if (ipa || isAppleApp(entries)) { const [kind, label]: [PackageKind, string] = ipa ? ["ios", "iOS app (IPA)"] : ["macos", "macOS app"]; return [kind, label, () => analyzeApple(entries, opts) ?? unread(kind, label, "it has no Info.plist")]; }
   if (isVsix(entries)) return ["vscode-extension", "VS Code extension", () => analyzeVsix(name, entries)];
   if (nuspecOf(entries)) return ["nuget", "NuGet package (.nupkg)", () => analyzeNuget(entries, opts)];
   if (isBrowserExtension(entries)) return ["chrome-extension", "Browser extension", () => analyzeBrowserExtension(name, entries)];
@@ -97,6 +103,7 @@ export type AnalyzePackageOptions = PackageOptions & { archive?: ArchiveResult }
  * damaged gives an analysis that says so; only an abort throws.
  */
 export async function analyzePackage(name: string, bytes: Uint8Array, opts: AnalyzePackageOptions = {}): Promise<PackageAnalysis | null> {
+  if (isDocumentFile(name, bytes)) return null; // Word, Excel and the like are ZIPs inside, but documents
   let found = bySignature(name, bytes, opts); let archive = opts.archive; const prefixed = found ? null : readPrefixedZip(bytes);
   if (!found) {
     if (!archive && !detectArchive(bytes, name) && !prefixed) return null;
@@ -122,7 +129,7 @@ export interface Upload { inputs: InputFile[]; package?: PackageAnalysis; notes:
  * an app package. Throws ArchiveError when an archive cannot be opened.
  */
 export async function readUpload(path: string, bytes: Uint8Array, o: PackageOptions & { whole?: boolean } = {}): Promise<Upload> {
-  const archive = detectArchive(bytes, path) ? readArchive(bytes, path, PACKAGE_LIMITS) : undefined;
+  const archive = !isDocumentFile(path, bytes) && detectArchive(bytes, path) ? readArchive(bytes, path, PACKAGE_LIMITS) : undefined;
   const pkg = o.whole ? await analyzePackage(path, bytes, { ...o, archive }) : null; const out: Upload = { inputs: [], notes: [], ...(pkg ? { package: pkg } : {}) };
   if (archive) {
     // a package keeps its paths as they are, so evidence names the files a person finds when they unpack it

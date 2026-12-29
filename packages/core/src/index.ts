@@ -27,6 +27,7 @@ export * from "./report/report.js";
 export * from "./report/standards.js";
 export * from "./report/insights.js";
 export * from "./report/apikit/index.js";
+export * from "./report/zipstream.js";
 export * from "./project/project.js";
 export * from "./ai/types.js";
 export * from "./ai/stream.js";

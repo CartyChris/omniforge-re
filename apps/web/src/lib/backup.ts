@@ -4,8 +4,7 @@
  */
 import { strFromU8, strToU8, unzipSync } from "fflate";
 import { toast } from "sonner";
-import { importProject, type Project } from "@omniforge/core";
-import { projectZipEntries, zipChunks, type ZipEntry } from "../../../../packages/core/src/report/zipstream";
+import { importProject, projectZipEntries, zipChunks, type Project, type ZipEntry } from "@omniforge/core";
 import { requestApproval } from "./approvals";
 import { useApp, type ProjectIndexItem } from "./store";
 import { db, ls, unsavedKeys } from "./storage";

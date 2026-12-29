@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { toast } from "sonner";
-import { createProject, exportProject as coreExport, importProject as coreImport, projectStats, uid, upsertInvestigation, type CrawlConfig, type Investigation, type LogEntry, type ModelInfo, type Project, type ProviderConfig, type TaskKind, DEFAULT_CRAWL } from "@omniforge/core";
+import { createProject, importProject as coreImport, projectStats, uid, upsertInvestigation, type CrawlConfig, type Investigation, type LogEntry, type ModelInfo, type Project, type ProviderConfig, type TaskKind, DEFAULT_CRAWL } from "@omniforge/core";
 import { db, ls, unsavedKeys } from "./storage";
 import { applyTheme, resolveTheme, themeVars } from "./themes";
 import { applyGlass } from "./glass";
@@ -64,7 +64,6 @@ interface State {
   /** Update a project by id: the open one through mutate, otherwise the saved copy (so a run that started in one project never writes into another). */
   updateProject(id: string, fn: (p: Project) => Project, runId?: string): Promise<void>;
   importProjectFile(bytes: Uint8Array | string): Promise<void>;
-  exportActive(): Uint8Array | null;
   // investigations
   saveInvestigation(inv: Investigation): void;
   removeInvestigation(id: string): void;
@@ -275,7 +274,6 @@ export const useApp = create<State>((set, get) => ({
     const projects = await putIndex(indexItem(p));
     ls.setRaw("omniforge.activeProject", p.id); set({ projects, project: p });
   },
-  exportActive() { const p = get().project; if (p) void audit("project exported", p.name); return p ? coreExport(p) : null; },
 
   saveInvestigation(inv) { get().mutate((p) => upsertInvestigation(p, inv)); },
   patchInvestigation(id, patch) { get().mutate((p) => ({ ...p, investigations: p.investigations.map((i) => ((i as Investigation).id === id ? ({ ...(i as Investigation), ...patch } as unknown as typeof i) : i)) })); },

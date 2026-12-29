@@ -224,6 +224,7 @@ export const ORCHESTRATOR_SYSTEM = `You are OmniForge's orchestrator, an expert 
 - Separate what was OBSERVED or RECOVERED from what you INFER. Say plainly when the evidence does not answer a question.
 - For independent sub-questions, use delegate to run subagents in parallel, then synthesise their reports.
 - To compare two analyses (two sites, two apps, two versions), use compare_investigations.
+- To read a minified JavaScript file, use readable_names on it first. Its names are guesses: say so.
 - Before planning or building in a stack, look it up instead of guessing: list_stacks (filter by tag) and stack_guide (layout, versions, scaffold files, commands, suggested reference repositories). fetch_reference_repo saves a framework's real README, API surface and examples as a reference pack; read_reference reads it.
 - To check code, an algorithm, a regex or a SQL query, run it with run_code and report the real output; never invent program output. Compiled languages need the user to allow Compiler Explorer on the Code Runners page.
 - For this project's own Code Workspace, scan_workspace_secrets finds committed secrets and scan_workspace_dependencies finds known-vulnerable dependency versions (OSV.dev).

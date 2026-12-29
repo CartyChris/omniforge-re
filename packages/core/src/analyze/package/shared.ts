@@ -1,6 +1,7 @@
 /** Helpers the package parsers share: capped text, facts, URL scanning and a peek into a nested ZIP. */
 import { unzipSync } from "fflate";
 import type { Dependency } from "../../schema.js";
+import { redactForStorage } from "../../util/redact.js";
 import type { ArchiveEntry } from "../archive.js";
 import type { PackageAnalysis } from "./types.js";
 
@@ -10,7 +11,12 @@ export const DEFAULT_NESTED_BYTES = 60_000_000;
 
 const dec = new TextDecoder("utf-8", { fatal: false });
 export const textOf = (b: Uint8Array, max = 2_000_000): string => dec.decode(b.length > max ? b.subarray(0, max) : b);
-export const clip = (s: string, max = 300): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+/** Shorten a text. Secrets in it go first: a key cut in half is one that no rule recognises any more. */
+export const clip = (s: string, max = 300): string => {
+  if (s.length <= max) return s;
+  const safe = redactForStorage("", s.slice(0, max + 8000)).text; // room for the longest key that starts before the cut
+  return safe.length <= max && s.length <= max + 8000 ? safe : `${safe.slice(0, max - 1)}…`;
+};
 export const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 export const strings = (v: unknown, max = 500): string[] => (Array.isArray(v) ? v.slice(0, max).filter((x): x is string => typeof x === "string") : []);
 export const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -23,14 +29,14 @@ export function parseJson(text: string): Record<string, unknown> | null {
 /** Record a fact, unless the package left that field empty. */
 export function addFact(p: PackageAnalysis, key: string, label: string, value: unknown, source: string): void {
   const v = typeof value === "number" || typeof value === "boolean" ? String(value) : str(value);
-  if (v) p.facts.push({ key, label, value: clip(v, 4000), source }); // shortened for display after secrets are redacted
+  if (v) p.facts.push({ key, label, value: clip(v, 4000), source });
 }
 
 export function addDependency(p: PackageAnalysis, d: Dependency): void {
   if (p.dependencies.length < 5000 && !p.dependencies.some((x) => x.ecosystem === d.ecosystem && x.name === d.name && x.version === d.version)) p.dependencies.push(d);
 }
 
-const URL_RE = /\b(?:https?|wss?):\/\/[A-Za-z0-9[][A-Za-z0-9._~:/?#@!$&()*+,;=%[\]{}-]{2,300}/g;
+const URL_RE = /\b(?:https?|wss?):\/\/[A-Za-z0-9[][A-Za-z0-9._~:/?#@!$&()*+,;=%[\]{}-]{2,4000}/g;
 /** Full web addresses written out in a text, without the punctuation that follows them in prose. */
 export function findUrls(text: string, max = 200): string[] {
   const out = new Set<string>();

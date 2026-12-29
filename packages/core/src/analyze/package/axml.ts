@@ -7,6 +7,7 @@
  * here come from the id for that reason.
  */
 import { Reader } from "../../binary/bytes.js";
+import { clip } from "./shared.js";
 
 export class AxmlError extends Error { constructor(message: string) { super(message); this.name = "AxmlError"; } }
 
@@ -181,7 +182,7 @@ export function parseProtoXml(b: Uint8Array): XmlDocument {
 
 const escapeXml = (s: string) => s.replace(/[&<>"\u0000-\u001f]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "\n": "&#10;", "\t": "&#9;", "\r": "&#13;" })[c] ?? "");
 /** Names come from the file too, so whatever could break out of a tag is dropped. */
-const safeName = (s: string) => s.replace(/[^\p{L}\p{N}_.:-]/gu, "_").slice(0, 200) || "_";
+const safeName = (s: string) => clip(s, 200).replace(/[^\p{L}\p{N}_.:-]/gu, "_") || "_";
 
 /** The tree as ordinary, indented XML text. `limit` caps the length: the rest is replaced by a comment. */
 export function xmlToText(doc: XmlDocument, limit = 2_000_000): string {

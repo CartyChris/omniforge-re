@@ -474,18 +474,22 @@ export function whatChanged(x: Investigation, y: Investigation): ChangeReport {
   }
 
   /* permissions, wherever a package step recorded them (findings and evidence) */
+  const means = new Map<string, string>(); // in plain words, where the package step knew it
   const permissions = (v: View) => {
     const out = new Map<string, string[]>(); if (v.web) return out;
+    const evidence = list(v.inv.evidence, 20_000), listed = evidence.filter((e) => /^app-p(?:ackage|ermission)$/.test(str(e.method, 200)));
     const add = (name: string, ev: string[]) => { const n = name.slice(0, 200); if (n && out.size < 2000) out.set(n, [...(out.get(n) ?? []), ...ev].slice(0, 3)); };
     const scan = (s: string, ev: string[]) => { for (const w of s.split(/[^\w.]+/)) if (/\.permission\.[A-Z]/.test(w) || /^NS[A-Z][A-Za-z]+UsageDescription$/.test(w)) add(w.replace(/\.+$/, ""), ev); };
+    // an app package has a record for each permission; other texts name permissions too that the app only asks of its callers
+    if (listed.length) { for (const e of listed) if (e.method === "app-permission") { const name = str(e.snippet); add(name, ids(e.id)); means.set(name, str(e.summary).slice(name.length + 2)); } return out; }
     for (const f of list(v.inv.findings)) scan(`${str(f.title)} ${str(f.detail)}`, ids(f.evidence));
-    for (const e of list(v.inv.evidence, 20_000)) { scan(`${str(e.summary)} ${str(e.snippet)} ${str(e.source)}`, ids(e.id)); if (/permission/i.test(str(e.method, 200)) && !/\.permission\.|UsageDescription/.test(str(e.summary))) add(str(e.summary).split(/[:—(]/)[0]!.replace(/^permission\s+/i, "").trim(), ids(e.id)); }
+    for (const e of evidence) { scan(`${str(e.summary)} ${str(e.snippet)} ${str(e.source)}`, ids(e.id)); if (/permission/i.test(str(e.method, 200)) && !/\.permission\.|UsageDescription/.test(str(e.summary))) add(str(e.summary).split(/[:—(]/)[0]!.replace(/^permission\s+/i, "").trim(), ids(e.id)); }
     return out;
   };
   const pa = permissions(a), pb = permissions(b); const told = new Set<string>();
   if (!a.web && !b.web) {
-    for (const [p, ev] of pb) if (!pa.has(p)) { if (!a.complete) { withheld++; continue; } told.add(p); items.push({ area: "permission", action: "added", weight: SENSITIVE.test(p) ? 95 : 64, text: said("added", "permission", p), ea: ev }); }
-    for (const [p, ev] of pa) if (!pb.has(p)) { if (!b.complete) { withheld++; continue; } told.add(p); items.push({ area: "permission", action: "removed", weight: 44, text: said("removed", "permission", p), eb: ev }); }
+    for (const [p, ev] of pb) if (!pa.has(p)) { if (!a.complete) { withheld++; continue; } told.add(p); items.push({ area: "permission", action: "added", weight: SENSITIVE.test(p) ? 95 : 64, text: said("added", "permission", p), after: means.get(p) || undefined, ea: ev }); }
+    for (const [p, ev] of pa) if (!pb.has(p)) { if (!b.complete) { withheld++; continue; } told.add(p); items.push({ area: "permission", action: "removed", weight: 44, text: said("removed", "permission", p), before: means.get(p) || undefined, eb: ev }); }
   }
 
   /* findings, matched by what they say */

@@ -7,6 +7,7 @@ import type { PlistValue } from "../../hardware/devices/plist.js";
 import { isDict, readPlist, type PlistDict } from "./bplist.js";
 import { readCms, readMachO, type CodeSignature, type MachOSlice } from "./codesign.js";
 import { addressesIn, hermesVersion, keyShaped, redactList } from "./dex.js";
+import { clip } from "./shared.js";
 import { emptyPackage, type PackageAnalysis, type PackageFinding, type PackageOptions, type PackagePermission, type PackageSdk } from "./types.js";
 
 const MAX_NESTED_BYTES = 60_000_000;
@@ -71,7 +72,7 @@ export const APPLE_SDKS: Sdk[] = [
 
 /* ---------------- helpers ---------------- */
 
-const str = (v: PlistValue | undefined): string | undefined => (typeof v === "string" ? v.slice(0, 2000) || undefined : typeof v === "number" || typeof v === "bigint" ? String(v) : undefined);
+const str = (v: PlistValue | undefined): string | undefined => (typeof v === "string" ? clip(v, 2000) || undefined : typeof v === "number" || typeof v === "bigint" ? String(v) : undefined);
 const list = (v: PlistValue | undefined, max = 200): PlistValue[] => (Array.isArray(v) ? v.slice(0, max) : []);
 const texts = (v: PlistValue | undefined, max = 200): string[] => list(v, max).map(str).filter((s): s is string => !!s);
 const dict = (v: PlistValue | undefined): PlistDict => (isDict(v) ? v : {});
@@ -84,8 +85,8 @@ export function plistToJson(v: PlistValue, limit = 1_000_000): string {
     if (x instanceof Uint8Array) add(`"<${x.length} bytes of data>"`);
     else if (typeof x === "bigint") add(`"${x}"`);
     else if (Array.isArray(x)) { add("["); for (let i = 0; i < x.length && size <= limit; i++) { add(`${i ? "," : ""}\n${pad}  `); walk(x[i]!, `${pad}  `); } add(x.length ? `\n${pad}]` : "]"); }
-    else if (isDict(x)) { add("{"); let i = 0; for (const [k, y] of Object.entries(x)) { if (size > limit) break; add(`${i++ ? "," : ""}\n${pad}  ${JSON.stringify(k.slice(0, 10_000))}: `); walk(y, `${pad}  `); } add(i ? `\n${pad}}` : "}"); }
-    else add(JSON.stringify(typeof x === "string" ? x.slice(0, 100_000) : x));
+    else if (isDict(x)) { add("{"); let i = 0; for (const [k, y] of Object.entries(x)) { if (size > limit) break; add(`${i++ ? "," : ""}\n${pad}  ${JSON.stringify(clip(k, 10_000))}: `); walk(y, `${pad}  `); } add(i ? `\n${pad}}` : "}"); }
+    else add(JSON.stringify(typeof x === "string" ? clip(x, 100_000) : x));
   };
   walk(v, ""); if (size > limit) add("\n… the rest was left out: too long"); return `${out.join("")}\n`;
 }
@@ -123,7 +124,7 @@ export function analyzeApple(entries: ArchiveEntry[], o: PackageOptions = {}): P
   const files = new Map<string, ArchiveEntry>(); for (const e of entries) if (e.path.startsWith(root)) files.set(e.path.slice(root.length), e);
   const inner = mac ? "Contents/" : "", resources = mac ? "Contents/Resources/" : "";
   if (at.others) out.limitations.push(`The archive holds ${at.others + 1} apps; only ${root} was read.`);
-  const fact = (key: string, label: string, value: string | undefined, source: string) => { if (value) out.facts.push({ key, label, value: value.slice(0, 500), source }); };
+  const fact = (key: string, label: string, value: string | undefined, source: string) => { if (value) out.facts.push({ key, label, value: clip(value, 500), source }); };
   const finding = (severity: PackageFinding["severity"], title: string, detail: string, source: string) => { if (!out.findings.some((f) => f.title === title && f.source === source)) out.findings.push({ area: "security", severity, title, detail, source }); };
   let nested = 0;
   const keep = (path: string, data: Uint8Array) => { if (nested + data.length > (o.maxNestedBytes ?? MAX_NESTED_BYTES)) { if (!out.limitations.includes("Some files were not read further: too large together.")) out.limitations.push("Some files were not read further: too large together."); return; } nested += data.length; out.nestedFiles.push({ path, bytes: data.length, data }); };
@@ -142,8 +143,8 @@ export function analyzeApple(entries: ArchiveEntry[], o: PackageOptions = {}): P
   const permissions: PackagePermission[] = [];
   for (const [key, meaning] of Object.entries(USAGE)) {
     if (!(key in info)) continue; const reason = str(info[key])?.trim();
-    permissions.push({ name: key, meaning, risk: "sensitive", ...(reason ? { reason: reason.slice(0, 500) } : {}), source });
-    finding(key === "NSUserTrackingUsageDescription" ? "low" : "info", `Asks for: ${meaning.charAt(0).toLowerCase()}${meaning.slice(1)}`, `${reason ? `The app's reason: “${reason.slice(0, 300)}”.` : "The app gives no reason."} ${mac ? "macOS" : "The system"} asks the user first. That shows the app can ask for it, not that it uses it.`, source);
+    permissions.push({ name: key, meaning, risk: "sensitive", ...(reason ? { reason: clip(reason, 500) } : {}), source });
+    finding(key === "NSUserTrackingUsageDescription" ? "low" : "info", `Asks for: ${meaning.charAt(0).toLowerCase()}${meaning.slice(1)}`, `${reason ? `The app's reason: “${clip(reason, 300)}”.` : "The app gives no reason."} ${mac ? "macOS" : "The system"} asks the user first. That shows the app can ask for it, not that it uses it.`, source);
   }
 
   const schemes = list(info.CFBundleURLTypes).flatMap((t) => texts(dict(t).CFBundleURLSchemes));
@@ -205,7 +206,7 @@ export function analyzeApple(entries: ArchiveEntry[], o: PackageOptions = {}): P
     for (const [k, v] of Object.entries(e).slice(0, 500)) {
       if (v === false || Array.isArray(v) && !v.length) continue; const known = ENTITLEMENTS[k]; if (known === "") continue; // plain identifiers
       const what = Array.isArray(v) ? texts(v) : typeof v === "string" ? [v] : [], text = known?.replace(/^!/, "") ?? "An entitlement without a description here";
-      permissions.push({ name: k.slice(0, 300), meaning: what.length && known ? `${text} (${some(what, 5).slice(0, 300)})` : text, risk: known?.startsWith("!") ? "sensitive" : "normal", source: from });
+      permissions.push({ name: clip(k, 300), meaning: what.length && known ? `${text} (${clip(some(what, 5), 300)})` : text, risk: known?.startsWith("!") ? "sensitive" : "normal", source: from });
     }
     if (debug) finding("medium", "The app can be debugged", "The get-task-allow entitlement is on: a debugger may attach and read the app's memory. Development builds have it; released ones should not.", from);
     if (lib && e["com.apple.security.cs.allow-dyld-environment-variables"] === true) finding("medium", "Other code can be loaded into the app", "It accepts libraries signed by anyone and lets environment variables add them at start, so another program can run code with this app's permissions.", from);

@@ -6,10 +6,10 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { analyzePackage, isAsar, parsePlist, readAsarFiles as readAsar, readZip, redactPackage, sha256, type InputFile, type PackageAnalysis } from "@omniforge/core";
+import { analyzePackage, isAsar, isDocumentFile, PACKAGE_LIMITS, parsePlist, readAsarFiles as readAsar, readZip, redactPackage, sha256, type InputFile, type PackageAnalysis } from "@omniforge/core";
 import { exec, which } from "./detect.js";
 
-export type ArtifactKind = "macho" | "macho-universal" | "elf" | "pe" | "dotnet" | "wasm" | "asar" | "zip" | "apk" | "ipa" | "jar" | "crx" | "dmg" | "deb" | "rpm" | "appimage" | "app-bundle" | "directory" | "unknown";
+export type ArtifactKind = "macho" | "macho-universal" | "elf" | "pe" | "dotnet" | "wasm" | "asar" | "zip" | "apk" | "ipa" | "jar" | "crx" | "dmg" | "deb" | "rpm" | "appimage" | "app-bundle" | "directory" | "document" | "unknown";
 
 const MACHO_CPU: Record<number, string> = { 7: "x86", 0x01000007: "x86_64", 12: "arm", 0x0100000c: "arm64", 0x0200000c: "arm64_32", 18: "ppc", 0x01000012: "ppc64" };
 const MACHO_FILETYPE: Record<number, string> = { 1: "object", 2: "executable", 3: "fvmlib", 4: "core", 5: "preload", 6: "dylib", 7: "dylinker", 8: "bundle", 9: "dylib stub", 10: "dsym", 11: "kext" };
@@ -135,7 +135,7 @@ function adopt(files: InputFile[], a: PackageAnalysis | null, origin: string): P
 const known = (a: PackageAnalysis | undefined, ...keys: string[]) => a?.facts.find((f) => keys.includes(f.key))?.value;
 
 export async function inspectZipPackage(name: string, b: Uint8Array): Promise<PackageReport> {
-  const archive = readZip(b, { maxTotalBytes: 400_000_000, maxEntryBytes: 60_000_000 }); const { entries, skipped } = archive;
+  const archive = readZip(b, PACKAGE_LIMITS); const { entries, skipped } = archive;
   const found = await analyzePackage(name, b, { archive });
   const names = entries.map((e) => e.path);
   const has = (re: RegExp) => names.some((n) => re.test(n));
@@ -216,6 +216,7 @@ export async function inspectPath(p: string): Promise<PackageReport> {
   if (st.isDirectory()) return /\.app\/?$/.test(p) ? inspectAppBundle(p.replace(/\/$/, "")) : { kind: "directory", name: path.basename(p), sha256: "", bytes: 0, summary: [`Directory with ${(await walkDir(p, 2000)).length} entries; analyse it as a source folder`], details: {}, files: [], limitations: [], recommendations: ["Use Analyze → Folder for source analysis."] };
   if (st.size > 1_500_000_000) throw new Error("File is larger than 1.5 GB");
   const buf = new Uint8Array(await fs.readFile(p));
+  if (isDocumentFile(path.basename(p), buf)) return { kind: "document", name: path.basename(p), sha256: await sha256(buf), bytes: buf.byteLength, summary: ["Document: its text is read as requirements"], details: {}, files: [{ path: path.basename(p), data: buf, origin: path.basename(p) }], limitations: [], recommendations: [] };
   const kind = sniffKind(buf);
   if (kind === "zip") return inspectZipPackage(path.basename(p), buf);
   if (kind === "asar") { const r = readAsarFiles(buf); const analysis = adopt(r.files, await analyzePackage(path.basename(p), buf), path.basename(p)); return { analysis, kind, name: path.basename(p), sha256: await sha256(buf), bytes: buf.byteLength, summary: [`Electron ASAR archive: ${r.files.length} source file(s)`], details: { skipped: r.skipped.slice(0, 50) }, files: r.files, limitations: r.skipped.length ? [`${r.skipped.length} file(s) skipped`] : [], recommendations: ["Run REA analyze-javascript-application for the full application graph."] }; }
