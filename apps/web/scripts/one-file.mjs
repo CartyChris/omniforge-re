@@ -27,7 +27,7 @@ export const ONE_FILE_NAME = "omniforge-full.html";
 /** Always inside: small, or (esbuild) what JavaScript, TypeScript and the single-file builder cannot run without. */
 const INSIDE = /^(?:tree-sitter|runtimes\/(?:esbuild|sqljs|wasmoon))\//;
 const OUTSIDE = /^(?:runtimes\/pyodide|linux|unkernel)\//;
-const PUBLIC = /^(?:runtimes|tree-sitter|linux|unkernel)\//;
+const PUBLIC = /^(?:runtimes|tree-sitter|linux|unkernel|samples)\//;
 const TYPES = { js: "text/javascript", mjs: "text/javascript", css: "text/css", html: "text/html", json: "application/json", wasm: "application/wasm", zip: "application/zip", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", gif: "image/gif", webp: "image/webp", ico: "image/x-icon", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf" };
 const typeOf = (name) => TYPES[name.slice(name.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream";
 const fail = (m) => { throw new Error(`one-file: ${m}`); };

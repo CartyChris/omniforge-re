@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<</Type/Catalog/Pages 2 0 R>>
+endobj
+2 0 obj
+<</Type/Pages/Kids[3 0 R]/Count 1>>
+endobj
+3 0 obj
+<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F 5 0 R/B 6 0 R>>>>>>
+endobj
+4 0 obj
+<</Length 1140>>
+stream
+BT
+/B 20 Tf 1 0 0 1 56 766 Tm (Pocket Garden: requirements) Tj
+/F 10 Tf 1 0 0 1 56 742 Tm (Sample made for OmniForge. The product described here is made up.) Tj
+/B 15 Tf 1 0 0 1 56 708 Tm (1. Plants) Tj
+/F 11 Tf 1 0 0 1 56 684 Tm (REQ-1 The app must let people add a plant with a name, a room and a picture.) Tj
+/F 11 Tf 1 0 0 1 56 664 Tm (REQ-2 The app must show the plants that need water today first.) Tj
+/F 11 Tf 1 0 0 1 56 644 Tm (REQ-3 The app should suggest how much water a plant needs.) Tj
+/B 15 Tf 1 0 0 1 56 610 Tm (2. Reminders) Tj
+/F 11 Tf 1 0 0 1 56 586 Tm (REQ-4 The app must send one reminder a day at a time the person chooses.) Tj
+/F 11 Tf 1 0 0 1 56 566 Tm (REQ-5 Reminders must stop when a plant is marked as watered.) Tj
+/F 11 Tf 1 0 0 1 56 546 Tm (As a frequent traveller, I want to share my plants with a neighbour so that they are watered while I am away.) Tj
+/B 15 Tf 1 0 0 1 56 512 Tm (3. Quality) Tj
+/F 11 Tf 1 0 0 1 56 488 Tm (REQ-6 The plant list must open in under two seconds on a five-year-old phone.) Tj
+/F 11 Tf 1 0 0 1 56 468 Tm (REQ-7 Every control must have a label that a screen reader can say.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>
+endobj
+6 0 obj
+<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>
+endobj
+7 0 obj
+<</Title(Pocket Garden: requirements)/Author(Sample made for OmniForge)>>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000054 00000 n 
+0000000105 00000 n 
+0000000224 00000 n 
+0000001413 00000 n 
+0000001501 00000 n 
+0000001594 00000 n 
+trailer
+<</Size 8/Root 1 0 R/Info 7 0 R>>
+startxref
+1683
+%%EOF
