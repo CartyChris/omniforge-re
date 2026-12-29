@@ -1,6 +1,6 @@
 /** Android binary XML and bundle (protobuf) XML, against files assembled in package-mobile-builders.ts from the format descriptions. */
 import { describe, expect, it } from "vitest";
-import { ANDROID_NS, androidAttr, AxmlError, childrenOf, formatValue, parseAxml, parseProtoXml, plainAttr, readStringPool, xmlToText } from "../src/analyze/package/axml";
+import { ANDROID_NS, androidAttr, AxmlError, childrenOf, formatValue, parseAxml, parseProtoXml, parseTextXml, plainAttr, readStringPool, xmlToText } from "../src/analyze/package/axml";
 import { Reader } from "../src/binary/bytes";
 import { axml, cat, damaged, ID, protoXml, stringPool, u16, u32, utf8, type El } from "./package-mobile-builders";
 
@@ -123,4 +123,17 @@ it("gives a tree or an AxmlError for damaged files, in bounded time", () => {
   }
   expect(trees + refused).toBe(1200); expect(trees).toBeGreaterThan(100); expect(refused).toBeGreaterThan(100);
   expect(performance.now() - t).toBeLessThan(10_000);
+});
+
+describe("ordinary XML text", () => {
+  const tree = (s: string) => parseTextXml(utf8(s)).root;
+  it("attributes with their namespace, entities once, comments and declarations skipped", () => {
+    const root = tree(`<?xml version="1.0"?><!DOCTYPE m [<!ENTITY e "boom">]><m xmlns:a="${ANDROID_NS}" a:name='x > y' b="&amp;lt;&#65;&#x42;&e;"><!-- <no/> --><k a:value="1"/><k></k></m>`);
+    expect(androidAttr(root, "name")?.value).toBe("x > y"); expect(plainAttr(root, "b")).toBe("&lt;AB&e;"); expect(childrenOf(root, "k").map((k) => k.attributes.length)).toEqual([1, 0]); expect(root.children).toHaveLength(2);
+    expect(() => tree("no tags")).toThrow(AxmlError);
+  });
+  it("text made to be slow is read in a moment", () => {
+    const t = performance.now(); for (const part of ["<a ", "<!", "<a b", "<a b='", "<a \"", "a", "<!--", "<a b=\"\"", "&#1;"]) for (const head of ["", "<", "<m "]) for (const tail of ["", ">"]) try { tree(head + part.repeat(1_000_000 / part.length) + tail); } catch (e) { expect(e).toBeInstanceOf(AxmlError); }
+    expect(performance.now() - t).toBeLessThan(10_000);
+  });
 });

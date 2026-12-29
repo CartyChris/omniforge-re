@@ -1,12 +1,13 @@
 /**
- * What an Android package says about itself: APK, app bundle (AAB), and the containers that carry split APKs (APKS, XAPK, APKM).
+ * What an Android package says about itself: APK, app bundle (AAB), library (AAR), and the containers that carry split APKs (APKS, XAPK, APKM).
  * Reads the manifest, resource table, dex files, native library names and signatures; runs nothing and verifies no signature.
  */
 import { readZip, type ArchiveEntry } from "../archive.js";
-import { androidAttr, childrenOf, isAxml, parseAxml, parseProtoXml, plainAttr, xmlToText, type XmlDocument, type XmlElement } from "./axml.js";
+import { androidAttr, childrenOf, isAxml, parseAxml, parseProtoXml, parseTextXml, plainAttr, xmlToText, type XmlDocument, type XmlElement } from "./axml.js";
 import { parseArsc, type ResourceTable } from "./arsc.js";
 import { readApkSigning } from "./codesign.js";
 import { addressesIn, hermesVersion, keyShaped, parseDex, redactList, summariseDex, type DexSummary } from "./dex.js";
+import { analyzeJvm } from "./jvm.js";
 import { clip } from "./shared.js";
 import { emptyPackage, type PackageAnalysis, type PackageEntryPoint, type PackageFinding, type PackageOptions, type PackagePermission, type PackageSdk } from "./types.js";
 
@@ -98,11 +99,15 @@ export const ANDROID_SDKS: Sdk[] = [
 /* ---------------- containers ---------------- */
 
 interface Item { path: string; data: Uint8Array; /** Where a person finds the file. */ source: string }
-interface Opened { form: "APK" | "AAB" | "APKS" | "XAPK" | "APKM"; items: Item[]; /** The base APK's own bytes, for its signature. */ apk?: Uint8Array; /** Its files, or the bundle's. */ signedEntries: ArchiveEntry[]; splits: string[]; limitations: string[] }
+interface Opened { form: "APK" | "AAB" | "AAR" | "APKS" | "XAPK" | "APKM"; items: Item[]; /** The base APK's own bytes, for its signature. */ apk?: Uint8Array; /** Its files, or the bundle's. */ signedEntries: ArchiveEntry[]; splits: string[]; limitations: string[] }
 
 function open(entries: ArchiveEntry[], bytes: Uint8Array | undefined): Opened | null {
   const plain = (es: ArchiveEntry[], prefix = ""): Item[] => es.map((e) => ({ path: e.path, data: e.data, source: prefix + e.path }));
-  if (entries.some((e) => e.path === "AndroidManifest.xml")) return { form: "APK", items: plain(entries), apk: bytes, signedEntries: entries, splits: [], limitations: [] };
+  const manifest = entries.find((e) => e.path === "AndroidManifest.xml");
+  if (manifest) {
+    const aar = !isAxml(manifest.data) && entries.some((e) => e.path === "classes.jar"); // a library keeps its native code in jni/, not lib/
+    return { form: aar ? "AAR" : "APK", items: aar ? plain(entries).map((i) => ({ ...i, path: i.path.replace(/^jni\//, "lib/") })) : plain(entries), apk: aar ? undefined : bytes, signedEntries: entries, splits: [], limitations: [] };
+  }
   if (entries.some((e) => e.path === "base/manifest/AndroidManifest.xml")) {
     // each module of a bundle keeps its files in folders of its own; put them where an APK has them
     const items = plain(entries).map((i) => { const m = /^([^/]+)\/(manifest|dex|root|lib|assets|res)\/(.+)$/.exec(i.path); if (!m || m[1] === "META-INF" || m[1] === "BUNDLE-METADATA") return i; const [, module, kind, rest] = m as unknown as [string, string, string, string]; return { ...i, path: kind === "manifest" ? (module === "base" ? rest : `${module}/${rest}`) : kind === "dex" || kind === "root" ? rest : `${kind}/${rest}` }; });
@@ -127,6 +132,20 @@ function open(entries: ArchiveEntry[], bytes: Uint8Array | undefined): Opened | 
     } catch { out.limitations.push(`${apk.path} could not be unpacked.`); }
   }
   return out.items.some((i) => i.path === "AndroidManifest.xml") ? out : null;
+}
+
+/** The compiled Java and Kotlin code of a library. Returns how many of the `left` bytes unpacking it took. */
+function readJar(out: PackageAnalysis, jar: Item, left: number, o: PackageOptions): number {
+  try {
+    const { entries, skipped } = readZip(jar.data, { maxTotalBytes: left, maxEntries: 60_000 }), j = analyzeJvm(jar.path, entries, o); const at = (s: string) => `${jar.source}/${s}`;
+    const classes = j.facts.find((f) => f.key === "classes"); if (classes) out.facts.push({ ...classes, key: jar.path === "classes.jar" ? "classes" : `classes:${jar.path}`, label: jar.path === "classes.jar" ? "Classes" : `Classes in ${jar.path}`, source: at(classes.source) });
+    const tree = new Map(out.codeTree.map((c) => [c.name, c.classes])); for (const c of j.codeTree) tree.set(c.name, (tree.get(c.name) ?? 0) + c.classes);
+    out.codeTree = [...tree].map(([name, n]) => ({ name, classes: n })).sort((a, b) => b.classes - a.classes || a.name.localeCompare(b.name)).slice(0, 200);
+    for (const u of j.urls) if (out.urls.length < MAX_URLS) out.urls.push({ url: u.url, source: at(u.source) });
+    out.dependencies.push(...j.dependencies.map((d) => ({ ...d, source: at(d.source) }))); for (const l of j.limitations) if (!out.limitations.includes(l)) out.limitations.push(l);
+    if (skipped.length) out.limitations.push(`${skipped.length} file(s) in ${jar.path} were skipped by the size limits.`);
+    return entries.reduce((n, e) => n + e.bytes, 0);
+  } catch (e) { out.limitations.push(`${jar.path} could not be read: ${(e as Error).message}.`); return 0; }
 }
 
 /* ---------------- the manifest ---------------- */
@@ -272,7 +291,7 @@ const escape = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};
  */
 export function analyzeAndroid(entries: ArchiveEntry[], bytes?: Uint8Array, o: PackageOptions = {}): PackageAnalysis | null {
   const opened = open(entries, bytes); if (!opened) return null;
-  const { form, items } = opened, out = emptyPackage("android", { APK: "Android app (APK)", AAB: "Android app bundle (AAB)", APKS: "Android app in several APKs (APKS)", XAPK: "Android app with extra files (XAPK)", APKM: "Android app in several APKs (APKM)" }[form]);
+  const { form, items } = opened, out = emptyPackage("android", { APK: "Android app (APK)", AAB: "Android app bundle (AAB)", AAR: "Android library (AAR)", APKS: "Android app in several APKs (APKS)", XAPK: "Android app with extra files (XAPK)", APKM: "Android app in several APKs (APKM)" }[form]);
   out.limitations.push(...opened.limitations);
   const enc = new TextEncoder(), fact = (key: string, label: string, value: string | undefined, source: string) => { if (value) out.facts.push({ key, label, value: clip(value, 500), source }); };
   const url = (u: string, source: string) => { if (out.urls.length < MAX_URLS) out.urls.push({ url: u, source }); };
@@ -284,7 +303,7 @@ export function analyzeAndroid(entries: ArchiveEntry[], bytes?: Uint8Array, o: P
 
   /* manifest */
   const manifest = items.find((i) => i.path === MANIFEST)!; let doc: XmlDocument | undefined;
-  try { doc = isAxml(manifest.data) ? parseAxml(manifest.data) : form === "AAB" ? parseProtoXml(manifest.data) : undefined; if (!doc) out.limitations.push("AndroidManifest.xml is not in the compiled form of a built app, so it was not read here."); else out.limitations.push(...doc.notes.map((n) => `AndroidManifest.xml: ${n}`)); }
+  try { doc = isAxml(manifest.data) ? parseAxml(manifest.data) : form === "AAB" ? parseProtoXml(manifest.data) : form === "AAR" ? parseTextXml(manifest.data) : undefined; if (!doc) out.limitations.push("AndroidManifest.xml is not in the compiled form of a built app, so it was not read here."); else out.limitations.push(...doc.notes.map((n) => `AndroidManifest.xml: ${n}`)); }
   catch (e) { out.limitations.push(`AndroidManifest.xml could not be read: ${(e as Error).message}.`); }
   if (doc && doc.root.name === "manifest") {
     const root = doc.root, source = manifest.source, attr: Reading["attr"] = (e, name) => { const a = androidAttr(e, name); if (!a) return undefined; const v = a.type === "reference" ? res?.resolve(a.data) ?? a.value : a.value; return v === "" ? undefined : clip(v, 2000); };
@@ -298,7 +317,7 @@ export function analyzeAndroid(entries: ArchiveEntry[], bytes?: Uint8Array, o: P
     readPermissions(r, root);
     if (app) {
       const cfg = androidAttr(app, "networkSecurityConfig"), path = cfg && (cfg.type === "reference" ? res?.resolve(cfg.data) : cfg.value.replace(/^@xml\/(.+)$/, "res/xml/$1.xml"));
-      readComponents(r, app); readFlags(r, app, !!cfg);
+      readComponents(r, app); if (form !== "AAR") readFlags(r, app, !!cfg); // those are for the app that uses the library to decide
       if (cfg) {
         const file = path ? items.find((i) => i.path === path) : undefined;
         try { if (!file) throw new Error("the file was not found"); const n = isAxml(file.data) ? parseAxml(file.data) : parseProtoXml(file.data); readNetworkConfig(r, n, file.source); keep(`decoded/${file.path}`, enc.encode(xmlToText(n))); }
@@ -337,11 +356,13 @@ export function analyzeAndroid(entries: ArchiveEntry[], bytes?: Uint8Array, o: P
     const keys: string[] = []; let size = 0;
     for (const d of dexes) try { for (const s of parseDex(d.bytes).stringsWhere(keyShaped)) { if ((size += s.length + 1) > 1_000_000) break; keys.push(s); } } catch { /* noted by summariseDex */ }
     if (keys.length) keep("decoded/strings-in-code.txt", enc.encode(keys.join("\n") + "\n"));
-  } else out.limitations.push(form === "APK" ? "The package holds no classes.dex: it has no Java or Kotlin code, or is one part of a split app." : "No classes.dex was found.");
-  if (abis.size) fact("abis", "Processor types", [...abis].sort().join(", "), "lib/"); if (libs.size) fact("nativeLibraries", "Native libraries", String(libs.size), "lib/");
+  } else if (form !== "AAR") out.limitations.push(form === "APK" ? "The package holds no classes.dex: it has no Java or Kotlin code, or is one part of a split app." : "No classes.dex was found.");
+  const libDir = form === "AAR" ? "jni/" : "lib/"; if (abis.size) fact("abis", "Processor types", [...abis].sort().join(", "), libDir); if (libs.size) fact("nativeLibraries", "Native libraries", String(libs.size), libDir);
   if (opened.splits.length) fact("splits", form === "AAB" ? "Extra modules" : "Other APKs in the package", `${opened.splits.length}: ${opened.splits.slice(0, 20).join(", ")}`, form === "AAB" ? "*/manifest/AndroidManifest.xml" : "*.apk");
-  readDependencies(out, items); findSdks(out, items, dex?.packages ?? new Map(), libs); readFrameworkFiles(out, items, keep);
-  if (form !== "APK" && form !== "AAB") for (const i of items) if (/\.(?:[cm]?js|html?|json)$/i.test(i.path) && i.path.startsWith("assets/")) keep(i.source, i.data); // the caller unpacks an APK's own files, not those of APKs inside
+  const jars = form === "AAR" ? items.filter((i) => /^(?:classes|libs\/[^/]+)\.jar$/.test(i.path)).slice(0, 100) : [];
+  let left = MAX_UNPACKED_BYTES; for (const j of jars) left -= readJar(out, j, left, o);
+  readDependencies(out, items); findSdks(out, items, dex?.packages ?? new Map(out.codeTree.map((c) => [c.name, c.classes])), libs); readFrameworkFiles(out, items, keep);
+  if (form !== "APK" && form !== "AAB" && form !== "AAR") for (const i of items) if (/\.(?:[cm]?js|html?|json)$/i.test(i.path) && i.path.startsWith("assets/")) keep(i.source, i.data); // the caller unpacks an APK's own files, not those of APKs inside
   const packer = out.sdks.find((s) => s.name.endsWith("(packer)")); if (packer) { finding(out, "medium", "The real code is hidden by a packer", `${packer.name} unpacks the app's code only when it runs, so what was read here is mostly the wrapper.`, packer.source); out.limitations.push("The app's own code is packed and was not read."); }
   const tools = out.sdks.filter((s) => s.name.endsWith("(debugging tool)")); if (tools.length) finding(out, "low", "Debugging tools are in the app", `${tools.map((t) => t.name.replace(" (debugging tool)", "")).join(", ")}: meant for test builds; they can expose data on the device.`, tools[0]!.source);
 
@@ -353,6 +374,7 @@ export function analyzeAndroid(entries: ArchiveEntry[], bytes?: Uint8Array, o: P
   if (shared) finding(out, "high", "Signed with Android's public test key", "The certificate has the name and dates of the test key that is published with Android's source code. Anyone can sign a changed copy with it, and Android accepts that as an update of this app.", shared.source);
   if (form !== "AAB" && opened.apk && sign.signing.length && sign.signing.every((s) => s.scheme.includes("(v1)"))) finding(out, "medium", "Only signed with the old JAR scheme (v1)", "It does not protect the whole file. On Android versions before 7, and unpatched ones up to 8, code could be added to such an app without breaking the signature (Janus, CVE-2017-13156).", sign.signing[0]!.source);
   if (form !== "AAB" && opened.apk && !sign.signing.length) out.limitations.push("No signature was found; Android refuses to install an unsigned app.");
+  else if (form === "AAR" && !sign.signing.length) out.limitations.push("No signature was found in the file; repositories publish a library's signature next to it.");
   else if (!opened.apk && form === "APK") out.limitations.push("Only the unpacked files were there, so signatures of scheme v2 and later could not be looked for.");
   if (sign.signing.length) out.limitations.push("Certificates were read, not verified: the signature itself was not checked.");
 

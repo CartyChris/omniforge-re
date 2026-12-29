@@ -61,16 +61,16 @@ describe("Python packages from before Requires-Dist", () => {
 
 describe("Linux packages", () => {
   const ar = (name: string, body: string) => strToU8(`!<arch>\n${"debian-binary".padEnd(16)}${"0".padEnd(32)}${"4".padEnd(10)}\`\n2.0\n${name.padEnd(16)}${"0".padEnd(32)}${String(body.length).padEnd(10)}\`\n${body}`);
-  it("a .deb packed with Zstandard is still told apart by its file name, marked as such", async () => {
+  it("a .deb whose control part cannot be read is still told apart by its file name, marked as such", async () => {
     const p = (await analyzePackage("hello_2.10-2ubuntu4_amd64.deb", ar("control.tar.zst", "xxxx")))!;
     expect(p.name).toBe("hello"); expect(p.facts.map((f) => [f.key, f.value, f.source])).toEqual([["id", "hello", "file name"], ["version", "2.10-2ubuntu4", "file name"], ["architecture", "amd64", "file name"]]);
-    expect(p.limitations.join()).toMatch(/compressed with Zstandard/);
+    expect(p.limitations.join()).toMatch(/control\.tar\.zst could not be read/);
     expect(facts(analyzeDeb(ar("control.tar.zst", "xxxx"), {}, "tz_1%3a2.0-1_all.deb").analysis).version).toBe("1:2.0-1");
     expect(analyzeDeb(ar("control.tar.zst", "xxxx"), {}, "download.deb").analysis.facts).toEqual([]);
   });
   it("a source RPM installs nothing", () => {
     const lead = (type: number) => { const b = new Uint8Array(96); b.set([0xed, 0xab, 0xee, 0xdb, 3, 0, 0, type]); return b; };
-    expect(analyzeRpm(lead(1)).label).toBe("RPM source package (.src.rpm)"); expect(analyzeRpm(lead(0)).label).toBe("RPM package (.rpm)");
+    expect(analyzeRpm(lead(1)).analysis.label).toBe("RPM source package (.src.rpm)"); expect(analyzeRpm(lead(0)).analysis.label).toBe("RPM package (.rpm)");
   });
 });
 

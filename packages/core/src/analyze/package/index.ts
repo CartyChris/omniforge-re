@@ -45,7 +45,7 @@ function bySignature(name: string, b: Uint8Array, opts: PackageOptions): Reading
     return p;
   }];
   if (isDeb(b)) return ["deb", "Debian package (.deb)", () => { const { analysis, files } = analyzeDeb(b, opts, name); return withElectron(analysis, name, files, opts); }];
-  if (isRpm(b)) return ["rpm", "RPM package (.rpm)", () => analyzeRpm(b)];
+  if (isRpm(b)) return ["rpm", "RPM package (.rpm)", () => { const { analysis, files } = analyzeRpm(b, opts); return withElectron(analysis, name, files, opts); }];
   if (isAppImage(b)) return ["appimage", "AppImage", () => analyzeAppImage(name, b)];
   if (isFlatpak(b) || isSnap(name, b)) return ["appimage", "Linux app bundle", () => analyzeSnapOrFlatpak(name, isFlatpak(b))];
   if (b[0] === 0x4d && b[1] === 0x5a) return ["dotnet", "Program or library (.NET)", () => analyzeDotnet(name, b)]; // null for a native program
@@ -61,7 +61,7 @@ const isAppleApp = (entries: ArchiveEntry[]) => entries.some((e) => APP_PLIST.te
 function unread(kind: PackageKind, label: string, why: string): PackageAnalysis { const p = emptyPackage(kind, label); p.limitations.push(`The package is damaged or incomplete: ${why}.`); return p; }
 function isAndroid(name: string, entries: ArchiveEntry[]): boolean {
   const get = (p: string) => entries.find((e) => e.path === p); const manifest = get("AndroidManifest.xml");
-  if (manifest && (manifest.data[0] === 3 || !!get("classes.dex") || !!get("resources.arsc"))) return true; // a source tree holds the text form
+  if (manifest && (manifest.data[0] === 3 || !!get("classes.dex") || !!get("resources.arsc") || !!get("classes.jar"))) return true; // a source tree holds the text form
   if (get("base/manifest/AndroidManifest.xml")) return true; // AAB
   if (!entries.some((e) => /^(?:splits\/|standalones\/)?[^/]+\.apk$/i.test(e.path))) return false;
   const xapk = get("manifest.json"); return !!get("toc.pb") || /\.(?:xapk|apks|apkm)$/i.test(name) || !!(xapk && parseJson(textOf(xapk.data))?.xapk_version);
@@ -69,6 +69,16 @@ function isAndroid(name: string, entries: ArchiveEntry[]): boolean {
 function isJvm(name: string, entries: ArchiveEntry[]): boolean {
   if (/\.(?:jar|war|ear)$/i.test(name)) return true;
   return entries.some((e) => e.path === "META-INF/MANIFEST.MF") && entries.some((e) => /\.class$/i.test(e.path));
+}
+
+/** An extension zipped with the folder it lives in, or as VS Code installs it (package.json next to .vsixmanifest). `source`s name the files as they are in the ZIP. */
+function extensionInFolder(name: string, all: ArchiveEntry[]): Reading | null {
+  const entries = stripCommonRoot(all), folder = all[0]!.path.slice(0, all[0]!.path.length - entries[0]!.path.length), has = (p: string) => entries.some((e) => e.path === p);
+  const moved = (p: PackageAnalysis, from = "") => { for (const list of [p.facts, p.permissions, p.entryPoints, p.signing, p.urls, p.findings]) for (const x of list) x.source = folder + x.source.slice(from.length); return p; };
+  if (has(".vsixmanifest") && has("package.json")) return ["vscode-extension", "VS Code extension", () => moved(analyzeVsix(name, entries.map((e) => ({ ...e, path: `extension/${e.path}` }))), "extension/")];
+  if (!folder) return null;
+  if (isVsix(entries)) return ["vscode-extension", "VS Code extension", () => moved(analyzeVsix(name, entries))];
+  return isBrowserExtension(entries) ? ["chrome-extension", "Browser extension", () => moved(analyzeBrowserExtension(name, entries))] : null;
 }
 
 /** Packages that are ordinary archives with known contents. Null for a plain archive, source code included. */
@@ -82,7 +92,7 @@ function byContents(name: string, b: Uint8Array, entries: ArchiveEntry[], opts: 
   if (isWheel(entries) || isZipapp(name, b, entries) || isSdist(entries)) return ["python", "Python package", () => analyzePython(name, b, entries)];
   if (holdsElectron(entries)) return ["electron", "Desktop app (Electron)", () => analyzeElectron(name, entries, opts)];
   if (isJvm(name, entries)) return ["java", "Java archive", () => analyzeJvm(name, entries, opts)];
-  return null;
+  return entries.length ? extensionInFolder(name, entries) : null;
 }
 
 /** An Electron app inside another package (a Mac .app, a .deb): its findings join those of the outer package. */
