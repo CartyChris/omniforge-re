@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changesMarkdown, earlierVersions, numberSpans, sameTarget, targetKey, versionsOf, whatChanged, type ChangeReport } from "../src/analyze/changes";
+import { changesMarkdown, earlierVersions, numberSpans, numberRuns, sameTarget, targetKey, together, versionsOf, whatChanged, type ChangeReport } from "../src/analyze/changes";
 import type { Investigation, Page, TargetKind } from "../src/schema";
 
 const T0 = "2026-12-01T10:00:00.000Z", T1 = "2026-12-20T10:00:00.000Z";
@@ -68,6 +68,14 @@ const asset = (path: string, o: Partial<Investigation["assets"][number]> = {}) =
 const finding = (title: string, o: Partial<Investigation["findings"][number]> = {}) => ({ id: title, area: "security" as const, severity: "medium" as const, title, detail: "", evidence: [], ...o });
 const texts = (r: ChangeReport, area?: string) => r.items.filter((i) => !area || i.area === area).map((i) => i.text);
 const all = (r: ChangeReport) => JSON.stringify(r);
+
+describe("several runs in a list", () => {
+  it("numbers the runs of each target and moves runs of one target next to each other, keeping the given order otherwise", () => {
+    const p = [page("/")]; const l = [inv({ id: "s3", startedAt: "2026-12-05", pages: p }), inv({ id: "o1", target: "https://other.test", startedAt: "2026-12-04" }), inv({ id: "s1", startedAt: "2026-12-01", pages: p }), inv({ id: "n1", target: "3 files", kind: "folder", startedAt: "2026-12-02" }), inv({ id: "n2", target: "3 files", kind: "folder", startedAt: "2026-12-03" }), inv({ id: "s2", startedAt: "2026-12-02", status: "error" })];
+    expect(together(l).map((i) => i.id)).toEqual(["s3", "s1", "s2", "o1", "n1", "n2"]);
+    const n = numberRuns(l); expect(n.get("s3")).toEqual({ run: 3, of: 3, compare: true }); expect(n.get("s2")).toEqual({ run: 2, of: 3, compare: true }); expect(n.get("s1")).toEqual({ run: 1, of: 3, compare: false }); expect(n.has("o1")).toBe(false); expect(n.has("n1")).toBe(false);
+  });
+});
 
 describe("whatChanged: page copy", () => {
   const copy = (before: string, after: string, o: Partial<Page> = {}) => whatChanged(site({ pages: [page("/pricing", { text: before, ...o })], evidence: [ev("e1", "https://shop.test/pricing")] }), later({ pages: [page("/pricing", { text: after, ...o })], evidence: [ev("e2", "https://shop.test/pricing")] }));

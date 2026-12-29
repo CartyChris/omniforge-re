@@ -70,6 +70,21 @@ export function earlierVersions(inv: Investigation, investigations: readonly Inv
   return versionsOf(inv, investigations).filter((i) => i.id !== inv.id && byStart(i, inv) < 0 && usable(i)).reverse();
 }
 
+/** For every analysis whose target was analysed more than once: which run it is, and whether an earlier one can be compared with it. */
+export function numberRuns(investigations: readonly Investigation[]): Map<string, { run: number; of: number; compare: boolean }> {
+  const byTarget = new Map<string, Investigation[]>(); const out = new Map<string, { run: number; of: number; compare: boolean }>();
+  for (const i of investigations) { const k = targetKey(i); if (!k) continue; const at = byTarget.get(k); if (at) at.push(i); else byTarget.set(k, [i]); }
+  for (const runs of byTarget.values()) if (runs.length > 1) { let compare = false; runs.sort(byStart).forEach((i, n) => { out.set(i.id, { run: n + 1, of: runs.length, compare }); compare ||= usable(i); }); }
+  return out;
+}
+
+/** The same list with the runs of one target next to each other, at the place of the first of them. */
+export function together(investigations: readonly Investigation[]): Investigation[] {
+  const byTarget = new Map<string, Investigation[]>();
+  for (const i of investigations) { const k = targetKey(i) ?? `one:${i.id}`; const at = byTarget.get(k); if (at) at.push(i); else byTarget.set(k, [i]); }
+  return [...byTarget.values()].flat();
+}
+
 /* ------------------------------ the report ------------------------------ */
 
 export const CHANGE_AREAS = ["permission", "price", "advisory", "finding", "third-party", "endpoint", "page", "form", "navigation", "text", "meta", "technology", "dependency", "feature", "route", "design", "asset", "file"] as const;
