@@ -15,6 +15,7 @@ export * from "./analyze/fingerprint.js";
 export * from "./analyze/retire.js";
 export * from "./analyze/sourcemap.js";
 export * from "./analyze/archive.js";
+export * from "./analyze/package/index.js";
 export * from "./analyze/deps.js";
 export * from "./analyze/source.js";
 export * from "./analyze/features.js";

@@ -197,11 +197,11 @@ export function readArchive(buf: Uint8Array, name = "", opts: ArchiveReadOptions
   throw new ArchiveError("Unrecognised archive format (expected zip, tar, tgz or gzip)");
 }
 
-/** Strip a single common top-level directory (GitHub-style `repo-main/`). */
+/** Strip a single common top-level directory (GitHub-style `repo-main/`), but not an IPA's `Payload/`, which is what marks it as one. */
 export function stripCommonRoot(entries: ArchiveEntry[]): ArchiveEntry[] {
   if (!entries.length) return entries;
   const first = entries[0]!.path.split("/")[0]!;
-  if (entries.every((e) => e.path.split("/")[0] === first && e.path.includes("/"))) {
+  if (first !== "Payload" && entries.every((e) => e.path.split("/")[0] === first && e.path.includes("/"))) {
     return entries.map((e) => ({ ...e, path: e.path.slice(first.length + 1) }));
   }
   return entries;

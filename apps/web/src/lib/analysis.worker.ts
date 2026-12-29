@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { browserStructureExtractor } from "@omniforge/structure/browser";
-import { investigateSource, readArchive, safeEntryPath, stripCommonRoot, detectArchive, type InputFile } from "@omniforge/core";
+import { detectArchive, investigateSource, readUpload, type InputFile, type PackageAnalysis } from "@omniforge/core";
 import { installNativeSecretScan } from "@omniforge/core/secretscan-wasm";
 import { secretScanEngineName } from "@omniforge/core";
 
@@ -19,25 +19,18 @@ self.onmessage = async (e: MessageEvent<In>) => {
     const inputs: InputFile[] = [];
     const notes: string[] = [];
     let total = 0;
+    let pkg: PackageAnalysis | undefined;
     for (const f of files) {
       const bytes = new Uint8Array(f.data);
-      const fmt = detectArchive(bytes, f.path);
-      if (fmt) {
-        post({ type: "progress", message: `Extracting ${f.path}…` });
-        const r = readArchive(bytes, f.path, { maxTotalBytes: 400_000_000, maxEntryBytes: 30_000_000, maxEntries: 40_000 });
-        const entries = stripCommonRoot(r.entries);
-        for (const en of entries) { total += en.bytes; inputs.push({ path: en.path, data: en.data, origin: f.path, provenance: "user" }); }
-        if (r.skipped.length) notes.push(`${r.skipped.length} archive entr${r.skipped.length === 1 ? "y" : "ies"} skipped by safety limits (traversal, size, ratio).`);
-      } else {
-        const safe = safeEntryPath(f.path);
-        if (!safe) { notes.push(`Skipped unsafe path: ${f.path}`); continue; }
-        total += bytes.byteLength;
-        inputs.push({ path: safe, data: bytes, origin: "upload", provenance: "user" });
-      }
+      if (detectArchive(bytes, f.path)) post({ type: "progress", message: `Extracting ${f.path}…` });
+      const up = await readUpload(f.path, bytes, { whole: files.length === 1 }); // a file on its own may be an app package (APK, IPA, JAR, .deb…)
+      if (up.package) { pkg = up.package; post({ type: "progress", message: `Reading ${pkg.label}…` }); }
+      for (const i of up.inputs) { total += i.data.byteLength; inputs.push(i); }
+      notes.push(...up.notes);
       if (total > 600_000_000) { notes.push("Stopped reading: total size limit (600 MB) reached."); break; }
     }
     post({ type: "progress", message: `Analysing ${inputs.length} file(s)… (secret scanning: ${secretScanEngineName() === "rust-wasm" ? "Rust/WebAssembly engine" : "JavaScript engine"})` });
-    const inv = await investigateSource(name, inputs, { kind: kind === "archive" ? "archive" : kind === "folder" ? "folder" : "files", origin, structure });
+    const inv = await investigateSource(name, inputs, { kind: kind === "archive" ? "archive" : kind === "folder" ? "folder" : "files", origin, structure, package: pkg });
     inv.limitations.push(...notes);
     post({ type: "done", inv });
   } catch (err) {

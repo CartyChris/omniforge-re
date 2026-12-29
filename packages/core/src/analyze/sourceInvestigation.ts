@@ -10,6 +10,8 @@ import { analyzeSourceTree, type InputFile, type SourceTreeAnalysis } from "./so
 import { capSymbols, routeEndpoints, structureCandidates, type StructureExtractor, type StructureResult } from "./structure.js";
 import { fingerprint, mergeTechnologies } from "./fingerprint.js";
 import { analyzeTechnicalArtifacts } from "./artifacts.js";
+import { coverageScore, mergePackageAnalysis } from "./package/merge.js";
+import type { PackageAnalysis } from "./package/types.js";
 
 const DEP_TECH: Record<string, { name: string; category: string }> = {
   react: { name: "React", category: "JavaScript framework" }, next: { name: "Next.js", category: "Web framework" }, vue: { name: "Vue.js", category: "JavaScript framework" },
@@ -31,8 +33,10 @@ const DEP_TECH: Record<string, { name: string; category: string }> = {
   fastapi: { name: "FastAPI", category: "Web framework" }, django: { name: "Django", category: "Web framework" }, rails: { name: "Ruby on Rails", category: "Web framework" }, "spring-boot-starter-web": { name: "Spring Boot", category: "Web framework" },
 };
 
-export async function investigateSource(name: string, inputs: InputFile[], o: { kind?: "files" | "archive" | "repo" | "folder"; origin?: string; structure?: StructureExtractor } = {}): Promise<Investigation> {
+/** `package`: what `analyzePackage` read, when the input is one app package; the files it found inside are analysed with the rest. */
+export async function investigateSource(name: string, inputs: InputFile[], o: { kind?: "files" | "archive" | "repo" | "folder"; origin?: string; structure?: StructureExtractor; package?: PackageAnalysis } = {}): Promise<Investigation> {
   const startedAt = now();
+  if (o.package) { const have = new Set(inputs.map((i) => i.path)); inputs = [...inputs, ...o.package.nestedFiles.filter((f) => !have.has(f.path)).map((f): InputFile => ({ path: f.path, data: f.data, origin: name, provenance: "recovered" }))]; }
   const tree: SourceTreeAnalysis = await analyzeSourceTree(inputs);
   const evidence: Evidence[] = [];
   const ev = (e: Omit<Evidence, "id" | "timestamp">) => { const id = uid("ev"); evidence.push({ id, timestamp: now(), ...e }); return id; };
@@ -102,9 +106,10 @@ export async function investigateSource(name: string, inputs: InputFile[], o: { 
   const findings: Finding[] = [...art.findings];
   const fnd = (area: Finding["area"], severity: Finding["severity"], title: string, detail: string, source: string) => findings.push({ id: uid("fd"), area, severity, title, detail, evidence: [ev({ kind: "observed", method: "file-scan", source, confidence: 1, summary: title })] });
   for (const s of tree.secretFiles) fnd("security", "high", `Secret-shaped value in ${s.path}`, `${s.kinds.join(", ")} pattern. The value is NOT stored; verify and rotate if live.`, s.path);
-  if (!tree.files.some((f) => /^(?:LICEN[CS]E|COPYING)/i.test(f.path))) fnd("quality", "info", "No LICENSE file", "Without a licence, others have no right to reuse this code.", "source tree");
-  if (tree.manifests.some((m) => m.buildSystem === "npm/node") && !tree.files.some((f) => /(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/.test(f.path)) && !inputs.some((f) => /lock/.test(f.path))) fnd("quality", "low", "No lockfile", "Installs are not reproducible without a lockfile.", "package.json");
-  if (!tree.files.some((f) => /(?:test|spec)\.|__tests__|(?:^|\/)tests?\//i.test(f.path))) fnd("quality", "info", "No tests found", "No test files matched common naming conventions.", "source tree");
+  // a built app is not a repository: missing tests, licence or lockfile say nothing about it
+  if (!o.package && !tree.files.some((f) => /^(?:LICEN[CS]E|COPYING)/i.test(f.path))) fnd("quality", "info", "No LICENSE file", "Without a licence, others have no right to reuse this code.", "source tree");
+  if (!o.package && tree.manifests.some((m) => m.buildSystem === "npm/node") && !tree.files.some((f) => /(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/.test(f.path)) && !inputs.some((f) => /lock/.test(f.path))) fnd("quality", "low", "No lockfile", "Installs are not reproducible without a lockfile.", "package.json");
+  if (!o.package && !tree.files.some((f) => /(?:test|spec)\.|__tests__|(?:^|\/)tests?\//i.test(f.path))) fnd("quality", "info", "No tests found", "No test files matched common naming conventions.", "source tree");
   if (tree.skipped.length) fnd("quality", "info", `${tree.skipped.length} file(s) not analysed`, tree.skipped.slice(0, 8).map((s) => `${s.path}: ${s.reason}`).join("\n"), "source tree");
 
   const checks: Investigation["coverage"]["checks"] = [
@@ -118,14 +123,12 @@ export async function investigateSource(name: string, inputs: InputFile[], o: { 
     { id: "runtime", label: "Runtime behaviour observed", status: "skipped", detail: "Source was read, not executed. Behaviour specs list unobserved states as Unknown." },
     { id: "server", label: "Server-side logic", status: tree.files.length ? "partial" : "unavailable", detail: tree.files.length ? "Read from source where present in this tree" : "No source provided" },
   ];
-  const applicable = checks.filter((c) => c.status !== "unavailable");
-  const score = applicable.reduce((n, c) => n + (c.status === "done" ? 1 : c.status === "partial" ? 0.5 : 0), 0) / Math.max(1, applicable.length);
 
   const files = tree.files.map((f) => ({ ...f, content: f.content }));
   const inv: Investigation = {
-    id: uid("inv"), name, targets: [{ id: uid("tg"), kind: o.kind ?? "files", value: o.origin ?? name, addedAt: startedAt }], config: { ...DEFAULT_CRAWL, mode: "single", fetchAssets: false }, status: "done",
+    id: uid("inv"), name, targets: [{ id: uid("tg"), kind: o.package ? "package" : o.kind ?? "files", value: o.origin ?? name, addedAt: startedAt }], config: { ...DEFAULT_CRAWL, mode: "single", fetchAssets: false }, status: "done",
     startedAt, finishedAt: now(), progress: 1, pages: [], assets: [], technologies: mergeTechnologies([techs, fp.technologies, art.technologies]), files, dependencies: [...tree.dependencies, ...art.dependencies], endpoints: [...art.endpoints, ...tree.endpoints].map((e) => ("foundIn" in e ? e : { url: e.url, method: e.method, kind: /graphql/i.test(e.url) ? "graphql" as const : /^wss?:/.test(e.url) ? "websocket" as const : "rest" as const, foundIn: e.file, evidence: "" })).filter((e) => !codeEndpoints.some((c) => c.url === e.url && c.foundIn.split(":")[0] === e.foundIn)).concat(codeEndpoints), // the parsed route supersedes the older method-less reference from the same file
-    features, findings, evidence, graph: tree.graph, coverage: { score: Math.round(score * 100) / 100, checks },
+    features, findings, evidence, graph: tree.graph, coverage: { score: coverageScore(checks), checks },
     limitations: [...art.notes, ...checks.filter((c) => c.status === "skipped" || c.status === "unavailable").map((c) => `${c.label}: ${c.detail}`), ...(tree.binaries.length ? [`${tree.binaries.length} binary file(s) were inventoried but not decompiled; use the desktop app's REA integration for binaries.`] : [])],
     thirdParties: art.thirdParties.length ? art.thirdParties : undefined, questions: tree.envVars.length ? ["Which environment variables are required at runtime? Names found: " + tree.envVars.slice(0, 12).map((e) => e.name).join(", ")] : [],
     log: [{ t: now(), level: "info", msg: `Analysed ${tree.files.length} file(s): ${tree.languages.slice(0, 3).map((l) => `${l.language} ${l.lines}L`).join(", ")}` }],
@@ -133,5 +136,5 @@ export async function investigateSource(name: string, inputs: InputFile[], o: { 
     routes: [...tree.routes.map((r) => ({ route: r.route, source: r.file, via: "file-system" as const })), ...(st ? st.files.flatMap((f) => f.routes.map((r) => ({ route: r.path, source: `${r.file}:${r.line}`, via: "code" as const }))) : [])], envVars: tree.envVars,
     ...(st ? { symbols: capSymbols(st) } : {}),
   };
-  return inv;
+  return o.package ? mergePackageAnalysis(inv, o.package) : inv;
 }
