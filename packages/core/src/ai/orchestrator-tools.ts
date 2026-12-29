@@ -1,8 +1,8 @@
 /**
  * More of OmniForge's real automations as AI Chat orchestrator tools: the stack catalogue (list_stacks, stack_guide), Code
  * Runners (run_code), framework reference packs (fetch_reference_repo, read_reference), the workspace security scanners
- * (scan_workspace_secrets, scan_workspace_dependencies) and side-by-side comparison of two investigations
- * (compare_investigations).
+ * (scan_workspace_secrets, scan_workspace_dependencies), side-by-side comparison of two investigations
+ * (compare_investigations) and rule-based readable names for a minified script (readable_names).
  *
  * A tool that needs a side effect exists only when the host supplies that capability (`AutomationHost`); the stack catalogue
  * and the comparison need nothing beyond core and the project's investigations. Everything that came from a program, a
@@ -16,6 +16,7 @@ import type { ToolDef } from "./types.js";
 import type { WorkspaceFS } from "./agents.js";
 import type { FrameworkPack } from "../remake/packs.js";
 import { compareInvestigations, type SetDiff } from "../analyze/compare.js";
+import { readableNames } from "../analyze/names/index.js";
 import { POLYGLOT_LANGS, normalizeLang, polyglotLang } from "../run/polyglot.js";
 import { parseRepoRef } from "../repo/ref.js";
 import { securityTools } from "./teamtools.js";
@@ -56,6 +57,9 @@ const DEFAULT_TIMEOUT_S: Record<string, number> = { python: 120, ruby: 180 };
 const MAX_REFERENCE = 12_000;
 const MAX_SCAN = 12_000;
 const MAX_COMPARE = 14_000;
+/** Longer files take seconds to parse and check, on the page's own thread here; the Files tab does them in a worker. */
+const MAX_NAMES_FILE = 400_000;
+const MAX_NAMES_CODE = 12_000;
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false });
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -134,6 +138,22 @@ export function automationTools(host: AutomationHost, o: { withWrite: boolean; t
         o.touched.add(A.id); o.touched.add(B.id);
         return comparisonBrief(A, B);
       },
+    },
+  };
+
+  t.readable_names = {
+    def: { name: "readable_names", description: "Make one minified JavaScript file of an investigation easier to read: short variable names are replaced by names the code itself gives away (property names, imports, element ids, loop counters …), without a model. Returns old → new names with reasons, and the code (long files: its start). The names are guesses; the check proves only that nothing but names changed. Reads only; nothing is saved. Find file paths with investigation_overview.", parameters: obj({ investigationId: { type: "string", description: "investigation id (or name)" }, path: { type: "string", description: "a JavaScript file's path in that investigation" } }, ["investigationId", "path"]) },
+    run: async (a) => {
+      const i = find(str(a.investigationId)); const path = str(a.path);
+      const f = i.files.find((x) => x.path === path);
+      if (!f) { const js = i.files.filter((x) => /\.[cm]?js$/i.test(x.path)); return `Error: this investigation has no file “${clip(path, 120)}”.${js.length ? ` Its JavaScript files:\n${untrusted("file-paths", js.slice(0, 60).map((x) => x.path).join("\n"), 4_000)}` : " It has no JavaScript files."}`; }
+      if (f.content === undefined) return `Error: the content of ${clip(path, 120)} was not stored, so it cannot be read.`;
+      if (f.content.length > MAX_NAMES_FILE) return `Error: ${clip(path, 120)} has ${f.content.length} characters; the limit in a chat is ${MAX_NAMES_FILE}. The user can do it in the investigation's Files tab with “Make names readable”.`;
+      o.touched.add(i.id);
+      const r = readableNames(f.content);
+      if (!r.ok) return `Error: no names were changed. ${r.error}${f.truncated ? " Only the first part of this file is stored, which may be why." : ""}`;
+      const list = r.renames.slice(0, 80).map((x) => `line ${x.line}: ${x.from} → ${x.to} (${x.reason})`);
+      return `${r.renames.length} of ${r.total} variables renamed by rules, ${r.unnamed} short name(s) left. ${r.notes.join(" ")}\n\n${untrusted("readable-names", `${list.join("\n") || "no names found"}${r.renames.length > 80 ? `\n… and ${r.renames.length - 80} more` : ""}\n\nCODE\n${r.code}`, MAX_NAMES_CODE)}`;
     },
   };
 
