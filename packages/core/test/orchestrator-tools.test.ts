@@ -292,7 +292,7 @@ function scripted(script: (req: ChatRequest, turn: number) => { text?: string; c
 }
 const model = finalize({ id: "m", provider: "script", local: true, paramsB: 30, capabilities: ["chat", "tools", "code"], capabilitySource: "reported" });
 const toolMsgs = (req: ChatRequest) => req.messages.filter((m) => m.role === "tool").map((m) => String(m.content));
-const AUTOMATION = ["list_stacks", "stack_guide", "compare_investigations", "run_code", "fetch_reference_repo", "read_reference", "scan_workspace_secrets", "scan_workspace_dependencies"];
+const AUTOMATION = ["list_stacks", "stack_guide", "compare_investigations", "app_facts", "run_code", "fetch_reference_repo", "read_reference", "scan_workspace_secrets", "scan_workspace_dependencies"];
 
 describe("orchestrator integration", () => {
   const fullHost = (runner = fakeRunner()): ReaHost => ({ investigations: () => [], analyzeUrl: async () => { throw new Error("unused"); }, codeRunner: runner, packs: fakePacks(), workspace: () => memoryFS({ "a.js": "1" }), osvFetch: () => undefined });

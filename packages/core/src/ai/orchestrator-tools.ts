@@ -2,7 +2,8 @@
  * More of OmniForge's real automations as AI Chat orchestrator tools: the stack catalogue (list_stacks, stack_guide), Code
  * Runners (run_code), framework reference packs (fetch_reference_repo, read_reference), the workspace security scanners
  * (scan_workspace_secrets, scan_workspace_dependencies), side-by-side comparison of two investigations
- * (compare_investigations) and rule-based readable names for a minified script (readable_names).
+ * (compare_investigations), rule-based readable names for a minified script (readable_names), what an app package is and may do
+ * (app_facts) and the API kit written into the workspace (api_spec).
  *
  * A tool that needs a side effect exists only when the host supplies that capability (`AutomationHost`); the stack catalogue
  * and the comparison need nothing beyond core and the project's investigations. Everything that came from a program, a
@@ -17,6 +18,9 @@ import type { WorkspaceFS } from "./agents.js";
 import type { FrameworkPack } from "../remake/packs.js";
 import { compareInvestigations, whatChanged, type SetDiff } from "../analyze/compare.js";
 import { readableNames } from "../analyze/names/index.js";
+import { toMockServer, toOpenApi, toPostman, toTsClient } from "../report/apikit/index.js";
+import { buildModel } from "../report/apikit/model.js";
+import { appFactsText } from "./learned.js";
 import { POLYGLOT_LANGS, normalizeLang, polyglotLang } from "../run/polyglot.js";
 import { parseRepoRef } from "../repo/ref.js";
 import { securityTools } from "./teamtools.js";
@@ -38,6 +42,8 @@ export interface AutomationHost {
   packs?: { list(): Promise<FrameworkPack[]> | FrameworkPack[]; add(repo: string, o: { signal?: AbortSignal }): Promise<FrameworkPack> };
   /** The project's Code Workspace. The scans only read it. */
   workspace?(): WorkspaceFS;
+  /** Save one new file in the Code Workspace. api_spec picks a path that is free, so nothing is overwritten. */
+  saveFile?(path: string, content: string): Promise<void>;
   /** fetch for api.osv.dev (the dependency check). Never called in local-only mode. */
   osvFetch?(): typeof fetch | undefined;
   /** Local-only mode: nothing may be sent to hosted services. */
@@ -60,6 +66,14 @@ const MAX_COMPARE = 26_000;
 /** Longer files take seconds to parse and check, on the page's own thread here; the Files tab does them in a worker. */
 const MAX_NAMES_FILE = 400_000;
 const MAX_NAMES_CODE = 12_000;
+const MAX_APP = 14_000;
+/** What api_spec can write: the files of the API kit, under the names the export bundle gives them. */
+const API_FILES = {
+  openapi: { file: "openapi.json", what: "OpenAPI 3.1 document", make: (i: Investigation) => JSON.stringify(toOpenApi(i), null, 2) },
+  client: { file: "client.ts", what: "TypeScript client", make: toTsClient },
+  mock: { file: "mock-server.mjs", what: "mock server (start it with: node mock-server.mjs)", make: toMockServer },
+  postman: { file: "postman_collection.json", what: "Postman collection", make: (i: Investigation) => JSON.stringify(toPostman(i), null, 2) },
+} as const;
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false });
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -158,6 +172,29 @@ export function automationTools(host: AutomationHost, o: { withWrite: boolean; t
       if (!r.ok) return `Error: no names were changed. ${r.error}${f.truncated ? " Only the first part of this file is stored, which may be why." : ""}`;
       const list = r.renames.slice(0, 80).map((x) => `line ${x.line}: ${x.from} → ${x.to} (${x.reason})`);
       return `${r.renames.length} of ${r.total} variables renamed by rules, ${r.unnamed} short name(s) left. ${r.notes.join(" ")}\n\n${untrusted("readable-names", `${list.join("\n") || "no names found"}${r.renames.length > 80 ? `\n… and ${r.renames.length - 80} more` : ""}\n\nCODE\n${r.code}`, MAX_NAMES_CODE)}`;
+    },
+  };
+
+  t.app_facts = {
+    def: { name: "app_facts", description: "What an app package is and may do, for an investigation of one (Android, iOS, macOS, Electron, browser extension, JAR, .deb …): id, version, permissions with their meaning, what can be opened from outside, libraries and SDKs, who signed it (read, not verified) and what could not be read.", parameters: obj({ id: { type: "string", description: "investigation id (or name)" } }, ["id"]) },
+    run: async (a) => {
+      const i = find(str(a.id)); o.touched.add(i.id); const facts = appFactsText(i, MAX_APP);
+      return facts ? `App package facts of ${i.id}, read from the file; nothing was run.\n\n${untrusted("app-facts", facts, MAX_APP + 200)}` : `Error: ${i.id} is not the analysis of an app package. investigation_overview shows what it holds.`;
+    },
+  };
+
+  const { workspace: files, saveFile } = host;
+  if (files && saveFile && o.withWrite) t.api_spec = {
+    def: { name: "api_spec", description: "Write the HTTP API of an investigation as a file into this project's Code Workspace, from the endpoints that were found (best after a HAR capture or an OpenAPI file was analysed): openapi (OpenAPI 3.1 document), client (TypeScript client), mock (Node mock server) or postman (collection). Existing files are never overwritten. Returns the path and a summary.", parameters: obj({ id: { type: "string", description: "investigation id (or name)" }, format: { type: "string", enum: Object.keys(API_FILES) } }, ["id", "format"]) },
+    run: async (a) => {
+      const i = find(str(a.id)); const format = str(a.format); if (!Object.hasOwn(API_FILES, format)) return `Error: format must be one of: ${Object.keys(API_FILES).join(", ")}.`;
+      const { file, what, make } = API_FILES[format as keyof typeof API_FILES]; const api = buildModel(i); o.touched.add(i.id);
+      if (!api.ops.length) return `Error: ${api.summary}`;
+      const content = make(i), fs = files(); const slug = i.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32).replace(/^-|-$/g, "") || "api";
+      const folder = `api-kit/${slug}-${i.id.replace(/[^a-z0-9]/gi, "").slice(-4).toLowerCase()}`; let path = `${folder}/${file}`;
+      for (let n = 2; ![undefined, content].includes(fs.read(path)); n++) path = `${folder}/${n}-${file}`; // the user may have edited an earlier one
+      const have = fs.read(path) === content; if (!have) await saveFile(path, content);
+      return `${have ? "Already in" : "Saved to"} the Code Workspace: ${path} (${what}, ${content.length} characters, ${api.ops.length} operation(s)). ${api.summary}\n\n${untrusted("api-operations", api.ops.slice(0, 60).map((x) => `- ${x.method} ${clip(x.path, 200)} (fields ${x.schema === "unknown" ? "not known" : x.schema})`).join("\n") + (api.ops.length > 60 ? `\n… and ${api.ops.length - 60} more` : ""), 6_000)}`;
     },
   };
 

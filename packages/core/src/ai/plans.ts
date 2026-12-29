@@ -4,6 +4,7 @@
  */
 import type { AgentTask, Feature, Investigation } from "../schema.js";
 import { task } from "./agents.js";
+import { endpointShapesText, learnedInstruction, learnedText } from "./learned.js";
 import { untrusted } from "./untrusted.js";
 import { EXTRA_STACKS, STACK_META } from "./stack-catalogue.js";
 
@@ -106,6 +107,7 @@ export function siteBrief(inv: Investigation, max = 22_000): string {
   const lines: string[] = [];
   lines.push(`Target: ${inv.targets.map((t) => t.value).join(", ")} (${inv.pages.length} pages, ${inv.assets.length} assets)`);
   lines.push(`Technologies: ${inv.technologies.filter((t) => t.confidence >= 0.6).map((t) => `${t.name}${t.version ? " " + t.version : ""}`).join(", ") || "none confidently detected"}`);
+  const learned = learnedText(inv, Math.floor(max * 0.4)); if (learned) lines.push(`\n${learned}`);
   lines.push("\nPAGES");
   for (const p of inv.pages.slice(0, 60)) lines.push(`- ${urlPath(p.url)} — “${p.title}” h:[${p.headings.slice(0, 4).map((h) => h.text).join(" | ")}] forms:${p.forms.length} links:${p.links.length}`);
   lines.push("\nFEATURES");
@@ -148,11 +150,13 @@ function sourceSection(inv: Investigation, budget: number): string {
 export function featureBrief(inv: Investigation, f: Feature, max = 30_000): string {
   const ev = inv.evidence.filter((e) => f.evidence.includes(e.id)).slice(0, 12);
   const related = inv.files.filter((file) => f.files.includes(file.path) || new RegExp(f.name.split(/\W+/).filter((w) => w.length > 3).join("|") || "$^", "i").test(file.path)).slice(0, 6);
+  const api = endpointShapesText(inv, inv.endpoints.filter((e) => f.evidence.includes(e.evidence)), 5_000);
   const parts = [
     `FEATURE: ${f.name} (${f.category}) — ${f.description}`,
     `PROVENANCE: ${f.provenance}, confidence ${Math.round(f.confidence * 100)}%`,
     `SPEC:\n${JSON.stringify(f.spec, null, 2)}`,
     `EVIDENCE:\n${ev.map((e) => `- [${e.kind}] ${e.summary}${e.snippet ? `\n    ${e.snippet.slice(0, 300)}` : ""}`).join("\n")}`,
+    ...(api ? [api] : []),
     related.length ? `RECOVERED SOURCE (exact originals; check licence before reuse):\n${related.map((r) => `--- ${r.path}\n${(r.content ?? "").slice(0, 6000)}`).join("\n")}` : "RECOVERED SOURCE: none — implement independently from the spec",
   ];
   return untrusted(`feature:${f.id}`, parts.join("\n\n"), max);
@@ -202,11 +206,11 @@ export function buildRebuildPlan(o: RebuildOptions): AgentTask[] {
   const brief = siteBrief(o.inv);
   const stackLine = `Target stack: ${stack.label}. ${stack.hint}${o.stackNote ? ` Additional stack notes from the user: ${o.stackNote}` : ""}${o.backend ? ` Backend choice: ${o.backend}.` : ""}`;
   const guide = `Mode: ${o.mode}. ${MODE_GUIDE[o.mode]}\n${stackLine}\nThis is an INDEPENDENT implementation based on observed behaviour; private server-side source is unavailable and must be designed, not copied.${stack.layout || stack.singleFile || stack.versions ? `\n${stackGuide(stack)}` : ""}`;
-  const refs = o.references ? [o.references] : [];
+  const refs = o.references ? [o.references] : []; const learned = learnedInstruction(o.inv);
   const one = stack.singleFile ? stack.files[0]! : undefined;
 
   const spec = task({
-    role: "architecture", objective: `Write SPEC.md: the implementation specification (pages, navigation, components, state, data schema, API contracts, auth, styling tokens, responsive rules) and ARCHITECTURE.md.\n${guide}${o.improvements ? `\nRequested improvements: ${o.improvements}` : ""}`,
+    role: "architecture", objective: `Write SPEC.md: the implementation specification (pages, navigation, components, state, data schema, API contracts, auth, styling tokens, responsive rules) and ARCHITECTURE.md.\n${guide}${learned ? `\n${learned}\nWrite them into SPEC.md, since the later tasks see only that file.` : ""}${o.improvements ? `\nRequested improvements: ${o.improvements}` : ""}`,
     inputs: [brief, ...refs], acceptance: ["file_exists:SPEC.md", "file_exists:ARCHITECTURE.md"], tools: ["list_files", "read_file", "write_file", "finish"],
   });
   const scaffold = one
@@ -245,6 +249,7 @@ export function rebuildInstruction(o: Omit<RebuildOptions, "inv"> & { inv: Inves
     `Mode: ${o.mode}. ${MODE_GUIDE[o.mode]}`,
     `Target stack: ${stack.label}. ${stack.hint}${o.stackNote ? ` ${o.stackNote}` : ""}${o.backend ? ` Backend: ${o.backend}.` : ""}`,
     features.length ? `Implement these features: ${features.map((f) => f.name).join("; ")}.` : "",
+    learnedInstruction(o.inv),
     o.improvements && o.mode === "enhanced" ? `Then apply these improvements: ${o.improvements}` : "",
     stack.files.length ? `The project must contain at least: ${stack.files.join(", ")}, plus a README.md with run instructions and an .env.example listing variable NAMES only.` : "",
     stack.test ? `Write tests that can fail and make \`${stack.test}\` pass${stack.build ? `; \`${stack.build}\` must also succeed` : ""} — only if you are allowed to run commands, otherwise say plainly that you could not run them.` : "",

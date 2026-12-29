@@ -59,6 +59,8 @@ const IMAGE_MIME = /^image\/(?:png|jpeg|jpg|webp|gif)$/i;
 const IMAGE_EXT = /\.(?:png|jpe?g|webp|gif)$/i;
 const UNSUPPORTED_IMAGE = /^image\/(?:heic|heif|tiff|bmp|x-icon|vnd\.microsoft\.icon|avif)$/i;
 const UNSUPPORTED_IMAGE_EXT = /\.(?:heic|heif|tiff?|bmp|ico|avif|psd)$/i;
+/** Files that are read as an app package only when they are analysed on their own. */
+const APP_PACKAGE_EXT = /\.(?:apk|aab|apks|apkm|xapk|ipa|jar|war|ear|crx|xpi|vsix|deb|rpm|appimage|snap|flatpak|whl|egg|pyz|nupkg|asar|exe|dll)$/i;
 /** Code, docs, data and logs. SVG is XML text (models read it as code, not pixels). */
 export const TEXT_FILE_EXT = /\.(?:[cm]?[jt]sx?|json[c5]?|ndjson|jsonl|md|mdx|markdown|txt|text|log|out|err|html?|css|scss|sass|less|py|pyi|go|rs|java|kt|kts|swift|rb|php|cs|fs|c|h|cc|cpp|hpp|m|mm|sh|bash|zsh|fish|ps1|bat|ya?ml|toml|xml|svg|sql|graphql|gql|proto|ini|cfg|conf|env\.example|csv|tsv|vue|svelte|astro|lua|dart|r|scala|clj|ex|exs|erl|hs|ml|elm|zig|nim|tf|hcl|gradle|properties|lock|diff|patch|rst|tex|org|adoc|http|rest|plist)$/i;
 const TEXT_NAMES = /(?:^|\/)(?:Dockerfile|Makefile|Procfile|Gemfile|Rakefile|Brewfile|Justfile|LICENSE|README|CHANGELOG|\.gitignore|\.dockerignore|\.editorconfig|\.npmrc|\.nvmrc)$/i;
@@ -80,6 +82,16 @@ export function classifyAttachment(name: string, mime = ""): { kind: AttachmentK
 
 /** Does this look like a screenshot/diagram (keep lossless) rather than a photo? Judged by format: PNG/GIF/WebP-lossless in, PNG out. */
 export const keepsLossless = (mediaType: string) => /png|gif/i.test(mediaType);
+
+/**
+ * How attached files are analysed: each app package alone, everything else together (a specification next to its HAR capture makes one
+ * analysis). Packages inside an attached folder are part of that folder. Pictures next to a package add nothing: the model sees them.
+ */
+export function analysisGroups<T extends { path: string }>(files: T[]): T[][] {
+  const apps = files.length > 1 ? files.filter((f) => !f.path.includes("/") && APP_PACKAGE_EXT.test(f.path)).slice(0, 8) : [];
+  const rest = files.filter((f) => !apps.includes(f)); const useful = apps.length ? rest.some((f) => !IMAGE_EXT.test(f.path)) : rest.length > 0;
+  return [...apps.map((f) => [f]), ...(useful ? [rest] : [])];
+}
 
 export interface ImagePlan {
   /** Nothing to do: send the original bytes unchanged. */
