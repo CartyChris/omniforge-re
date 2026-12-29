@@ -123,6 +123,16 @@ describe("form fields", () => {
   });
 });
 
+it("never throws and never hangs on damaged forms and font programs", async () => {
+  const look = { dict: "/Type/XObject/Subtype/Form/BBox[0 0 200 20]/Matrix[1 0 0 1 0 0]", data: "BT /F 10 Tf 2 5 Td (Ada) Tj ET" };
+  const good = [pdf(put(40, 705, "Name:"), { page: "/Annots[6 0 R 8 0 R]", extra: ["<</Subtype/Widget/Rect[100 700 300 720]/FT/Tx/V(Ada)/AP<</N 7 0 R>>>>", look, "<</Subtype/Widget/Rect[100 600 300 620]/Parent 6 0 R>>"] }), pdf("BT /F 10 Tf 40 700 Td (A2) Tj ET", { font: embedded("FontFile3"), extra: [{ dict: "/Subtype/Type1C", data: String.fromCharCode(...cff()) }] })];
+  let seed = 11; const rnd = (n: number) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) % n;
+  for (let i = 0; i < 400; i++) {
+    const b = good[i % 2]!.slice(); for (let k = 0; k < 1 + rnd(8); k++) b[rnd(b.length)] = i % 4 < 2 ? 48 + rnd(10) : rnd(256);
+    const t = performance.now(), r = await extractPdf(i % 5 ? b : b.slice(0, rnd(b.length))); expect(performance.now() - t).toBeLessThan(3_000); if (r.status !== "text") expect(r.notes.length).toBeGreaterThan(0);
+  }
+}, 60_000);
+
 it("explains a file whose only text is spaces", async () => {
   const r = await extractPdf(pdf(put(40, 700, "   ")));
   expect(r.blocks).toEqual([]); expect(r.notes).toEqual(["its pages hold no text"]);
