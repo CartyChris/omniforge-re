@@ -7,10 +7,11 @@ concurrency:
   group: "ci-${{ github.ref }}"
   cancel-in-progress: true
 
+# Each job installs for itself, so a type error shows in minutes instead of after the browser tests. `ci-ok` is the one result to require.
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -27,12 +28,20 @@ jobs:
         run: node --test apps/claude-artifact/chat.test.mjs
       - name: Web, desktop and artifact stay in step (every section and background is in all three, or has a written reason)
         run: node scripts/parity.mjs
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
       # The Rust secret-scan engine (compiled to WebAssembly and embedded in core). The core tests check the embedded build
       # matches these sources and returns exactly the JS reference's results.
       - name: Secret-scan engine (Rust) unit tests
         run: cargo test --release --locked --manifest-path native/secretscan/Cargo.toml
-      - name: Install Chromium for the browser tests
-        run: pnpm --filter @omniforge/web exec playwright install --with-deps chromium
       - name: Cargo check (desktop shell)
         run: |
           sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
@@ -41,17 +50,65 @@ jobs:
           pnpm --filter @omniforge/desktop sidecar -- --host
           node apps/desktop/scripts/smoke-engine.mjs apps/desktop/src-tauri/binaries/omniforge-bridge-x86_64-unknown-linux-gnu apps/desktop/src-tauri/resources/tree-sitter
           cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
-      - name: End-to-end (production build, fixture site, scripted model, real engine)
-        run: pnpm --filter @omniforge/web e2e
+
+  # Production build, fixture site, scripted model, real engine. Every shard builds and serves its own copy (playwright.config.ts).
+  # The shards need nothing from the other jobs: the engine runs from source under Node, and no spec reads the sidecar, bun or cargo.
+  e2e:
+    name: e2e ${{ matrix.shard }}/6
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3, 4, 5, 6] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium for the browser tests
+        run: pnpm --filter @omniforge/web exec playwright install --with-deps chromium
+      - name: End-to-end, shard ${{ matrix.shard }} of 6
+        run: pnpm --filter @omniforge/web exec playwright test --shard=${{ matrix.shard }}/6
         env: { CI: "true" }
-      - name: Supply chain (dependency licences + forbidden code in the production bundle)
-        run: |
-          test -d apps/web/dist || pnpm --filter @omniforge/web exec vite build
-          node scripts/check-bundle.mjs apps/web/dist
-          node scripts/license-audit.mjs
       - if: failure()
         uses: actions/upload-artifact@v4
-        with: { name: playwright-report, path: apps/web/playwright-report, retention-days: 7 }
+        with: { name: "playwright-report-${{ matrix.shard }}", path: apps/web/playwright-report, retention-days: 7 }
+
+  # Safari's engine, at an iPhone's size and a desktop's: a short pass over what people do most (e2e/webkit-smoke.spec.ts).
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Install WebKit
+        run: pnpm --filter @omniforge/web exec playwright install --with-deps webkit
+      - name: Smoke tests on WebKit (iPhone 15, desktop Safari)
+        run: pnpm --filter @omniforge/web exec playwright test --project=iphone --project=safari
+        env: { CI: "true", OMNIFORGE_WEBKIT: "1" }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: playwright-report-webkit, path: apps/web/playwright-report, retention-days: 7 }
+
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Supply chain (dependency licences + forbidden code in the production bundle)
+        # build:ui, not a bare vite build: it also fetches the unkernel licence files that the audit requires in the bundle
+        run: |
+          pnpm --filter @omniforge/web build:ui
+          node scripts/check-bundle.mjs apps/web/dist
+          node scripts/license-audit.mjs
 
   # The REAL coding CLIs (pinned) driven through OmniForge's agent harness against a scripted local model: a CLI release that changes
   # its flags, events or what it loads from a project fails here instead of in the user's run. No vendor accounts are used.
@@ -79,3 +136,14 @@ jobs:
           OMNIFORGE_GEMINI_BIN: ${{ runner.temp }}/clis/node_modules/.bin/gemini
           OMNIFORGE_OPENCODE_BIN: ${{ runner.temp }}/clis/node_modules/.bin/opencode
           OMNIFORGE_AIDER_BIN: ${{ runner.temp }}/aider/bin/aider
+
+  # Runs whatever happened above: a job that failed, was cancelled or was skipped makes this one fail.
+  ci-ok:
+    if: always()
+    needs: [check, rust, e2e, webkit, bundle, agent-clis]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        run: echo "$NEEDS" | jq -e 'to_entries | map(select(.value.result != "success") | "\(.key) \(.value.result)") | if length == 0 then "all passed" else (., false) end'
+        env: { NEEDS: "${{ toJSON(needs) }}" }
