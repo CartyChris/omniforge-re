@@ -53,7 +53,7 @@ test("from disk, with no network: it says what it is, and keeps its settings ove
   await expect(page.getByTestId("one-file-banner")).toContainText(/One-file edition, built from version \d+\.\d+\.\d+/); await expect(page.getByTestId("onefile-download")).toHaveAttribute("href", `${HOSTED}/omniforge-full.html`);
   await page.evaluate(() => document.fonts.ready); expect(await page.evaluate(() => [...document.fonts].some((f) => f.family.includes("Inter Variable") && f.status === "loaded")), "the app's own font").toBe(true);
   await page.getByRole("tab", { name: "Privacy & security" }).click(); const local = page.getByRole("switch", { name: /Local-only mode/ }); const was = await local.getAttribute("aria-checked"); await local.click(); await expect(local).not.toHaveAttribute("aria-checked", was!);
-  const stored = () => page.evaluate(() => (JSON.parse(localStorage.getItem("omniforge.settings")!) as { localOnly: boolean }).localOnly); expect(await stored(), "stored").toBe(was === "false");
+  const stored = () => page.evaluate(() => { const s = localStorage.getItem("omniforge.settings"); return s ? (JSON.parse(s) as { localOnly?: boolean }).localOnly : `no settings among ${localStorage.length} stored values`; }); expect(await stored(), "stored").toBe(was === "false");
   await page.reload(); expect(await stored(), "still stored after the reload").toBe(was === "false"); await page.getByRole("tab", { name: "Privacy & security" }).click(); await expect(page.getByRole("switch", { name: /Local-only mode/ })).not.toHaveAttribute("aria-checked", was!);
   expect(asked).toEqual([]); noErrors(errors);
 });

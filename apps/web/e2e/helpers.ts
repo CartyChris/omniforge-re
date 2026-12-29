@@ -10,7 +10,7 @@ import { parseColor, relLuminance } from "../src/lib/themes";
 /** Skip onboarding + the one-time authorised-use dialog, and collect console/page errors for assertion. */
 export const LATEST_RELEASE_API = "https://api.github.com/repos/CartyChris/omniforge-re/releases/latest";
 
-/** The settings are written again on every load, a reload included. `seedOnce` writes them for the first load only, for a test about what a reload keeps. */
+/** The settings are written again on every load, a reload included. `seedOnce` leaves a reload alone, for a test about what a reload keeps: it goes by the kind of load, because writing whenever nothing is found would hide that the storage was lost. */
 export async function prepare(page: Page, extra: Record<string, unknown> = {}, seedOnce = false) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -21,7 +21,7 @@ export async function prepare(page: Page, extra: Record<string, unknown> = {}, s
   // runner is rate-limited, and the browser logs the 403 as a console error): answer "you are current". A test that exercises the
   // check registers its own answer after this one, and later routes win.
   await page.route(LATEST_RELEASE_API, (r) => r.fulfill({ json: { tag_name: "v0.0.0", html_url: "https://github.com/CartyChris/omniforge-re/releases/latest" } }));
-  await page.addInitScript(({ extra: s, seedOnce: once }) => { try { if (once && localStorage.getItem("omniforge.settings")) return; localStorage.setItem("omniforge.settings", JSON.stringify({ onboarded: true, ...s })); localStorage.setItem("omniforge.ack", "1"); } catch { /* sandboxed iframes have no storage */ } }, { extra, seedOnce });
+  await page.addInitScript(({ extra: s, seedOnce: once }) => { try { if (once && (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload") return; localStorage.setItem("omniforge.settings", JSON.stringify({ onboarded: true, ...s })); localStorage.setItem("omniforge.ack", "1"); } catch { /* sandboxed iframes have no storage */ } }, { extra, seedOnce });
   return errors;
 }
 export const noErrors = (errors: string[]) => expect(errors, errors.join("\n")).toEqual([]);
