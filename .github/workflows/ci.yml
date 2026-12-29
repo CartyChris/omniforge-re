@@ -1,6 +1,6 @@
 name: CI
 on:
-  push: { branches: [main] }
+  push: { branches: [main, "claude/**"] } # work branches are checked too, without needing a pull request
   pull_request:
 permissions: { contents: read }
 concurrency:
