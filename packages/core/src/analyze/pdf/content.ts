@@ -39,7 +39,36 @@ export class Reader {
     for (const s of parts.slice(0, 10_000)) try { data.push(this.doc.data(s), new Uint8Array([10])); } catch (e) { if (e instanceof PdfLimitError) throw e; out.error = (e as Error).message; }
     const all = new Uint8Array(data.reduce((n, d) => n + d.length, 0)); let at = 0; for (const d of data) { all.set(d, at); at += d.length; }
     await this.run(all, p.resources, toPage, 0, out);
+    await this.filledIn(p, out);
     return out;
+  }
+
+  /** What was typed into form fields, and text notes: annotations draw these on top of the page, so they are not in the page's own content. */
+  private async filledIn(p: PdfPageRef, out: PageContent): Promise<void> {
+    const { doc } = this, nums = (o: PdfObj | undefined) => doc.array(o).slice(0, 6).map((x) => doc.num(x) ?? 0);
+    for (const a of doc.array(p.dict.get("Annots")).slice(0, 5_000)) {
+      if (doc.budget.due()) await doc.budget.yield();
+      const d = doc.dict(a), kind = d && doc.name(d.get("Subtype")); if (!d || (kind !== "Widget" && kind !== "FreeText")) continue;
+      const rect = nums(d.get("Rect")); if (rect.length !== 4 || (doc.num(d.get("F")) ?? 0) & 34) continue; // 34: hidden, or not shown on a screen
+      const [x0, y0, x1, y1] = [Math.min(rect[0]!, rect[2]!), Math.min(rect[1]!, rect[3]!), Math.max(rect[0]!, rect[2]!), Math.max(rect[1]!, rect[3]!)];
+      let look = doc.get(doc.dict(d.get("AP"))?.get("N")); const state = doc.name(d.get("AS")), before = out.runs.length;
+      if (look instanceof Map) look = state ? doc.get(look.get(state)) : null; // a check box has one appearance for each state
+      if (look instanceof PdfStream) {
+        // the appearance's box, turned by its matrix, is fitted into the annotation's rectangle (ISO 32000-1, 12.5.5)
+        const box = nums(look.dict.get("BBox")), own = nums(look.dict.get("Matrix")), m = (own.length === 6 ? own : ID) as Matrix, corners = box.length === 4 ? [point(m, box[0]!, box[1]!), point(m, box[2]!, box[1]!), point(m, box[0]!, box[3]!), point(m, box[2]!, box[3]!)] : [];
+        const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]), bx = Math.min(...xs), by = Math.min(...ys), w = Math.max(...xs) - bx, h = Math.max(...ys) - by;
+        const fit: Matrix = [(x1 - x0) / w, 0, 0, (y1 - y0) / h, x0 - (bx * (x1 - x0)) / w, y0 - (by * (y1 - y0)) / h];
+        const resources = doc.dict(look.dict.get("Resources")) ?? doc.dict(doc.dict(doc.root()?.get("AcroForm"))?.get("DR")) ?? p.resources;
+        if (w > 0 && h > 0) try { await this.run(this.form(look), resources, times(times(m, fit), out.toPage), 1, out); } catch (e) { if (!(e instanceof PdfError)) throw e; out.error = e.message; }
+      }
+      if (out.runs.length > before || kind !== "Widget") continue;
+      // some programs save the value and leave drawing it to the viewer
+      const field = (key: string) => { let at: PdfDict | null = d; for (let i = 0; at && i < 20; i++) { const v = doc.get(at.get(key)); if (v !== null && v !== undefined) return v; at = doc.dict(at.get("Parent")); } return null; };
+      const type = field("FT"), v = field("V"), flags = field("Ff"); if (!(type instanceof PdfName) || !/^(?:Tx|Ch)$/.test(type.name) || (typeof flags === "number" && flags & 8_192)) continue; // 8192: a password
+      const text = cleanText((Array.isArray(v) ? v.slice(0, 100) : [v]).map((x) => (x instanceof PdfString ? textString(x.bytes) : "")).join(", ").replace(/[\r\n]+/g, " ")).trim(); if (!text || out.runs.length >= MAX_RUNS) continue;
+      const [ax, ay] = point(out.toPage, x0, y0), [bx, by] = point(out.toPage, x1, y1), size = Math.min(12, Math.max(4, Math.abs(by - ay) * 0.7)), left = Math.min(ax, bx);
+      out.glyphs += text.length; out.runs.push({ x0: left, x1: left + text.length * size * 0.5, y: Math.max(ay, by) - size * 0.3, size, bold: false, dir: 0, glyphs: [...text].map((t, i) => ({ t, x: left + i * size * 0.5 })) });
+    }
   }
 
   private async run(data: Uint8Array, resources: PdfDict, start: Matrix, depth: number, out: PageContent): Promise<void> {

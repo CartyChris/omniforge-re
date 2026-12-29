@@ -88,7 +88,7 @@ async function read(doc: PdfDoc, budget: PdfBudget, o: PdfOptions, version?: str
   if (stop) notes.push(`reading stopped after page ${pages.length} of ${total}: ${stop}`);
   else if (total > list.length) notes.push(`only the first ${list.length.toLocaleString("en")} of ${total.toLocaleString("en")} pages were read`);
   if (doc.rebuilt) notes.push("its index is damaged; the contents were found by scanning the file, so parts may be missing or out of date");
-  if (!blocks.length && !glyphs && !stop) notes.push(images ? "this PDF is pictures; there is no text layer to read. Run text recognition (OCR) on it first" : "its pages hold no text");
+  if (!blocks.length && !stop && !(glyphs && (unmapped || pictures.length))) notes.push(images ? "this PDF is pictures; there is no text layer to read. Run text recognition (OCR) on it first" : "its pages hold no text");
   else if (pictures.length) notes.push(`${pictures.length === 1 ? "page" : "pages"} ${pageRanges(pictures)} ${pictures.length === 1 ? "is a picture" : "are pictures"} without a text layer`);
   if (unmapped) notes.push(`${s(unmapped, "character")} of ${glyphs.toLocaleString("en")} could not be turned into text${problems.size ? ` (${[...problems].slice(0, 3).join("; ")})` : ""}`);
   if (hidden && hidden >= runs * 0.5 && images) notes.push("its text layer is invisible text behind pictures, which usually comes from text recognition and can contain mistakes");

@@ -189,13 +189,15 @@ function docx(parts: Parts, notes: string[]): Omit<DocumentText, "kind"> {
   if (deleted) notes.push("it has tracked changes: added text is included, deleted text is left out");
   if (/<w:commentReference\b/.test(xml)) notes.push("its comments were not read");
   if (parts.has("word/footnotes.xml") && /<w:footnoteReference\b/.test(xml)) notes.push("its footnotes were not read");
+  if (parts.has("word/endnotes.xml") && /<w:endnoteReference\b/.test(xml)) notes.push("its endnotes were not read");
+  if ([...rels.values()].some((r) => /^(?:chart|chartEx|diagramData)$/.test(r.type))) notes.push("its charts and diagrams were not read");
   return { title: property(parts, "docProps/core.xml", "title"), unit: null, units: 0, blocks: f.blocks, links: f.links, outline: [], notes: [...notes, ...f.notes] };
 }
 
 /* ------------------------------ PowerPoint ------------------------------ */
 
 function pptx(parts: Parts, notes: string[]): Omit<DocumentText, "kind"> {
-  const rels = relations(parts, "ppt/presentation.xml"), slides: string[] = [], f = new Flow(); let hidden = 0;
+  const rels = relations(parts, "ppt/presentation.xml"), slides: string[] = [], f = new Flow(); let hidden = 0, drawn = 0;
   for (const e of xmlEvents(parts.get("ppt/presentation.xml") ?? "")) if (e.type === "open" && e.name === "sldId") { const t = [...Object.entries(e.attrs)].map(([, v]) => rels.get(v)).find((r) => r?.type === "slide"); if (t) slides.push(t.target); }
   if (!slides.length) throw new Error("it holds no slides");
   const read = (xml: string, speaker: boolean, links: ReturnType<typeof relations>) => {
@@ -220,10 +222,11 @@ function pptx(parts: Parts, notes: string[]): Omit<DocumentText, "kind"> {
   };
   for (const [i, s] of slides.slice(0, 2_000).entries()) {
     if (f.full) break;
-    f.page = i + 1; const r = relations(parts, s); read(parts.get(s) ?? "", false, r);
+    f.page = i + 1; const r = relations(parts, s); read(parts.get(s) ?? "", false, r); drawn += [...r.values()].filter((x) => /^(?:chart|chartEx|diagramData)$/.test(x.type)).length;
     const n = [...r.values()].find((x) => x.type === "notesSlide"); if (n) read(parts.get(n.target) ?? "", true, new Map());
   }
   if (hidden) notes.push(`${hidden} hidden slide(s) are included`);
+  if (drawn) notes.push(`${drawn} chart(s) or diagram(s) were not read`);
   return { title: property(parts, "docProps/core.xml", "title"), unit: "slide", units: slides.length, blocks: f.blocks, links: f.links, outline: [], notes: [...notes, ...f.notes] };
 }
 

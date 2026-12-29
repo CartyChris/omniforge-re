@@ -60,12 +60,16 @@ export function segments(runs: Run[], rules: Rule[] = []): Seg[][] {
   }).filter((r) => r.length);
 }
 
-/** Two blocks of running text side by side: long lines that fill their column. A table has short cells instead. */
+/**
+ * Two blocks of running text side by side: long lines that fill their column. A table has short cells instead. Each piece counts by
+ * its width, so that the labels of a figure or the rows of a small table above the text do not hide that the rest is running text.
+ */
 function isColumns(left: Seg[], right: Seg[], width: number): boolean {
   const side = (s: Seg[]) => {
     if (s.length < 3) return false;
-    const extent = Math.max(...s.map((x) => x.x1)) - Math.min(...s.map((x) => x.x0)), mean = s.reduce((n, x) => n + x.x1 - x.x0, 0) / s.length, chars = s.reduce((n, x) => n + x.text.length, 0) / s.length;
-    return extent >= width * 0.18 && mean >= extent * 0.5 && chars >= 14;
+    const extent = Math.max(...s.map((x) => x.x1)) - Math.min(...s.map((x) => x.x0)), total = s.reduce((n, x) => n + x.x1 - x.x0, 0);
+    const mean = (of: (x: Seg) => number) => s.reduce((n, x) => n + of(x) * (x.x1 - x.x0), 0) / (total || 1), long = s.filter((x) => x.x1 - x.x0 >= extent * 0.5).length;
+    return long >= 3 && extent >= width * 0.18 && mean((x) => x.x1 - x.x0) >= extent * 0.6 && mean((x) => x.text.length) >= 14;
   };
   return side(left) && side(right);
 }
@@ -76,21 +80,26 @@ function regions(rows: Seg[][], width: number, depth: number): Seg[][][] {
   if (depth < 4 && all.length >= 6 && all.length <= 20_000) {
     const minX = Math.min(...all.map((s) => s.x0)), starts = new Map<number, number>();
     for (const s of all) if (s.x0 > minX + width * 0.15) { const k = Math.round(s.x0 / 3); starts.set(k, (starts.get(k) ?? 0) + 1); }
-    for (const [k] of [...starts].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 6)) {
-      const x = k * 3 - 3; // everything right of here is the right-hand column
+    /** Cut the rows at x: runs of rows that nothing crosses, and whether each reads as two columns. */
+    const cut = (x: number) => {
       const side = (row: Seg[]) => (row.some((s) => s.x0 < x && s.x1 > x) ? null : { l: row.filter((s) => s.x1 <= x), r: row.filter((s) => s.x0 >= x) });
-      const out: Seg[][][] = []; let split = false;
+      const parts: { from: number; to: number; columns?: { l: Seg[][]; r: Seg[][] } }[] = []; let covered = 0;
       for (let i = 0; i < rows.length;) {
         const first = side(rows[i]!); let j = i; const l: Seg[][] = [], r: Seg[][] = [];
         for (let s = first; j < rows.length && s; s = j < rows.length ? side(rows[j]!) : null) { if (s.l.length) l.push(s.l); if (s.r.length) r.push(s.r); j++; }
-        if (first && isColumns(l.flat(), r.flat(), width)) { out.push(...regions(l, width, depth + 1), ...regions(r, width, depth + 1)); split = true; i = j; continue; }
-        const to = first ? j : i + 1, last = out[out.length - 1];
+        if (first && isColumns(l.flat(), r.flat(), width)) { parts.push({ from: i, to: j, columns: { l, r } }); covered += j - i; i = j; continue; }
+        const to = first ? j : i + 1, last = parts[parts.length - 1];
         // rows that are not columns stay together with the rows before them
-        if (last && !split) last.push(...rows.slice(i, to)); else { out.push(rows.slice(i, to)); split = false; }
+        if (last && !last.columns) last.to = to; else parts.push({ from: i, to });
         i = to;
       }
-      if (out.length > 1) return out;
-    }
+      return { parts, covered };
+    };
+    // Everything right of x is the right-hand column. Most lines of a reference list start at its hanging indent, and a cut there
+    // would run through the first line of each entry, so take the cut that turns most rows into columns, not the commonest start.
+    const cuts = [...starts].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => cut(k * 3 - 3));
+    const best = cuts.reduce<ReturnType<typeof cut> | null>((a, b) => (b.covered > (a?.covered ?? 0) ? b : a), null);
+    if (best && (best.parts.length > 1 || best.parts[0]!.columns)) return best.parts.flatMap((p) => (p.columns ? [...regions(p.columns.l, width, depth + 1), ...regions(p.columns.r, width, depth + 1)] : [rows.slice(p.from, p.to)]));
   }
   return [rows];
 }
