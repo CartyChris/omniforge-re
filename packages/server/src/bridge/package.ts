@@ -6,7 +6,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { analyzePackage, isAsar, isDocumentFile, PACKAGE_LIMITS, parsePlist, readAsarFiles as readAsar, readZip, redactPackage, sha256, type InputFile, type PackageAnalysis } from "@omniforge/core";
+import { analyzePackage, isAsar, isDocumentFile, PACKAGE_LIMITS, parsePlist, readAsarFiles as readAsar, readZip, redactPackage, sha256, stripCommonRoot, type InputFile, type PackageAnalysis } from "@omniforge/core";
 import { exec, which } from "./detect.js";
 
 export type ArtifactKind = "macho" | "macho-universal" | "elf" | "pe" | "dotnet" | "wasm" | "asar" | "zip" | "apk" | "ipa" | "jar" | "crx" | "dmg" | "deb" | "rpm" | "appimage" | "app-bundle" | "directory" | "document" | "unknown";
@@ -160,7 +160,7 @@ export async function inspectZipPackage(name: string, b: Uint8Array): Promise<Pa
   else summary.push(`ZIP archive with ${names.length} entries`);
   // recover readable sources
   let total = 0;
-  for (const e of entries) { if (!/\.(?:[cm]?[jt]sx?|json|html|css|xml|yml|yaml|toml|md|txt|plist|properties|py|rb|php|sh|swift|kt|java)$/i.test(e.path) || e.bytes > 3_000_000 || total > 100_000_000) continue; total += e.bytes; files.push({ path: e.path, data: e.data, provenance: "recovered", origin: name }); }
+  for (const e of found?.repository ? stripCommonRoot(entries) : entries) { if ((!found?.repository && !/\.(?:[cm]?[jt]sx?|json|html|css|xml|yml|yaml|toml|md|txt|plist|properties|py|rb|php|sh|swift|kt|java)$/i.test(e.path)) || e.bytes > 3_000_000 || total > 100_000_000) continue; total += e.bytes; files.push({ path: e.path, data: e.data, provenance: "recovered", origin: name }); }
   const analysis = adopt(files, found, name);
   // nested ASAR (one that the package reader did not open as the app itself)
   const asars = entries.filter((e) => /\.asar$/.test(e.path) && sniffKind(e.data) === "asar");

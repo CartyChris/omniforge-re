@@ -54,11 +54,11 @@ describe("which files may be read", () => {
   });
   it("refuses files that hold keys or passwords by their own name, in any letter case, and through a link with a harmless name", async () => {
     const f = await AllowedFiles.open([allowed]);
-    for (const n of [".env", ".ENV", ".Env.Production", "id_rsa", "ID_ED25519", "server.PEM", "Credentials.json", ".npmrc", "keys/release.keystore"]) {
+    for (const n of [".env", ".ENV", ".Env.Production", "id_rsa", "ID_ED25519", "server.PEM", "Credentials.json", ".npmrc", "keys/release.keystore", "tls/server.key", "AuthKey_AB12.p8", "cert.PFX", "id_ecdsa", "id_ed25519_sk", "login.ppk", "upload.jks", "passwords.kdbx"]) {
       const p = put(path.join(allowed, n), "A=1"); expect(await refusal(f, p), n).toMatch(/hold keys or passwords/);
       fs.symlinkSync(p, path.join(allowed, "notes.txt")); expect(await refusal(f, path.join(allowed, "notes.txt")), n).toMatch(/hold keys or passwords/); fs.rmSync(path.join(allowed, "notes.txt"));
     }
-    expect((await f.read(put(path.join(allowed, ".env.example")))).name).toBe(".env.example");
+    for (const n of [".env.example", "id_ecdsa.pub", "key.ts", "server.key.ts", "keys.json", "monkey", "hotkey"]) expect((await f.read(put(path.join(allowed, n)))).name).toBe(n);
   });
   it.runIf(unix)("refuses a pipe without opening it", async () => {
     const p = path.join(allowed, "pipe"); expect(spawnSync("mkfifo", [p]).status).toBe(0); const f = await AllowedFiles.open([allowed]); const open = fsp.open; let opened = 0;

@@ -38,7 +38,7 @@ const PERSONAL = /(?:^|\/)(?:embedded\.(?:mobileprovision|provisionprofile)|iTun
 
 /** `package`: what `analyzePackage` read, when the input is one app package; the files it found inside are analysed with the rest. */
 export async function investigateSource(name: string, inputs: InputFile[], o: { kind?: "files" | "archive" | "repo" | "folder"; origin?: string; structure?: StructureExtractor; package?: PackageAnalysis } = {}): Promise<Investigation> {
-  const startedAt = now();
+  const startedAt = now(), built = !!o.package && !o.package.repository; // a built app is not a repository: missing tests, licence or lockfile say nothing about it
   if (o.package) { const have = new Set(inputs.map((i) => i.path)); inputs = [...inputs, ...o.package.nestedFiles.filter((f) => !have.has(f.path)).map((f): InputFile => ({ path: f.path, data: f.data, origin: name, provenance: "recovered" }))]; }
   const personal = inputs.filter((i) => PERSONAL.test(i.path)).map((i) => i.path); inputs = inputs.filter((i) => !PERSONAL.test(i.path));
   const tree: SourceTreeAnalysis = await analyzeSourceTree(inputs);
@@ -97,7 +97,7 @@ export async function investigateSource(name: string, inputs: InputFile[], o: { 
   const art = analyzeTechnicalArtifacts(inputs);
   evidence.push(...art.evidence); features.push(...art.features);
   // requirement documents (PDF, Word, slides, sheets, RTF, notes): what they state, and their text as files to search. What lies inside a built app states nothing about a rebuild.
-  const docs = await analyzeDocuments(o.package ? [] : inputs), read = new Set(docs.found.map((d) => d.path));
+  const docs = await analyzeDocuments(built ? [] : inputs), read = new Set(docs.found.map((d) => d.path));
   evidence.push(...docs.evidence); features.push(...docs.features);
 
   // multi-language structure (symbols + HTTP routes) from a real parser, when the host provides one
@@ -113,10 +113,9 @@ export async function investigateSource(name: string, inputs: InputFile[], o: { 
   const findings: Finding[] = [...art.findings, ...docs.findings];
   const fnd = (area: Finding["area"], severity: Finding["severity"], title: string, detail: string, source: string) => findings.push({ id: uid("fd"), area, severity, title, detail, evidence: [ev({ kind: "observed", method: "file-scan", source, confidence: 1, summary: title })] });
   for (const s of tree.secretFiles) fnd("security", "high", `Secret-shaped value in ${s.path}`, `${s.kinds.join(", ")} pattern. The value is NOT stored; verify and rotate if live.`, s.path);
-  // a built app is not a repository: missing tests, licence or lockfile say nothing about it
-  if (!o.package && !tree.files.some((f) => /^(?:LICEN[CS]E|COPYING)/i.test(f.path))) fnd("quality", "info", "No LICENSE file", "Without a licence, others have no right to reuse this code.", "source tree");
-  if (!o.package && tree.manifests.some((m) => m.buildSystem === "npm/node") && !tree.files.some((f) => /(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/.test(f.path)) && !inputs.some((f) => /lock/.test(f.path))) fnd("quality", "low", "No lockfile", "Installs are not reproducible without a lockfile.", "package.json");
-  if (!o.package && !tree.files.some((f) => /(?:test|spec)\.|__tests__|(?:^|\/)tests?\//i.test(f.path))) fnd("quality", "info", "No tests found", "No test files matched common naming conventions.", "source tree");
+  if (!built && !tree.files.some((f) => /^(?:LICEN[CS]E|COPYING)/i.test(f.path))) fnd("quality", "info", "No LICENSE file", "Without a licence, others have no right to reuse this code.", "source tree");
+  if (!built && tree.manifests.some((m) => m.buildSystem === "npm/node") && !tree.files.some((f) => /(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/.test(f.path)) && !inputs.some((f) => /lock/.test(f.path))) fnd("quality", "low", "No lockfile", "Installs are not reproducible without a lockfile.", "package.json");
+  if (!built && !tree.files.some((f) => /(?:test|spec)\.|__tests__|(?:^|\/)tests?\//i.test(f.path))) fnd("quality", "info", "No tests found", "No test files matched common naming conventions.", "source tree");
   if (tree.skipped.length) fnd("quality", "info", `${tree.skipped.length} file(s) not analysed`, tree.skipped.slice(0, 8).map((s) => `${s.path}: ${s.reason}`).join("\n"), "source tree");
 
   const checks: Investigation["coverage"]["checks"] = [

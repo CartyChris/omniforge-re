@@ -110,6 +110,21 @@ describe("through investigateSource", () => {
     const inv = await run("a.jar", zip({ "META-INF/MANIFEST.MF": "Implementation-Title: Acme\n", "com/acme/A.class": "x", "com/acme/B.class": "y" }));
     expect(inv.graph.nodes.filter((n) => n.id.startsWith("classes:")).map((n) => n.label)).toEqual(["com.acme (2)"]); expect(inv.coverage.checks.find((c) => c.id === "package-code")).toMatchObject({ status: "partial", detail: expect.stringContaining("not decompiled") });
   });
+  it("an extension's source repository keeps the extension facts and what is said about a repository", async () => {
+    const repo = { "helper-main/manifest.json": EXT, "helper-main/sw.js": "fetch('https://api.acme.io/v1')", "helper-main/README.md": "# Helper\n" };
+    const signs: Record<string, Record<string, string>> = { workflow: { "helper-main/.github/workflows/ci.yml": "on: push" }, gitignore: { "helper-main/.gitignore": "dist" }, scripts: { "helper-main/package.json": `{"scripts":{"build":"x"}}` }, "README and src": { "helper-main/src/a.js": "1" } };
+    for (const [sign, more] of Object.entries(signs)) {
+      const inv = await run("helper-main.zip", zip({ ...repo, ...more }));
+      expect(inv.findings.map((f) => f.title), sign).toEqual(expect.arrayContaining(["No LICENSE file", "No tests found", "Can attach the debugger to any tab"]));
+      expect(inv.package?.facts.find((f) => f.key === "name"), sign).toMatchObject({ value: "Acme Helper", source: "manifest.json (name)" }); expect(inv.files.map((f) => f.path), sign).toContain("sw.js"); // both named from the repository's own top folder
+    }
+    const licensed = await run("helper-main.zip", zip({ ...repo, "helper-main/LICENSE": "MIT", "helper-main/.gitignore": "dist", "helper-main/test/a.js": "1" })); expect(licensed.findings.map((f) => f.title)).not.toEqual(expect.arrayContaining(["No LICENSE file"])); expect(licensed.findings.map((f) => f.title)).not.toContain("No tests found");
+  });
+  it("a packed extension is not told that it lacks a licence or tests, with a README or when signed", async () => {
+    for (const files of [{ "acme/manifest.json": EXT, "acme/README.md": "# Acme" }, { "manifest.json": EXT, "package.json": `{"name":"acme"}` }, { "manifest.json": EXT, "package.json": `{"scripts":{"build":"x"}}`, "META-INF/mozilla.rsa": "x" }] as Record<string, string>[]) {
+      const inv = await run("acme.zip", zip(files)); expect(inv.package).toBeDefined(); expect(inv.findings.map((f) => f.title)).not.toEqual(expect.arrayContaining(["No LICENSE file"])); expect(inv.findings.map((f) => f.title)).not.toContain("No tests found");
+    }
+  });
   it("input that is not a package is analysed exactly as before", async () => {
     const inv = await run("repo.zip", zip({ "r/a.js": "1" })); expect(inv.targets[0]!.kind).toBe("archive"); expect(inv.findings.map((f) => f.title)).toEqual(expect.arrayContaining(["No LICENSE file", "No tests found"])); expect(inv.coverage.checks.some((c) => c.id.startsWith("package-"))).toBe(false);
   });

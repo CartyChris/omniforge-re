@@ -71,6 +71,15 @@ function isJvm(name: string, entries: ArchiveEntry[]): boolean {
   return entries.some((e) => e.path === "META-INF/MANIFEST.MF") && entries.some((e) => /\.class$/i.test(e.path));
 }
 
+/** What a repository holds and a packed extension does not. A README alone says nothing: packed ones carry it too. */
+function isRepository(entries: ArchiveEntry[]): boolean {
+  const some = (re: RegExp) => entries.some((e) => re.test(e.path)), manifest = entries.find((e) => e.path === "package.json");
+  if (some(/^META-INF\/(?:mozilla\.rsa|cose\.sig)$/i)) return false; // signed, so it was published like this
+  return some(/^(?:\.github\/|\.gitignore$)/) || (some(/^README(?:\.\w+)?$/i) && some(/^src\//)) || !!(manifest && parseJson(textOf(manifest.data))?.scripts);
+}
+/** A browser extension, packed or as its repository. */
+const browserExtension = (name: string, entries: ArchiveEntry[]): PackageAnalysis => ({ ...analyzeBrowserExtension(name, entries), ...(isRepository(entries) ? { repository: true } : {}) });
+
 /** An extension zipped with the folder it lives in, or as VS Code installs it (package.json next to .vsixmanifest). `source`s name the files as they are in the ZIP. */
 function extensionInFolder(name: string, all: ArchiveEntry[]): Reading | null {
   const entries = stripCommonRoot(all), folder = all[0]!.path.slice(0, all[0]!.path.length - entries[0]!.path.length), has = (p: string) => entries.some((e) => e.path === p);
@@ -78,7 +87,7 @@ function extensionInFolder(name: string, all: ArchiveEntry[]): Reading | null {
   if (has(".vsixmanifest") && has("package.json")) return ["vscode-extension", "VS Code extension", () => moved(analyzeVsix(name, entries.map((e) => ({ ...e, path: `extension/${e.path}` }))), "extension/")];
   if (!folder) return null;
   if (isVsix(entries)) return ["vscode-extension", "VS Code extension", () => moved(analyzeVsix(name, entries))];
-  return isBrowserExtension(entries) ? ["chrome-extension", "Browser extension", () => moved(analyzeBrowserExtension(name, entries))] : null;
+  return isBrowserExtension(entries) ? ["chrome-extension", "Browser extension", () => { const p = browserExtension(name, entries); return p.repository ? p : moved(p); }] : null; // a repository is read from its own top folder (readUpload)
 }
 
 /** Packages that are ordinary archives with known contents. Null for a plain archive, source code included. */
@@ -88,7 +97,7 @@ function byContents(name: string, b: Uint8Array, entries: ArchiveEntry[], opts: 
   if (ipa || isAppleApp(entries)) { const [kind, label]: [PackageKind, string] = ipa ? ["ios", "iOS app (IPA)"] : ["macos", "macOS app"]; return [kind, label, () => analyzeApple(entries, opts) ?? unread(kind, label, "it has no Info.plist")]; }
   if (isVsix(entries)) return ["vscode-extension", "VS Code extension", () => analyzeVsix(name, entries)];
   if (nuspecOf(entries)) return ["nuget", "NuGet package (.nupkg)", () => analyzeNuget(entries, opts)];
-  if (isBrowserExtension(entries)) return ["chrome-extension", "Browser extension", () => analyzeBrowserExtension(name, entries)];
+  if (isBrowserExtension(entries)) return ["chrome-extension", "Browser extension", () => browserExtension(name, entries)];
   if (isWheel(entries) || isZipapp(name, b, entries) || isSdist(entries)) return ["python", "Python package", () => analyzePython(name, b, entries)];
   if (holdsElectron(entries)) return ["electron", "Desktop app (Electron)", () => analyzeElectron(name, entries, opts)];
   if (isJvm(name, entries)) return ["java", "Java archive", () => analyzeJvm(name, entries, opts)];
@@ -143,8 +152,8 @@ export async function readUpload(path: string, bytes: Uint8Array, o: PackageOpti
   const archive = !isDocumentFile(path, bytes) && detectArchive(bytes, path) ? readArchive(bytes, path, PACKAGE_LIMITS) : undefined;
   const pkg = o.whole ? await analyzePackage(path, bytes, { ...o, archive }) : null; const out: Upload = { inputs: [], notes: [], ...(pkg ? { package: pkg } : {}) };
   if (archive) {
-    // a package keeps its paths as they are, so evidence names the files a person finds when they unpack it
-    out.inputs = (pkg ? archive.entries : stripCommonRoot(archive.entries)).map((e) => ({ path: e.path, data: e.data, origin: path, provenance: "user" }));
+    // a built package keeps its paths as they are, so evidence names the files a person finds when they unpack it
+    out.inputs = (pkg && !pkg.repository ? archive.entries : stripCommonRoot(archive.entries)).map((e) => ({ path: e.path, data: e.data, origin: path, provenance: "user" }));
     if (archive.skipped.length && !pkg) out.notes.push(`${archive.skipped.length} archive entr${archive.skipped.length === 1 ? "y" : "ies"} skipped by safety limits (traversal, size, ratio).`);
   } else {
     const safe = safeEntryPath(path); if (safe) out.inputs.push({ path: safe, data: bytes, origin: "upload", provenance: "user" }); else out.notes.push(`Skipped unsafe path: ${path}`);

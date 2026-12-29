@@ -127,6 +127,12 @@ describe("zip-based packages", () => {
     expect(leaky.analysis!.facts.map((f) => f.key)).toContain("name"); expect(JSON.stringify([leaky.analysis, leaky.summary])).not.toContain(key); // the report is sent to the web app
     expect((await inspectZipPackage("src.zip", zipSync({ "a.js": strToU8("1") }))).analysis).toBeUndefined();
   });
+  it("an extension's source repository keeps the extension facts, and its licence and lockfile are seen", async () => {
+    const m = JSON.stringify({ manifest_version: 3, name: "Acme Helper", version: "1.4" }); const repo = { "helper-main/manifest.json": m, "helper-main/.gitignore": "dist", "helper-main/package.json": `{"scripts":{"build":"x"}}`, "helper-main/a.js": "1" };
+    const titles = async (files: Record<string, string>) => { const r = await inspectZipPackage("helper-main.zip", zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)])))); expect(r.analysis?.name).toBe("Acme Helper"); expect(r.files.map((f) => f.path)).toContain("a.js"); return (await investigateSource(r.name, r.files, { package: r.analysis })).findings.map((f) => f.title); };
+    expect(await titles(repo)).toEqual(expect.arrayContaining(["No LICENSE file", "No lockfile", "No tests found"]));
+    const full = await titles({ ...repo, "helper-main/LICENSE": "MIT", "helper-main/yarn.lock": "", "helper-main/a.test.js": "1" }); for (const t of ["No LICENSE file", "No lockfile", "No tests found"]) expect(full).not.toContain(t);
+  });
   it("applies zip-bomb limits", async () => {
     const r = await inspectZipPackage("b.zip", zipSync({ "big.bin": new Uint8Array(70_000_000) }));
     expect(r.limitations.join()).toMatch(/skipped by safety limits/);

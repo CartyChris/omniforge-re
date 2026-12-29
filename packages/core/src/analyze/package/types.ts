@@ -67,6 +67,8 @@ export type PackageFinding = Pick<Finding, "area" | "severity" | "title" | "deta
 
 export interface PackageAnalysis {
   kind: PackageKind;
+  /** Set when the file is the source repository of the package, not the built one: what is said about a repository (licence, tests, documents) holds too. */
+  repository?: boolean;
   /** e.g. "Android app (APK)". */
   label: string;
   /** Display name if the package states one. */

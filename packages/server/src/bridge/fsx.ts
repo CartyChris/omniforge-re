@@ -13,7 +13,8 @@ export class FsError extends Error { constructor(public status: number, m: strin
 export interface Root { id: string; path: string; label: string; writable: boolean }
 
 const IGNORE = new Set(["node_modules", ".git", ".next", ".nuxt", ".svelte-kit", ".turbo", ".vercel", "dist", "build", "out", "target", "__pycache__", ".venv", "venv", ".gradle", ".idea", "coverage", "Pods", "DerivedData", ".DS_Store"]);
-export const SECRET_FILE = /(?:^|\/)(?:\.env(?:\.(?!example$|sample$|template$)[\w.-]+)?|id_rsa|id_ed25519|.*\.pem|.*\.p12|.*\.keystore|credentials\.json|\.npmrc|\.netrc)$/i;
+/** Files that hold passwords or private keys, by name. Public halves (`*.pub`) and source files such as `key.ts` are not among them. */
+export const SECRET_FILE = /(?:^|\/)(?:\.env(?:\.(?!example$|sample$|template$)[\w.-]+)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*\.(?:pem|key|p8|p12|pfx|ppk|jks|keystore|kdbx)|credentials\.json|\.npmrc|\.netrc)$/i;
 
 export class Roots {
   private roots = new Map<string, Root>();

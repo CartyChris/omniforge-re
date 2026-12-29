@@ -129,13 +129,18 @@ describe("approved-root filesystem", () => {
     const dir = fs.mkdtempSync(path.join(tmp, "env-"));
     fs.writeFileSync(path.join(dir, ".env"), "DATABASE_URL=postgres://u:hunter2@h/db\nAPI_KEY=abc123secret\n");
     fs.writeFileSync(path.join(dir, ".env.example"), "DATABASE_URL=\n");
-    fs.writeFileSync(path.join(dir, "id_rsa"), "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----");
+    for (const f of ["id_rsa", "id_ecdsa", "server.key", "client.pfx"]) fs.writeFileSync(path.join(dir, f), "-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----");
+    fs.writeFileSync(path.join(dir, "key.ts"), "export const key = 1;\n"); fs.writeFileSync(path.join(dir, "id_ecdsa.pub"), "ecdsa-sha2-nistp256 AAAA me\n");
     const roots = new Roots();
     const r = await roots.add(dir);
     const read = await readText(roots, r.id, ".env");
     expect(read.masked).toBe(true);
     expect(read.content).not.toMatch(/hunter2|abc123secret/);
     expect(read.content).toContain("DATABASE_URL=[HIDDEN]");
+    // key files stay in the list, and only their content is held back
+    expect((await listTree(roots, r.id)).entries.map((e) => e.path)).toEqual(expect.arrayContaining(["id_ecdsa", "server.key", "client.pfx"]));
+    for (const f of ["id_ecdsa", "server.key", "client.pfx"]) { const k = await readText(roots, r.id, f); expect(k.masked, f).toBe(true); expect(k.content, f).not.toContain("MIIE"); }
+    for (const f of ["key.ts", "id_ecdsa.pub"]) expect((await readText(roots, r.id, f)).masked, f).toBe(false);
     const snap = await snapshotFolder(roots, r.id);
     const text = snap.files.map((f) => new TextDecoder().decode(f.data)).join("\n");
     expect(text).not.toMatch(/hunter2|abc123secret|BEGIN PRIVATE KEY|MIIE/);
