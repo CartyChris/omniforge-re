@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ArrowUpRight, GitCompare, Microscope, Plus, Search, Star, Tag, Trash2, X } from "lucide-react";
-import { addTag, allTags, filterInvestigations, rebuildReadiness, removeTag, type Investigation } from "@omniforge/core";
+import { addTag, allTags, filterInvestigations, numberRuns, rebuildReadiness, removeTag, together, type Investigation } from "@omniforge/core";
 import { useApp } from "@/lib/store";
 import { ago } from "@/lib/utils";
 import { Badge, Button, Card, EmptyState, Input, Segmented, SectionTitle } from "@/components/ui/primitives";
@@ -15,7 +15,8 @@ export default function Investigations() {
   const all = useMemo(() => ((project?.investigations ?? []) as unknown as Investigation[]).slice().sort((a, b) => b.startedAt.localeCompare(a.startedAt)), [project]);
   const tags = useMemo(() => allTags(all), [all]);
   const activeTag = tag && tags.some((t) => t.tag === tag) ? tag : null;
-  const rows = filterInvestigations(all.filter((i) => f === "all" || (f === "web" ? i.pages.length > 0 : f === "source" ? i.pages.length === 0 : ["error", "interrupted", "cancelled"].includes(i.status))), { tag: activeTag, q });
+  const runs = useMemo(() => numberRuns(all), [all]);
+  const rows = together(filterInvestigations(all.filter((i) => f === "all" || (f === "web" ? i.pages.length > 0 : f === "source" ? i.pages.length === 0 : ["error", "interrupted", "cancelled"].includes(i.status))), { tag: activeTag, q }));
   return (
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       <ConfirmDialog ask={confirming} onClose={() => setConfirming(null)} />
@@ -32,6 +33,7 @@ export default function Investigations() {
                 <div className="flex flex-wrap gap-1.5 text-xs text-muted"><Badge>{i.pages.length ? `${i.pages.length} pages` : `${i.files.length} files`}</Badge><Badge>{i.features.length} features</Badge><Badge>{i.findings.length} findings</Badge><ReadinessBadge inv={i} /><span className="ml-auto self-center text-faint">{ago(i.startedAt)}</span></div></div>
               <ArrowUpRight className="size-4 shrink-0 text-faint transition group-hover:text-fg" />
             </Link>
+            {runs.has(i.id) && <div className="flex flex-wrap items-center gap-2 px-4 pb-2 pr-24 text-xs" data-testid="inv-runs"><Badge title="Analyses of the same target, oldest first">Run {runs.get(i.id)!.run} of {runs.get(i.id)!.of}</Badge>{runs.get(i.id)!.compare && <Link to={`/investigations/${i.id}?tab=changes`} className="inline-flex items-center gap-1 text-accent hover:underline" aria-label={`What changed in ${i.name}, run ${runs.get(i.id)!.run}`}><GitCompare className="size-3.5" />What changed</Link>}</div>}
             <TagEditor inv={i} onChange={(tags) => patchInvestigation(i.id, { tags })} onPick={setTag} />
             <button type="button" onClick={() => patchInvestigation(i.id, { pinned: !i.pinned })} aria-pressed={!!i.pinned} aria-label={i.pinned ? `Unpin ${i.name}` : `Pin ${i.name}`} title={i.pinned ? "Unpin" : "Pin to the top"} className={`absolute right-9 top-2 rounded-md p-1.5 transition hover:bg-overlay ${i.pinned ? "text-warn" : "text-muted hover:text-fg"}`}><Star className={`size-3.5 ${i.pinned ? "fill-current" : ""}`} /></button>
             <label className="absolute bottom-3 right-3 flex items-center gap-1 text-[11px] text-faint"><input type="checkbox" aria-label={`Select ${i.name} to compare`} checked={pick.includes(i.id)} disabled={!pick.includes(i.id) && pick.length >= 2} onChange={(e) => setPick((p) => (e.target.checked ? [...p, i.id] : p.filter((x) => x !== i.id)))} />compare</label>

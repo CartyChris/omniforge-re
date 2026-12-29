@@ -15,7 +15,7 @@ import type { Investigation } from "../schema.js";
 import type { ToolDef } from "./types.js";
 import type { WorkspaceFS } from "./agents.js";
 import type { FrameworkPack } from "../remake/packs.js";
-import { compareInvestigations, type SetDiff } from "../analyze/compare.js";
+import { compareInvestigations, whatChanged, type SetDiff } from "../analyze/compare.js";
 import { POLYGLOT_LANGS, normalizeLang, polyglotLang } from "../run/polyglot.js";
 import { parseRepoRef } from "../repo/ref.js";
 import { securityTools } from "./teamtools.js";
@@ -55,7 +55,7 @@ export const RUN_CODE_LIMITS = { code: 100_000, stdin: 100_000, files: 10, strea
 const DEFAULT_TIMEOUT_S: Record<string, number> = { python: 120, ruby: 180 };
 const MAX_REFERENCE = 12_000;
 const MAX_SCAN = 12_000;
-const MAX_COMPARE = 14_000;
+const MAX_COMPARE = 26_000;
 
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false });
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -74,11 +74,15 @@ export function clipMiddle(s: string, max: number): string {
 const safeRelPath = (p: string) => !!p && p.length <= 200 && !/^[/\\]|^[a-z]:|\\|\0/i.test(p) && !p.split("/").some((s) => s === ".." || s === "");
 
 function comparisonBrief(A: Investigation, B: Investigation): string {
-  const c = compareInvestigations(A, B);
+  const c = compareInvestigations(A, B); const w = whatChanged(A, B);
   const set = (label: string, d: SetDiff) => `${label} (overlap ${pct(d.overlap)}, ${d.both.length} in both): only A: ${names(d.onlyA)}; only B: ${names(d.onlyB)}`;
   const drift = (v: { name: string; a?: string; b?: string }[]) => (v.length ? names(v.map((x) => `${x.name} ${x.a ?? "?"} → ${x.b ?? "?"}`)) : "none recorded");
   const lines = [
     `A = ${A.name} · B = ${B.name}`,
+    `What changed, ${w.earlier.id} → ${w.later.id}: ${w.summary}`,
+    ...w.limits.map((l) => `Limit: ${l}`),
+    ...w.items.slice(0, 40).map((i) => `- [${i.level}] ${clip(i.text, 300)}${i.before || i.after ? ` (before: ${clip(i.before ?? "nothing", 160)}; after: ${clip(i.after ?? "nothing", 160)})` : ""}`),
+    ...(w.total > 40 ? [`… and ${w.total - 40} lighter ones`] : []),
     `Totals (A / B): ${c.totals.map((t) => `${t.label} ${t.a}/${t.b}`).join(", ")}; coverage ${pct(c.coverage.a)} / ${pct(c.coverage.b)}`,
     `Stack (overlap ${pct(c.stack.overlap)}): in both: ${names(c.stack.both)}; only A: ${names(c.stack.onlyA)}; only B: ${names(c.stack.onlyB)}`,
     `Version drift (A → B): ${drift(c.stack.versionDiffs)}`,
@@ -90,7 +94,7 @@ function comparisonBrief(A: Investigation, B: Investigation): string {
     set("Third parties", c.thirdParties),
     `Findings by area (A / B): ${c.findings.map((f) => `${f.area} ${f.a}/${f.b}`).join(", ") || "none"}`,
   ];
-  return `Comparison of ${A.id} (A) and ${B.id} (B), from the recorded data: set differences, no single similarity score. A matched feature name is not proof of equal behaviour; check with feature_spec on both.\n\n${untrusted("comparison", lines.join("\n"), MAX_COMPARE)}`;
+  return `Comparison of ${A.id} (A) and ${B.id} (B), from the recorded data: set differences, no single similarity score. A matched feature name is not proof of equal behaviour; check with feature_spec on both.${w.sameTarget ? ` Both are analyses of the same target; ${w.earlier.id} is the earlier one.` : ""}\n\n${untrusted("comparison", lines.join("\n"), MAX_COMPARE)}`;
 }
 
 const hexSha = (s?: string) => (s && /^[0-9a-f]{7,40}$/i.test(s) ? s.slice(0, 12) : undefined);
@@ -127,7 +131,7 @@ export function automationTools(host: AutomationHost, o: { withWrite: boolean; t
       run: async (a) => { const id = str(a.id); if (!id) return "Error: give id, a stack id from list_stacks (e.g. react-vite)."; const s = findStack(id); return s ? stackReference(s) : `Error: ${unknownStackMessage(id)}`; },
     },
     compare_investigations: {
-      def: { name: "compare_investigations", description: "Compare two investigations of this project side by side (two sites, two apps or two versions of one): stack and version drift, matched and missing features, routes, endpoints, dependencies, third parties, findings by area, totals and coverage. Set differences over the recorded data.", parameters: obj({ a: { type: "string", description: "investigation id (or name)" }, b: { type: "string", description: "investigation id (or name)" } }, ["a", "b"]) },
+      def: { name: "compare_investigations", description: "Compare two investigations of this project side by side (two sites, two apps or two runs of one, to see what changed since): a ranked list of changes with before and after (prices, text, endpoints, third parties, permissions, findings and more) and what limits the comparison, then stack and version drift, matched and missing features, routes, endpoints, dependencies, third parties, findings by area, totals and coverage. Set differences over the recorded data.", parameters: obj({ a: { type: "string", description: "investigation id (or name)" }, b: { type: "string", description: "investigation id (or name)" } }, ["a", "b"]) },
       run: async (a) => {
         const A = find(str(a.a)); const B = find(str(a.b));
         if (A.id === B.id) return "Error: a and b are the same investigation; give two different ids (list_investigations).";
