@@ -40,6 +40,11 @@ describe("Vercel config.json (Build Output API v3)", () => {
     for (const [path, cache] of cases) expect(headersFor(config.routes, path), path).toEqual({ ...security, "cache-control": cache });
   });
 
+  it("caches versioned engines for a year, and only when the version is in the path", () => {
+    for (const path of ["/runtimes/esbuild/0.28.2/esbuild.wasm", "/runtimes/pyodide/314.0.8/python_stdlib.zip"]) expect(headersFor(config.routes, path)["cache-control"], path).toBe("public, max-age=31536000, immutable");
+    for (const path of ["/runtimes/esbuild/esbuild.wasm", "/runtimes/esbuild/latest/esbuild.wasm", "/linux/linux.iso", "/unkernel/alpine.erofs"]) expect(headersFor(config.routes, path)["cache-control"] ?? "", path).not.toMatch(/immutable/);
+  });
+
   it("does not give long-lived caching to anything outside /assets/", () => {
     for (const path of ["/favicon.svg", "/theme-init.js.map", "/xindex.html", "/index.html.bak", "/api/assets/x", "/assetsx/a.js"]) expect(headersFor(config.routes, path)["cache-control"] ?? "", path).not.toMatch(/immutable|max-age=31536000/);
     expect(headersFor(config.routes, "/favicon.svg")).toEqual(security);
