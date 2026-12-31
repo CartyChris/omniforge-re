@@ -49,8 +49,7 @@ You are one of several builders working in parallel, each in its own git worktre
 - The machine has 4 CPUs shared by several builders: avoid redundant full builds; prefer focused test files.
 
 ## What to hand back
-- Commit your work on YOUR branch (several commits are fine) with messages ending in exactly these two lines:
-  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+- Commit your work on YOUR branch (several commits are fine). Do not add AI author or co-author trailers; acknowledge AI assistance under tools used instead. Retain this session reference for reproducibility:
   Claude-Session: https://claude.ai/code/session_01CcyWMxhcyyYWcFm2tgMm54
   Do not push, do not touch `main`, do not change version numbers.
 - Do NOT edit FEATURES.md, WORKLOG.md or README.md (the integrator consolidates). Instead write `docs/1.6/<your-track>.md`:
