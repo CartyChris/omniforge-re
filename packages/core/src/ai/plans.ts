@@ -6,6 +6,7 @@ import type { AgentTask, Feature, Investigation } from "../schema.js";
 import { task } from "./agents.js";
 import { endpointShapesText, learnedInstruction, learnedText } from "./learned.js";
 import { untrusted } from "./untrusted.js";
+import { urlTemplate } from "../crawl/investigate.js";
 import { EXTRA_STACKS, STACK_META } from "./stack-catalogue.js";
 
 /** Gallery filters for the stack catalogue. */
@@ -162,6 +163,34 @@ export function featureBrief(inv: Investigation, f: Feature, max = 30_000): stri
   return untrusted(`feature:${f.id}`, parts.join("\n\n"), max);
 }
 
+export interface PagePart { path: string; page: Investigation["pages"][number]; /** More pages of the same kind, built by the same template. */ also: string[] }
+
+/** The pages worth building, nearest to the start page first, in groups small enough for one task. Many pages of one kind (/products/…) count as one template. */
+export function pageGroups(inv: Investigation, maxTasks = 4): PagePart[][] {
+  const real = [...inv.pages].filter((p) => (p.status ?? 200) < 400 && ((p.text ?? "").trim().length > 40 || p.headings.length || p.forms.length)).sort((a, b) => a.depth - b.depth);
+  const kinds = new Map<string, typeof real>(); for (const p of real) { const k = urlTemplate(p.url); kinds.set(k, [...(kinds.get(k) ?? []), p]); }
+  const list: PagePart[] = []; const taken = new Set<string>();
+  for (const page of real) {
+    const path = urlPath(page.url); if (taken.has(path)) continue;
+    const same = kinds.get(urlTemplate(page.url))!; const many = same.length > 3;
+    for (const p of many ? same : [page]) taken.add(urlPath(p.url));
+    list.push({ path, page, also: many ? same.filter((p) => p !== page).map((p) => urlPath(p.url)) : [] });
+  }
+  const n = Math.min(maxTasks, Math.ceil(list.length / 3)); const size = Math.min(Math.ceil(list.length / Math.max(1, n)), 6);
+  return Array.from({ length: n }, (_, i) => list.slice(i * size, (i + 1) * size)).filter((g) => g.length);
+}
+
+/** Everything one build task needs to know of its pages: what a visitor reads, fills in and can follow. */
+export function pagesBrief(group: PagePart[], max = 26_000): string {
+  const each = Math.floor(max / group.length) - 200;
+  return untrusted("pages", group.map(({ path, page: p, also }) => [
+    `=== ${path} — “${p.title}”${also.length ? `\nOne template for ${also.length + 1} pages of this kind: ${[path, ...also].slice(0, 12).join(", ")}${also.length > 11 ? ", …" : ""}` : ""}`,
+    p.headings.length ? `Headings: ${p.headings.slice(0, 40).map((h) => `h${h.level} ${h.text}`).join(" | ")}` : "",
+    p.forms.length ? `Forms: ${p.forms.slice(0, 8).map((f) => `${f.method ?? "get"} ${f.action ?? ""} (${(f.fields ?? []).slice(0, 30).map((x) => `${x.name || x.type}${x.required ? "*" : ""}:${x.type}`).join(", ")})`).join("; ")}` : "",
+    p.text ? `Text (Markdown):\n${p.text}` : "",
+  ].filter(Boolean).join("\n").slice(0, each)).join("\n\n"), max);
+}
+
 /* ---------------- rebuild plans ---------------- */
 
 export type RebuildMode = "functional" | "visual" | "architecture" | "modernized" | "enhanced" | "feature-only" | "migration" | "synthesis";
@@ -202,7 +231,7 @@ const MODE_GUIDE: Record<RebuildMode, string> = {
 
 export function buildRebuildPlan(o: RebuildOptions): AgentTask[] {
   const stack = stackById(o.stackId);
-  const features = (o.featureIds?.length ? o.inv.features.filter((f) => o.featureIds!.includes(f.id)) : o.inv.features).slice(0, 12);
+  const features = o.featureIds?.length ? o.inv.features.filter((f) => o.featureIds!.includes(f.id)) : o.inv.features;
   const brief = siteBrief(o.inv);
   const stackLine = `Target stack: ${stack.label}. ${stack.hint}${o.stackNote ? ` Additional stack notes from the user: ${o.stackNote}` : ""}${o.backend ? ` Backend choice: ${o.backend}.` : ""}`;
   const guide = `Mode: ${o.mode}. ${MODE_GUIDE[o.mode]}\n${stackLine}\nThis is an INDEPENDENT implementation based on observed behaviour; private server-side source is unavailable and must be designed, not copied.${stack.layout || stack.singleFile || stack.versions ? `\n${stackGuide(stack)}` : ""}`;
@@ -219,22 +248,38 @@ export function buildRebuildPlan(o: RebuildOptions): AgentTask[] {
       role: "development", objective: `Create the project scaffold for ${stack.label}: ${stack.files.length ? `at minimum ${stack.files.join(", ")}` : "the files the stack needs"}, config, README.md with run instructions, .env.example listing environment variable NAMES only, and a LICENSE-free placeholder note. Follow SPEC.md.`,
       dependsOn: [spec.id], inputs: [guide, ...refs], acceptance: stack.files.map((f) => `file_exists:${f}`).concat(["file_exists:README.md"]),
     });
-  const featureTasks = features.map((f) =>
+  // the pages themselves, with everything visitors read on them: the spec only holds an outline, and a rebuild without the real copy invents it
+  const pages = ["feature-only", "synthesis", "architecture"].includes(o.mode) || !["web", "static", "desktop", "mobile"].includes(stack.kind) ? [] : pageGroups(o.inv, one ? 1 : 4);
+  const pageTasks = pages.map((g) => task({
+    role: "development", soft: true, dependsOn: [scaffold.id], acceptance: ["writes_files", "No placeholder or TODO stubs"],
+    objective: `${one ? `Put the real content of these pages into ${one}, each as its own screen` : "Build these pages"} according to SPEC.md: ${g.map((p) => p.path).join(", ")}. Keep the order of the sections, and use the headings, text, links and form fields given below instead of inventing them.${one ? " Read the file first and edit it." : " Write complete files and add each page to the routes and the navigation."}`,
+    inputs: [pagesBrief(g), guide, ...refs],
+  }));
+  // the strongest findings get a task each; the rest share tasks, so no feature is left out
+  const single = features.slice(0, features.length > 12 ? 10 : 12); const shared: Feature[][] = [];
+  for (let i = single.length; i < features.length; i += 4) shared.push(features.slice(i, i + 4));
+  const sharedTasks = shared.map((g) => task({
+    role: "development", soft: true, dependsOn: [scaffold.id, ...(one ? pageTasks.map((t) => t.id) : [])], acceptance: ["writes_files", ...g.map((f) => `Feature “${f.name}” is reachable from the UI`), "No placeholder or TODO stubs"],
+    objective: `Implement these features${one ? ` inside ${one}` : ""} according to SPEC.md and the evidence below: ${g.map((f) => `“${f.name}”`).join(", ")}. ${one ? "Read the file first and edit it." : "Write complete files and wire each one into the app."}`,
+    inputs: [...g.map((f) => featureBrief(o.inv, f, 8_000)), guide, ...refs],
+  }));
+  const featureTasks = single.map((f) =>
     task({
-      role: "development", objective: one ? `Implement the “${f.name}” feature inside ${one} according to SPEC.md and the evidence below (edit that one file; read it first, then write it back complete).` : `Implement the “${f.name}” feature according to SPEC.md and the evidence below. Write complete files and wire it into the app.`,
-      dependsOn: [scaffold.id], inputs: [featureBrief(o.inv, f), guide, ...refs], acceptance: ["writes_files", `Feature “${f.name}” is reachable from the UI`, "No placeholder or TODO stubs"],
+      soft: true, role: "development", objective: one ? `Implement the “${f.name}” feature inside ${one} according to SPEC.md and the evidence below (edit that one file; read it first, then write it back complete).` : `Implement the “${f.name}” feature according to SPEC.md and the evidence below. Write complete files and wire it into the app.`,
+      dependsOn: [scaffold.id, ...(one ? pageTasks.map((t) => t.id) : [])], inputs: [featureBrief(o.inv, f), guide, ...refs], acceptance: ["writes_files", `Feature “${f.name}” is reachable from the UI`, "No placeholder or TODO stubs"],
     }),
   );
-  const ui = task({ role: "uiux", objective: `Apply the design tokens and responsive layout from the analysis; ensure keyboard accessibility, focus states and mobile layout with no horizontal overflow.${one ? ` Edit only ${one}.` : ""}`, dependsOn: [scaffold.id, ...featureTasks.map((t) => t.id)], inputs: [brief] });
+  const parts = [...pageTasks, ...featureTasks, ...sharedTasks];
+  const ui = task({ role: "uiux", acceptance: ["project_ok"], objective: `Apply the design tokens and responsive layout from the analysis, and make sure every page and feature is wired in (finish any part the results below report as failed); ensure keyboard accessibility, focus states and mobile layout with no horizontal overflow.${one ? ` Edit only ${one}.` : ""}`, dependsOn: [scaffold.id, ...parts.map((t) => t.id)], inputs: [brief] });
   const tests = one
-    ? task({ role: "testing", objective: `Self-check ${one}: re-read it and verify every feature in SPEC.md is implemented and wired up, with no syntax errors, dead references or placeholder stubs. Fix defects in place; do not add test files to a single-file deliverable. Report what you checked.`, dependsOn: [ui.id], inputs: [guide] })
+    ? task({ role: "testing", objective: `Self-check ${one}: re-read it and verify every feature in SPEC.md is implemented and wired up, with no syntax errors, dead references or placeholder stubs. Fix defects in place; do not add test files to a single-file deliverable. Report what you checked.`, dependsOn: [ui.id], inputs: [guide], acceptance: ["project_ok"], soft: true })
     : task({
       role: "testing", objective: `Write tests that can fail for each implemented feature (and the API contracts), then run them${stack.test ? ` with \`${stack.test}\`` : ""}. Report actual results.`,
-      dependsOn: [ui.id], acceptance: stack.test ? [`run:${stack.test}`] : [], inputs: [guide],
+      dependsOn: [ui.id], acceptance: stack.test ? [`run:${stack.test}`] : [], inputs: [guide], soft: true,
     });
-  const review = task({ role: "review", objective: "Review the whole project against SPEC.md and the security rules: correctness, secrets, input validation, accessibility. List concrete issues with file paths, or state that none were found.", dependsOn: [tests.id] });
-  const fix = task({ role: "development", objective: "Fix every concrete issue raised by the review and any failing tests; re-run the checks. If there were none, confirm and do nothing.", dependsOn: [review.id], acceptance: stack.test ? [`run:${stack.test}`] : [] });
-  return [spec, scaffold, ...featureTasks, ui, tests, review, fix];
+  const review = task({ role: "review", objective: "Review the whole project against SPEC.md and the security rules: correctness, secrets, input validation, accessibility. List concrete issues with file paths, or state that none were found.", dependsOn: [tests.id], soft: true });
+  const fix = task({ role: "development", objective: "Fix every concrete issue raised by the review and any failing tests; re-run the checks. If there were none, confirm and do nothing.", dependsOn: [review.id, tests.id], acceptance: ["project_ok", ...(stack.test ? [`run:${stack.test}`] : [])] });
+  return [spec, scaffold, ...parts, ui, tests, review, fix];
 }
 
 /**
@@ -319,7 +364,7 @@ export function buildDevPlan(mode: DevMode, o: { prompt: string; stackId: string
       }
       const scaffold = task({ role: "development", objective: `Scaffold ${stack.label} and implement the spec end to end with complete files, README.md and .env.example (names only).`, dependsOn: [spec.id], inputs: [...guide, ...(o.brief ? [o.brief] : [])], acceptance: stack.files.map((f) => `file_exists:${f}`) });
       const ui = task({ role: "uiux", objective: "Polish the interface: hierarchy, responsive layout, accessibility, empty/loading/error states.", dependsOn: [scaffold.id] });
-      const tests = task({ role: "testing", objective: `Write and run tests${stack.test ? ` (\`${stack.test}\`)` : ""}.`, dependsOn: [ui.id], acceptance: stack.test ? [`run:${stack.test}`] : [] });
+      const tests = task({ role: "testing", objective: `Write and run tests${stack.test ? ` (\`${stack.test}\`)` : ""}.`, dependsOn: [ui.id], acceptance: ["project_ok", ...(stack.test ? [`run:${stack.test}`] : [])] });
       const review = task({ role: "review", objective: "Independent review against SPEC.md and the security rules.", dependsOn: [tests.id] });
       return [spec, scaffold, ui, tests, review];
     }
@@ -346,7 +391,7 @@ export function buildDevPlan(mode: DevMode, o: { prompt: string; stackId: string
       const target = stackById(o.targetStackId ?? o.stackId);
       const map = task({ role: "architecture", objective: `Map every source module to its equivalent in ${target.label}. Write MIGRATION_MAP.md.`, inputs: [ctx], acceptance: ["file_exists:MIGRATION_MAP.md"] });
       const port = task({ role: "development", objective: `Port the code to ${target.label} per MIGRATION_MAP.md, preserving behaviour.`, dependsOn: [map.id], inputs: [`Target: ${target.label}. ${target.hint}`] });
-      const tests = task({ role: "testing", objective: "Port or write tests and run them.", dependsOn: [port.id], acceptance: target.test ? [`run:${target.test}`] : [] });
+      const tests = task({ role: "testing", objective: "Port or write tests and run them.", dependsOn: [port.id], acceptance: ["project_ok", ...(target.test ? [`run:${target.test}`] : [])] });
       return [map, port, tests, task({ role: "review", objective: "Verify behavioural parity with the source.", dependsOn: [tests.id] })];
     }
     case "debug": {

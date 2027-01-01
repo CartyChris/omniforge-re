@@ -8,6 +8,7 @@ import { sseLines } from "../stream.js";
 import { ProviderError, type ChatEvent, type ChatRequest, type Message, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus, type ToolCall } from "../types.js";
 import { cutOff, http } from "./shared.js";
 import { temperatureAllowed } from "../steering.js";
+import { parseToolArgs } from "../toolrepair.js";
 
 const authHeaders = (cfg: ProviderConfig): Record<string, string> => (cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {});
 
@@ -92,9 +93,7 @@ export class OpenAICompatProvider implements Provider {
     let usage: { input: number; output: number } | undefined;
     const flush = function* (): Generator<ChatEvent> {
       for (const [, c] of [...pending.entries()].sort((a, b) => a[0] - b[0])) {
-        let args: Record<string, unknown> = {};
-        try { args = c.args ? JSON.parse(c.args) : {}; } catch { args = { _raw: c.args }; }
-        yield { type: "tool_call", call: { id: c.id, name: c.name, args } as ToolCall };
+        yield { type: "tool_call", call: { id: c.id, name: c.name, args: parseToolArgs(c.args) } as ToolCall };
       }
       pending.clear();
     };

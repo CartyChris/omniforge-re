@@ -145,7 +145,7 @@ export function extractImports(lang: string, code: string): string[] {
 
 const JS_RESOLVE_EXT = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".json", "/index.ts", "/index.tsx", "/index.js", "/index.jsx", "/index.mjs"];
 
-function normalizePath(p: string): string {
+export function normalizePath(p: string): string {
   const out: string[] = [];
   for (const seg of p.split("/")) {
     if (!seg || seg === ".") continue;
@@ -217,7 +217,7 @@ const MAX_DECODED_BYTES = 10_000_000;
 const LOCKFILES = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|Pipfile\.lock|go\.sum|composer\.lock|Gemfile\.lock)$/;
 
 /** Conventional framework entrypoints & route files. */
-function routeFromFile(path: string): string | null {
+export function routeFromFile(path: string): string | null {
   let m = path.match(/^(?:src\/)?app\/(.*)\/page\.(?:tsx|jsx|ts|js|mdx)$/);
   if (m) return "/" + m[1]!.replace(/\([^)]+\)\/?/g, "").replace(/\/$/, "");
   if (/^(?:src\/)?app\/page\.(?:tsx|jsx|ts|js|mdx)$/.test(path)) return "/";
