@@ -34,8 +34,9 @@ Two apps, one engine and one project format:
 
 **New in 1.13 (unreleased)** (details in [WORKLOG](WORKLOG.md)):
 - **Answers that survive a failing model:** a busy model is tried again, an answer cut off half way is continued, and when a model keeps
-  failing another connected one finishes the answer and is named, with the reason. Local work never moves to the cloud and free never
-  becomes paid, unless you chose that fallback yourself (Settings → General → Backup models).
+  failing a local or free one finishes the answer and is named, with the reason. A model that costs money never steps in by itself:
+  you are asked, and can allow it (Settings → General → Paid backups). Local work never moves to the cloud unless you chose that
+  fallback yourself.
 - **Rebuilds that check themselves:** each page is rebuilt from its own text, no feature is left out, and the finished files are checked:
   every import, file, name and package must be there and every file must be readable. What fails goes back to the agent for repair.
   Workspace → Problems runs the same check on any project, with *Fix with AI*.

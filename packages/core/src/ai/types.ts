@@ -125,6 +125,8 @@ export interface ProviderConfig {
 }
 
 export class ProviderError extends Error {
+  /** A paid model that could finish the job, when the user has not allowed paid backups. */
+  offer?: ModelInfo;
   constructor(
     message: string,
     public readonly status?: number,

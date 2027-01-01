@@ -10,8 +10,8 @@ const withProviders = (page: Page, list: unknown[]) => page.addInitScript((p) =>
 const second = { ...mockProvider[0]!, id: "spare", label: "Spare", baseUrl: "http://127.0.0.1:4599/spare/v1" };
 
 /** The first provider refuses every chat; the second answers. */
-async function twoProviders(page: Page, settings: object = {}) {
-  await prepare(page, { ...mockModelSettings, ...settings }); await withProviders(page, [...mockProvider, second]);
+async function twoProviders(page: Page, settings: object = {}, local = true) {
+  await prepare(page, { ...mockModelSettings, ...settings }); await withProviders(page, [...mockProvider, second].map((p) => ({ ...p, local })));
   const asked: string[] = [];
   await page.route("http://127.0.0.1:4599/spare/v1/**", (route) => { if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS }); if (route.request().url().endsWith("/models")) return route.fulfill({ headers: CORS, json: { data: [{ id: "spare-coder" }] } }); asked.push("spare"); return say(route, "The spare model wrote this."); });
   await page.route("http://127.0.0.1:4599/v1/chat/completions", (route) => { if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS }); asked.push("main"); return route.fulfill({ status: 401, headers: CORS, json: { error: { message: "key revoked" } } }); });
@@ -32,6 +32,16 @@ test("a model that fails is stood in for by another one, which is named with the
   // it is remembered for a while: the next message goes straight to the model that works
   await page.getByLabel("Message", { exact: true }).fill("Again"); await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(log.getByText("The spare model wrote this.")).toHaveCount(2, { timeout: 20_000 }); expect(asked).toEqual(["main", "spare", "spare"]);
+});
+
+test("a model that may cost money is offered, and answers only once the user allows it", async ({ page }) => {
+  const asked = await twoProviders(page, {}, false);
+  await expect(page.getByText("spare-coder can take over, but it may cost money")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("chat-log").getByText(/key revoked.*Paid backups/)).toBeVisible(); expect(asked).toEqual(["main"]);
+  await page.getByRole("button", { name: "Allow paid backups" }).click();
+  await page.getByLabel("Message", { exact: true }).fill("Again"); await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByTestId("chat-log").getByText("The spare model wrote this.")).toBeVisible({ timeout: 20_000 }); expect(asked).toEqual(["main", "spare"]);
+  await page.goto("/#/settings"); await expect(page.getByRole("switch", { name: "Paid backups" })).toBeChecked();
 });
 
 test("with backup models off, the failure is shown and nothing else is asked", async ({ page }) => {

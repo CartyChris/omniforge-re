@@ -21,7 +21,7 @@ function fake(id: string, steps: Step[], o: { failAfter?: number } = {}) {
 const say = (t: string): ChatEvent[] => [{ type: "text", text: t }, { type: "done", finish: "stop" }];
 const boom = (error: Error) => ({ type: "boom", error }) as unknown as ChatEvent;
 const req = (o: Partial<ChatRequest> = {}): ChatRequest => ({ model: "big", messages: [{ role: "user", content: "hi" }], ...o });
-const set = (ps: Provider[], models: ModelInfo[], o: Partial<ResilienceOptions> = {}): ResilienceOptions => ({ models: () => models, providerFor: (m) => ps.find((p) => p.id === m.provider), prefs: () => ({ privacy: "any", optimise: "quality" }), wait: async () => {}, silence: { first: 0, next: 0 }, ...o });
+const set = (ps: Provider[], models: ModelInfo[], o: Partial<ResilienceOptions> = {}): ResilienceOptions => ({ models: () => models, providerFor: (m) => ps.find((p) => p.id === m.provider), prefs: () => ({ privacy: "any", optimise: "quality" }), wait: async () => {}, silence: { first: 0, next: 0 }, paid: () => true, ...o });
 const e503 = new ProviderError("A returned HTTP 503: overloaded", 503, "a", true);
 
 describe("what went wrong", () => {
@@ -99,6 +99,17 @@ describe("who may stand in", () => {
   const all = [local, cloud, free, other]; const ids = (from: ModelInfo, o: Partial<ResilienceOptions> = {}, r: Partial<ChatRequest> = {}) => backupModels(from, req(r), from.provider, { ...set([], all), providerFor: () => ({}) as Provider, ...o }).map((m) => m.id);
   it("keeps what is on this device on it, and what is free free", () => {
     expect(ids(local)).toEqual([]); expect(ids(free)).toEqual(expect.arrayContaining(["free2", "small"])); expect(ids(free)).not.toContain("cloud");
+  });
+  it("never brings in a model that costs money, or whose price is unknown, until the user allows it", async () => {
+    const paid = M("p", "paid", { pricePerMTok: { input: 1, output: 2 } }); const unknown = M("u", "unknown"); const o = { models: () => [cloud, paid, unknown, M("c", "cheaper", { pricePerMTok: { input: 1, output: 1 } })], paid: undefined };
+    expect(ids(cloud, o)).toEqual([]); expect(ids(cloud, { ...o, paid: () => true })).toEqual(expect.arrayContaining(["paid", "unknown", "cheaper"]));
+    expect(ids(cloud, { paid: undefined })).toEqual(expect.arrayContaining(["small", "free"])); // on this device, or free: may step in by itself
+    expect(ids(cloud, { ...o, fallbackProviderId: "p" })).toEqual(["paid"]); // named by the user
+  });
+  it("offers the paid model instead of asking it, and offers nothing with backups off", async () => {
+    const no = () => new ProviderError("A returned HTTP 401: no", 401, "a"); const b = fake("b", [say("backup")]); const models = [M("a", "big"), M("b", "x")];
+    const run = (o: Partial<ResilienceOptions>) => { const a = fake("a", [no()]); return collect(resilient(a, set([a, b], models, { paid: () => false, ...o })).chat(req())).then(() => undefined, (e: ProviderError) => e); };
+    expect((await run({}))?.offer?.id).toBe("x"); expect((await run({ backups: () => "off" }))?.offer).toBeUndefined(); expect(b.seen).toHaveLength(0);
   });
   it("follows the fallback the user named, local-only mode and the setting", () => {
     expect(ids(local, { fallbackProviderId: "c" })).toEqual(["cloud"]);

@@ -37,7 +37,14 @@ export const sessionCap = (p: Provider): Provider => ({
   },
 });
 /** Says once, wherever the request came from, that another model answered. */
-const tellSwitch = (p: Provider): Provider => ({ id: p.id, kind: p.kind, label: p.label, local: p.local, listModels: p.listModels, health: p.health, embed: p.embed, async *chat(req) { for await (const e of p.chat(req)) { if (e.type === "switched") toast.info(`${e.label} is answering instead of ${e.from}`, { id: `switched:${e.from}`, description: `${e.from}: ${e.reason}. Settings → General → Backup models.` }); yield e; } } });
+const tellSwitch = (p: Provider): Provider => ({ id: p.id, kind: p.kind, label: p.label, local: p.local, listModels: p.listModels, health: p.health, embed: p.embed, async *chat(req) { try { for await (const e of p.chat(req)) { if (e.type === "switched") toast.info(`${e.label} is answering instead of ${e.from}`, { id: `switched:${e.from}`, description: `${e.from}: ${e.reason}. Settings → General → Backup models.` }); yield e; } } catch (e) { offerPaid(e); throw e; } } });
+/** Nothing free could take over, but a paid model could: say so and let the user decide. Nothing is spent until they do. */
+const offerPaid = (e: unknown) => {
+  const m = e instanceof ProviderError ? e.offer : undefined; if (!m) return; const err = e as ProviderError; err.offer = undefined; // once
+  const name = m.name ?? m.id; const price = m.pricePerMTok ? `$${m.pricePerMTok.input} in and $${m.pricePerMTok.output} out per million tokens` : "its price is not known here";
+  err.message += `. ${name} could take over, but it may cost money: allow it in Settings → General → Paid backups`;
+  toast.warning(`${name} can take over, but it may cost money`, { id: "paid-backup", duration: 30_000, description: `${price[0]!.toUpperCase()}${price.slice(1)}. Paid backups are off.`, action: { label: "Allow paid backups", onClick: () => { useApp.getState().patchSettings({ paidBackups: true }); toast.success("Paid backups are on. Send it again and a backup answers."); } } });
+};
 const fetcher = () => smartFetch(() => useApp.getState().bridge);
 
 /** CLIs installed on the user's Mac, exposed as ordinary providers (runs through the bridge). */
@@ -74,7 +81,7 @@ export async function loadProviders(): Promise<{ providers: Provider[]; skipped:
   }
   // every provider counts its cost and keeps its limit; on top of that, a failing one is retried, continued or stood in for (core: resilience.ts)
   for (const o of out as any[]) byId.set(o.cfg.id, sessionCap(governed(o.base, { cfg: o.cfg, meter: o.meter, prices: pricesOf(o.cfg.id) })));
-  const final: Provider[] = out.map((o: any) => tellSwitch(resilient(byId.get(o.cfg.id)!, { models: () => useApp.getState().models, providerFor: (m) => byId.get(m.provider), prefs: routing, backups: () => useApp.getState().settings.backups ?? "any", fallbackProviderId: o.cfg.fallbackProviderId, health: modelHealth })));
+  const final: Provider[] = out.map((o: any) => tellSwitch(resilient(byId.get(o.cfg.id)!, { models: () => useApp.getState().models, providerFor: (m) => byId.get(m.provider), prefs: routing, backups: () => useApp.getState().settings.backups ?? "any", paid: () => useApp.getState().settings.paidBackups === true, fallbackProviderId: o.cfg.fallbackProviderId, health: modelHealth })));
   if (bridgeInfo && useApp.getState().bridge) for (const c of bridgeInfo.clis.filter((x: any) => x.status === "ready" && !x.agentOnly)) final.push(new BridgeCliProvider(c.id, c.name));
   return { providers: final, skipped };
 }

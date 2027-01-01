@@ -163,30 +163,45 @@ export function featureBrief(inv: Investigation, f: Feature, max = 30_000): stri
   return untrusted(`feature:${f.id}`, parts.join("\n\n"), max);
 }
 
-export interface PagePart { path: string; page: Investigation["pages"][number]; /** More pages of the same kind, built by the same template. */ also: string[] }
+type Page = Investigation["pages"][number];
+export interface PagePart { path: string; page: Page; /** More pages of the same kind, built by the same template. */ also: string[]; /** Those pages themselves, for what sets each apart. */ others: Page[] }
 
-/** The pages worth building, nearest to the start page first, in groups small enough for one task. Many pages of one kind (/products/…) count as one template. */
+const formShape = (p: Page) => p.forms.map((f) => (f.fields ?? []).map((x) => x.name || x.type).sort().join()).sort().join("|");
+/** Pages under one address pattern are one template only when they show it: the same forms, and either ids for names, section headings in common, or too many of them to be written one by one. */
+function sameTemplate(pages: Page[], siteWide: Set<string>): boolean {
+  if (pages.length <= 3 || new Set(pages.map(formShape)).size > 1) return false;
+  if (pages.length > 12 || pages.every((p) => /\d/.test(urlPath(p.url).split("/").pop() ?? ""))) return true;
+  const seen = new Map<string, number>(); for (const p of pages) for (const h of new Set(p.headings.filter((x) => x.level > 1).map((x) => x.text.trim().toLowerCase()))) if (h && !siteWide.has(h)) seen.set(h, (seen.get(h) ?? 0) + 1);
+  return [...seen.values()].some((n) => n >= Math.ceil(pages.length * 0.7));
+}
+
+/** Every page worth building, nearest to the start page first, in groups for one task each. Pages that share a template (/products/…) count as one. No page is dropped: with many pages the groups get larger. */
 export function pageGroups(inv: Investigation, maxTasks = 4): PagePart[][] {
   const real = [...inv.pages].filter((p) => (p.status ?? 200) < 400 && ((p.text ?? "").trim().length > 40 || p.headings.length || p.forms.length)).sort((a, b) => a.depth - b.depth);
-  const kinds = new Map<string, typeof real>(); for (const p of real) { const k = urlTemplate(p.url); kinds.set(k, [...(kinds.get(k) ?? []), p]); }
+  const kinds = new Map<string, Page[]>(); for (const p of real) { const k = urlTemplate(p.url); kinds.set(k, [...(kinds.get(k) ?? []), p]); }
+  // a heading found under several address patterns (a footer, a newsletter box) says nothing about a template
+  const where = new Map<string, Set<string>>(); for (const [k, ps] of kinds) for (const p of ps) for (const h of p.headings) { const t = h.text.trim().toLowerCase(); where.set(t, (where.get(t) ?? new Set()).add(k)); }
+  const siteWide = new Set([...where].filter(([, ks]) => ks.size > 1).map(([t]) => t));
+  const shared = new Map([...kinds].map(([k, ps]) => [k, sameTemplate(ps, siteWide)] as const));
   const list: PagePart[] = []; const taken = new Set<string>();
   for (const page of real) {
     const path = urlPath(page.url); if (taken.has(path)) continue;
-    const same = kinds.get(urlTemplate(page.url))!; const many = same.length > 3;
-    for (const p of many ? same : [page]) taken.add(urlPath(p.url));
-    list.push({ path, page, also: many ? same.filter((p) => p !== page).map((p) => urlPath(p.url)) : [] });
+    const k = urlTemplate(page.url); const others = shared.get(k) ? kinds.get(k)!.filter((p) => p !== page) : [];
+    for (const p of [page, ...others]) taken.add(urlPath(p.url));
+    list.push({ path, page, also: others.map((p) => urlPath(p.url)), others });
   }
-  const n = Math.min(maxTasks, Math.ceil(list.length / 3)); const size = Math.min(Math.ceil(list.length / Math.max(1, n)), 6);
+  const n = Math.max(Math.min(maxTasks, Math.ceil(list.length / 3)), Math.min(maxTasks * 2, Math.ceil(list.length / 6))); const size = Math.ceil(list.length / Math.max(1, n));
   return Array.from({ length: n }, (_, i) => list.slice(i * size, (i + 1) * size)).filter((g) => g.length);
 }
 
 /** Everything one build task needs to know of its pages: what a visitor reads, fills in and can follow. */
 export function pagesBrief(group: PagePart[], max = 26_000): string {
-  const each = Math.floor(max / group.length) - 200;
-  return untrusted("pages", group.map(({ path, page: p, also }) => [
+  const each = Math.max(160, Math.floor(max / group.length) - 200);
+  return untrusted("pages", group.map(({ path, page: p, also, others }) => [
     `=== ${path} — “${p.title}”${also.length ? `\nOne template for ${also.length + 1} pages of this kind: ${[path, ...also].slice(0, 12).join(", ")}${also.length > 11 ? ", …" : ""}` : ""}`,
     p.headings.length ? `Headings: ${p.headings.slice(0, 40).map((h) => `h${h.level} ${h.text}`).join(" | ")}` : "",
     p.forms.length ? `Forms: ${p.forms.slice(0, 8).map((f) => `${f.method ?? "get"} ${f.action ?? ""} (${(f.fields ?? []).slice(0, 30).map((x) => `${x.name || x.type}${x.required ? "*" : ""}:${x.type}`).join(", ")})`).join("; ")}` : "",
+    others.length ? `What sets the others apart:\n${others.slice(0, 30).map((q) => `- ${urlPath(q.url)}: ${[q.title, ...q.headings.slice(0, 3).map((h) => h.text)].filter(Boolean).join(" · ").slice(0, 160)}`).join("\n").slice(0, Math.floor(each / 3))}` : "",
     p.text ? `Text (Markdown):\n${p.text}` : "",
   ].filter(Boolean).join("\n").slice(0, each)).join("\n\n"), max);
 }
@@ -250,8 +265,8 @@ export function buildRebuildPlan(o: RebuildOptions): AgentTask[] {
     });
   // the pages themselves, with everything visitors read on them: the spec only holds an outline, and a rebuild without the real copy invents it
   const pages = ["feature-only", "synthesis", "architecture"].includes(o.mode) || !["web", "static", "desktop", "mobile"].includes(stack.kind) ? [] : pageGroups(o.inv, one ? 1 : 4);
-  const pageTasks = pages.map((g) => task({
-    role: "development", soft: true, dependsOn: [scaffold.id], acceptance: ["writes_files", "No placeholder or TODO stubs"],
+  const pageTasks: AgentTask[] = []; for (const g of pages) pageTasks.push(task({ // in one file they follow each other, since each edits the same file
+    role: "development", soft: true, dependsOn: [scaffold.id, ...(one ? pageTasks.slice(-1).map((t) => t.id) : [])], acceptance: ["writes_files", "No placeholder or TODO stubs"],
     objective: `${one ? `Put the real content of these pages into ${one}, each as its own screen` : "Build these pages"} according to SPEC.md: ${g.map((p) => p.path).join(", ")}. Keep the order of the sections, and use the headings, text, links and form fields given below instead of inventing them.${one ? " Read the file first and edit it." : " Write complete files and add each page to the routes and the navigation."}`,
     inputs: [pagesBrief(g), guide, ...refs],
   }));

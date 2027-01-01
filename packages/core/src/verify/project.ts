@@ -67,12 +67,12 @@ export async function checkProject(all: Record<string, string>, o: ProjectCheckO
   const roots = [...new Set([...manifests.keys(), ...paths.filter((p) => /(?:^|\/)(?:tsconfig|jsconfig)[\w.]*\.json$/.test(p)).map(dirOf), ""])].sort((a, b) => b.length - a.length);
   const inside = (p: string, root: string) => !root || p.startsWith(`${root}/`);
   const rootsOf = (p: string) => roots.filter((r) => inside(p, r));
-  const aliases = new Map<string, { from: string; to: string[]; exact: boolean }[]>();
+  const aliases = new Map<string, { from: string; to: string[]; exact: boolean }[]>(); const bases = new Map<string, string[]>(); // baseUrl folders
   for (const r of roots) {
     const list: { from: string; to: string[]; exact: boolean }[] = [];
     for (const p of paths) {
       if (dirOf(p) !== r) continue;
-      if (/^(?:tsconfig|jsconfig)[\w.]*\.json$/.test(p.split("/").pop()!)) { const c = readJson(files[p])?.compilerOptions; for (const [k, v] of Object.entries((c?.paths ?? {}) as Record<string, string[]>)) if (Array.isArray(v)) list.push({ from: k.replace(/\*$/, ""), exact: !k.endsWith("*"), to: v.map((x) => normalizePath(`${r}/${c.baseUrl ?? "."}/${String(x).replace(/\*$/, "")}`)) }); }
+      if (/^(?:tsconfig|jsconfig)[\w.]*\.json$/.test(p.split("/").pop()!)) { const c = readJson(files[p])?.compilerOptions; if (typeof c?.baseUrl === "string") bases.set(r, [...(bases.get(r) ?? []), normalizePath(`${r}/${c.baseUrl}`)]); for (const [k, v] of Object.entries((c?.paths ?? {}) as Record<string, string[]>)) if (Array.isArray(v)) list.push({ from: k.replace(/\*$/, ""), exact: !k.endsWith("*"), to: v.map((x) => normalizePath(`${r}/${c.baseUrl ?? "."}/${String(x).replace(/\*$/, "")}`)) }); }
       // vite/webpack aliases: '@': …'./src' — the folder is read from the last quoted path of the entry
       if (/^(?:vite|vitest|webpack|astro|nuxt|svelte|electron\.vite)[\w.]*\.config\.[mc]?[jt]s$/.test(p.split("/").pop()!)) { for (const m of files[p]!.matchAll(/["']?([@~#$][\w@~$-]*\/?|\w[\w-]*)["']?\s*:\s*(?:[\w.]+\([^)\n]*?["']([^"'\n]+)["'][^)\n]*\)+|["'](\.{0,2}\/[^"'\n]+)["'])/g)) { const t = (m[2] ?? m[3]!).replace(/^\.?\//, ""); list.push({ from: m[1]!.replace(/\/?$/, "/"), exact: false, to: [normalizePath(`${r}/${t}`)] }, { from: m[1]!.replace(/\/$/, ""), exact: true, to: [normalizePath(`${r}/${t}`)] }); } }
     }
@@ -93,6 +93,8 @@ export async function checkProject(all: Record<string, string>, o: ProjectCheckO
     if (/^(?:@|~|~~)\//.test(s)) { const rest = s.replace(/^[@~]+\//, ""); return own.flatMap((r) => ["src", "", "app"].map((d) => normalizePath(`${r}/${d}/${rest}`))); }
     if (s.startsWith("$lib/") || s === "$lib") return own.map((r) => normalizePath(`${r}/src/lib/${s.slice(5)}`));
     if (s.startsWith("/")) return own.flatMap((r) => [normalizePath(`${r}${s}`), normalizePath(`${r}/public${s}`), normalizePath(`${r}/static${s}`)]);
+    const based = own.flatMap((r) => bases.get(r) ?? []).map((d) => normalizePath(`${d}/${s}`)).filter((c) => probe(c)); // “components/Button” under a baseUrl; anything else is a package
+    if (based.length) return based;
     return null;
   };
   const resolve = (from: string, spec: string): string | null => { for (const c of candidates(from, spec) ?? []) { const t = probe(c); if (t) return t; } return null; };
