@@ -16,7 +16,8 @@ async function twoProviders(page: Page, settings: object = {}) {
   await page.route("http://127.0.0.1:4599/spare/v1/**", (route) => { if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS }); if (route.request().url().endsWith("/models")) return route.fulfill({ headers: CORS, json: { data: [{ id: "spare-coder" }] } }); asked.push("spare"); return say(route, "The spare model wrote this."); });
   await page.route("http://127.0.0.1:4599/v1/chat/completions", (route) => { if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS }); asked.push("main"); return route.fulfill({ status: 401, headers: CORS, json: { error: { message: "key revoked" } } }); });
   await page.goto("/#/chat"); await page.getByRole("radio", { name: "Single model" }).click();
-  await expect(page.getByRole("combobox", { name: /model/i }).first()).toContainText("mock-scripted-coder", { timeout: 15_000 });
+  const model = page.getByRole("combobox", { name: "Model", exact: true }); await expect(model).toContainText("coder", { timeout: 15_000 });
+  await model.click(); await page.getByRole("option", { name: /mock-scripted-coder/ }).click(); await expect(model).toContainText("mock-scripted-coder");
   await page.getByLabel("Message", { exact: true }).fill("Hello"); await page.getByRole("button", { name: "Send", exact: true }).click();
   return asked;
 }

@@ -40,6 +40,10 @@ const withAi = (use: (m: typeof import("@/lib/ai")) => unknown) => void import("
 
 function DesktopBridge() { const nav = useNavigate(); useEffect(() => { let un: (() => void) | undefined; void initDesktop(nav).then((u) => (un = u)); return () => un?.(); }, [nav]); return null; }
 
+/** After the first screen is drawn: on a slow connection the AI layer would otherwise share the line with it. Later calls (a provider was added) go at once. */
+let drawn = false;
+const whenDrawn = (run: () => void) => { if (drawn) { run(); return () => {}; } const go = () => { drawn = true; run(); }; const idle = typeof requestIdleCallback === "function"; const id = idle ? requestIdleCallback(go, { timeout: 1_200 }) : window.setTimeout(go, 250); return () => (idle ? cancelIdleCallback(id) : clearTimeout(id)); };
+
 export default function App() {
   const init = useApp((s) => s.init);
   const theme = useApp((s) => s.settings.theme);
@@ -47,7 +51,7 @@ export default function App() {
   const providers = useApp((s) => s.providers);
   const ready = useApp((s) => s.ready);
   useEffect(() => { void init(); }, [init]);
-  useEffect(() => { if (!ready) return; if (providers.length) useApp.setState({ modelsLoading: true }); withAi((m) => m.refreshModels()); }, [ready, providers, bridgeState]);
+  useEffect(() => { if (!ready) return; if (providers.length) useApp.setState({ modelsLoading: true }); return whenDrawn(() => withAi((m) => m.refreshModels())); }, [ready, providers, bridgeState]);
   useEffect(() => { if (ready && new URLSearchParams(location.search).has("code")) void import("@/lib/openrouter").then((m) => m.completeOpenRouterSignIn()).then((ok) => { if (ok) toast.success("Signed in to OpenRouter — its models are being discovered."); }).catch((e) => toast.error(`OpenRouter sign-in failed: ${(e as Error).message}`)); }, [ready]);
   return (
     <HashRouter>
