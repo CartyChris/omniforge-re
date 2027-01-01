@@ -339,7 +339,7 @@ export function buildPortPlan(s: RepoSnapshot, o: PortOptions): { tasks: AgentTa
   }));
   const tests = task({ role: "testing", objective: `Write and run tests for the ported code${target.test ? ` (\`${target.test}\`)` : ""}; compare behaviour with the original where the source tests are available.`, dependsOn: ports.length ? ports.map((p) => p.id) : [scaffold.id], acceptance: target.test ? [`run:${target.test}`] : [] });
   const review = task({ role: "review", objective: `Review the port against ${repo}: missing features, behavioural differences, security issues. List concrete gaps, including the ${omitted} source file(s) not ported (if any).`, dependsOn: [tests.id] });
-  const fix = task({ role: "development", objective: "Fix the gaps and failing tests found; re-run checks.", dependsOn: [review.id], acceptance: ["project_ok", ...(target.test ? [`run:${target.test}`] : [])] });
+  const fix = task({ role: "development", objective: "Fix the gaps and failing tests found; re-run checks.", dependsOn: [review.id], acceptance: ["build_ok", ...(target.test ? [`run:${target.test}`] : [])] });
   return { tasks: [mapT, scaffold, ...ports, tests, review, fix], omitted, batches };
 }
 
@@ -354,6 +354,6 @@ export function buildMeshPlan(snaps: RepoSnapshot[], o: { goal: string; targetSt
   const scaffold = task({ role: "development", objective: `Scaffold the integrated ${target.label} app per MESH_PLAN.md.`, dependsOn: [plan.id], acceptance: target.files.map((f) => `file_exists:${f}`) });
   const impls = snaps.map((s, i) => task({ role: "development", objective: `Integrate the capabilities taken from ${s.ref.owner}/${s.ref.repo} into the app per MESH_PLAN.md (independent implementation unless the licence allows reuse).`, dependsOn: [scaffold.id], inputs: [`Source analysis: ANALYSIS_${s.ref.repo}.md`] }));
   const ui = task({ role: "uiux", objective: "Unify navigation and design across the integrated features; accessible, responsive.", dependsOn: impls.map((t) => t.id) });
-  const tests = task({ role: "testing", objective: `Write and run tests for each integrated capability${target.test ? ` (\`${target.test}\`)` : ""}.`, dependsOn: [ui.id], acceptance: ["project_ok", ...(target.test ? [`run:${target.test}`] : [])] });
+  const tests = task({ role: "testing", objective: `Write and run tests for each integrated capability${target.test ? ` (\`${target.test}\`)` : ""}.`, dependsOn: [ui.id], acceptance: ["build_ok", ...(target.test ? [`run:${target.test}`] : [])] });
   return [...analyses, plan, scaffold, ...impls, ui, tests, task({ role: "review", objective: "Review the integrated app for correctness, licence compliance and security.", dependsOn: [tests.id] })];
 }

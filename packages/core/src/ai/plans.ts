@@ -270,15 +270,15 @@ export function buildRebuildPlan(o: RebuildOptions): AgentTask[] {
     }),
   );
   const parts = [...pageTasks, ...featureTasks, ...sharedTasks];
-  const ui = task({ role: "uiux", acceptance: ["project_ok"], objective: `Apply the design tokens and responsive layout from the analysis, and make sure every page and feature is wired in (finish any part the results below report as failed); ensure keyboard accessibility, focus states and mobile layout with no horizontal overflow.${one ? ` Edit only ${one}.` : ""}`, dependsOn: [scaffold.id, ...parts.map((t) => t.id)], inputs: [brief] });
+  const ui = task({ role: "uiux", acceptance: ["build_ok"], objective: `Apply the design tokens and responsive layout from the analysis, and make sure every page and feature is wired in (finish any part the results below report as failed); ensure keyboard accessibility, focus states and mobile layout with no horizontal overflow.${one ? ` Edit only ${one}.` : ""}`, dependsOn: [scaffold.id, ...parts.map((t) => t.id)], inputs: [brief] });
   const tests = one
-    ? task({ role: "testing", objective: `Self-check ${one}: re-read it and verify every feature in SPEC.md is implemented and wired up, with no syntax errors, dead references or placeholder stubs. Fix defects in place; do not add test files to a single-file deliverable. Report what you checked.`, dependsOn: [ui.id], inputs: [guide], acceptance: ["project_ok"], soft: true })
+    ? task({ role: "testing", objective: `Self-check ${one}: re-read it and verify every feature in SPEC.md is implemented and wired up, with no syntax errors, dead references or placeholder stubs. Fix defects in place; do not add test files to a single-file deliverable. Report what you checked.`, dependsOn: [ui.id], inputs: [guide], acceptance: ["build_ok"], soft: true })
     : task({
       role: "testing", objective: `Write tests that can fail for each implemented feature (and the API contracts), then run them${stack.test ? ` with \`${stack.test}\`` : ""}. Report actual results.`,
       dependsOn: [ui.id], acceptance: stack.test ? [`run:${stack.test}`] : [], inputs: [guide], soft: true,
     });
   const review = task({ role: "review", objective: "Review the whole project against SPEC.md and the security rules: correctness, secrets, input validation, accessibility. List concrete issues with file paths, or state that none were found.", dependsOn: [tests.id], soft: true });
-  const fix = task({ role: "development", objective: "Fix every concrete issue raised by the review and any failing tests; re-run the checks. If there were none, confirm and do nothing.", dependsOn: [review.id, tests.id], acceptance: ["project_ok", ...(stack.test ? [`run:${stack.test}`] : [])] });
+  const fix = task({ role: "development", objective: "Fix every concrete issue raised by the review and any failing tests; re-run the checks. If there were none, confirm and do nothing.", dependsOn: [review.id, tests.id], acceptance: ["build_ok", ...(stack.test ? [`run:${stack.test}`] : [])] });
   return [spec, scaffold, ...parts, ui, tests, review, fix];
 }
 
@@ -364,7 +364,7 @@ export function buildDevPlan(mode: DevMode, o: { prompt: string; stackId: string
       }
       const scaffold = task({ role: "development", objective: `Scaffold ${stack.label} and implement the spec end to end with complete files, README.md and .env.example (names only).`, dependsOn: [spec.id], inputs: [...guide, ...(o.brief ? [o.brief] : [])], acceptance: stack.files.map((f) => `file_exists:${f}`) });
       const ui = task({ role: "uiux", objective: "Polish the interface: hierarchy, responsive layout, accessibility, empty/loading/error states.", dependsOn: [scaffold.id] });
-      const tests = task({ role: "testing", objective: `Write and run tests${stack.test ? ` (\`${stack.test}\`)` : ""}.`, dependsOn: [ui.id], acceptance: ["project_ok", ...(stack.test ? [`run:${stack.test}`] : [])] });
+      const tests = task({ role: "testing", objective: `Write and run tests${stack.test ? ` (\`${stack.test}\`)` : ""}.`, dependsOn: [ui.id], acceptance: ["build_ok", ...(stack.test ? [`run:${stack.test}`] : [])] });
       const review = task({ role: "review", objective: "Independent review against SPEC.md and the security rules.", dependsOn: [tests.id] });
       return [spec, scaffold, ui, tests, review];
     }
@@ -391,7 +391,7 @@ export function buildDevPlan(mode: DevMode, o: { prompt: string; stackId: string
       const target = stackById(o.targetStackId ?? o.stackId);
       const map = task({ role: "architecture", objective: `Map every source module to its equivalent in ${target.label}. Write MIGRATION_MAP.md.`, inputs: [ctx], acceptance: ["file_exists:MIGRATION_MAP.md"] });
       const port = task({ role: "development", objective: `Port the code to ${target.label} per MIGRATION_MAP.md, preserving behaviour.`, dependsOn: [map.id], inputs: [`Target: ${target.label}. ${target.hint}`] });
-      const tests = task({ role: "testing", objective: "Port or write tests and run them.", dependsOn: [port.id], acceptance: ["project_ok", ...(target.test ? [`run:${target.test}`] : [])] });
+      const tests = task({ role: "testing", objective: "Port or write tests and run them.", dependsOn: [port.id], acceptance: ["build_ok", ...(target.test ? [`run:${target.test}`] : [])] });
       return [map, port, tests, task({ role: "review", objective: "Verify behavioural parity with the source.", dependsOn: [tests.id] })];
     }
     case "debug": {

@@ -78,6 +78,10 @@ describe("a task whose checks fail", () => {
     const r = await executeGraph([a, task({ role: "review", objective: "r", dependsOn: [a.id] })], c);
     expect(r.map((t) => t.status)).toEqual(["done", "done"]); expect(r[0]!.tests).toEqual([{ name: "run:npm test", pass: false, skipped: true, detail: "not run: commands need the Mac app" }]);
   });
+  it("a build is not blamed for what was wrong in the project before it", async () => {
+    const old = { "old/a.js": 'import "./gone.js";' }; const go = (acceptance: string) => { const { c } = ctx((r) => (r.messages.length > 1 ? [call("finish", { summary: "ok" })] : [call("write_file", { path: "new.js", content: "let a = 1;" })]), old); return executeGraph([task({ role: "development", objective: "x", acceptance: [acceptance] })], c, { repairs: 0 }); };
+    expect((await go("build_ok"))[0]!.status).toBe("done"); expect((await go("project_ok"))[0]!.status).toBe("failed");
+  });
   it("one failed part does not stop the rest of a rebuild, but a failed scaffold does", async () => {
     const { c } = ctx(() => [call("finish", { summary: "ok" })]); const mk = (soft: boolean) => { const a = task({ role: "development", objective: "a", acceptance: ["file_exists:x"], soft }); return [a, task({ role: "review", objective: "r", dependsOn: [a.id] })]; };
     expect((await executeGraph(mk(true), c, { repairs: 0 })).map((t) => t.status)).toEqual(["failed", "done"]);
@@ -93,7 +97,7 @@ describe("rebuild plans", () => {
     expect(pagesBrief(g[0]!)).toContain("Copy of /about that visitors read");
     const plan = buildRebuildPlan({ inv, mode: "functional", stackId: "nextjs" }); const text = JSON.stringify(plan);
     for (let i = 0; i < 19; i++) expect(text, `Feat ${i}`).toContain(`“Feat ${i}”`);
-    expect(plan.some((t) => /^Build these pages/.test(t.objective))).toBe(true); expect(plan.at(-1)!.acceptance).toContain("project_ok");
+    expect(plan.some((t) => /^Build these pages/.test(t.objective))).toBe(true); expect(plan.at(-1)!.acceptance).toContain("build_ok");
     expect(buildRebuildPlan({ inv, mode: "feature-only", stackId: "nextjs", featureIds: ["f1"] }).some((t) => /pages/.test(t.objective.slice(0, 20)))).toBe(false);
   });
 });

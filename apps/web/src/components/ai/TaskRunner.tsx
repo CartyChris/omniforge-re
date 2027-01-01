@@ -12,7 +12,7 @@ const ICON: Record<AgentTask["status"], React.ReactNode> = {
   failed: <CircleX className="size-4 text-bad" />, blocked: <Lock className="size-4 text-warn" />, skipped: <SkipForward className="size-4 text-faint" />,
 };
 
-const checkLabel = (name: string) => (name === "project_ok" ? "files fit together" : name === "writes_files" ? "wrote files" : name);
+const checkLabel = (name: string) => (name === "project_ok" || name === "build_ok" ? "files fit together" : name === "writes_files" ? "wrote files" : name);
 
 /**
  * Visual task graph: every task shows its objective, role, model and verifiable acceptance checks.

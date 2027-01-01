@@ -81,6 +81,7 @@ export async function loadProviders(): Promise<{ providers: Provider[]; skipped:
 
 export async function refreshModels() {
   useApp.setState({ modelsLoading: true });
+  modelHealth.clear(); // a key or an address may just have been put right
   const { providers, skipped } = await loadProviders();
   const r = await allModels(providers);
   useApp.getState().setModels(r.models, [...skipped.map((s) => ({ provider: s.provider, error: s.reason })), ...r.errors]);

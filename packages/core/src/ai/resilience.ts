@@ -165,19 +165,19 @@ async function* watched(p: Provider, req: ChatRequest, silence: { first: number;
   if (!silence.first && !silence.next) { yield* p.chat(req); return; }
   const ctrl = new AbortController(); const stop = () => ctrl.abort();
   if (req.signal?.aborted) stop(); else req.signal?.addEventListener("abort", stop, { once: true });
-  const it = p.chat({ ...req, signal: ctrl.signal })[Symbol.asyncIterator](); let first = true;
+  const it = p.chat({ ...req, signal: ctrl.signal })[Symbol.asyncIterator](); let first = true; let over = false;
   try {
     for (;;) {
       const ms = first ? silence.first : silence.next; let t: ReturnType<typeof setTimeout> | undefined;
       const step = it.next(); step.catch(() => {}); // it may still reject after we stopped waiting
       const r = ms ? await Promise.race([step, new Promise<never>((_, no) => { t = setTimeout(() => no(new ProviderError(`${p.label} went silent for ${Math.round(ms / 1000)} seconds`, undefined, p.id, true)), ms); })]).finally(() => clearTimeout(t)) : await step;
-      if (r.done) return;
+      if (r.done) { over = true; return; }
       first = false; yield r.value;
     }
   } catch (e) {
     if (req.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     throw e;
-  } finally { req.signal?.removeEventListener("abort", stop); ctrl.abort(); void Promise.resolve(it.return?.(undefined)).catch(() => {}); }
+  } finally { req.signal?.removeEventListener("abort", stop); if (!over) { ctrl.abort(); void Promise.resolve(it.return?.(undefined)).catch(() => {}); } } // an engine on this device would take a late stop for the next answer
 }
 
 export function resilient(primary: Provider, o: ResilienceOptions): Provider {

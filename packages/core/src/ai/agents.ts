@@ -73,6 +73,8 @@ export interface ToolContext {
   versions?: Map<string, number>;
   /** Per task: the version of each file this task last saw. */
   seen?: Map<string, number>;
+  /** For `build_ok`: whether a problem was there before this plan started, in a file the plan did not write. Set by executeGraph. */
+  known?: (path: string, message: string) => boolean;
   /** A parser for TypeScript and JSX, when the host has one: lets check_project find syntax errors in them (see verify/project.ts). */
   syntax?: ProjectCheckOptions["syntax"];
 }
@@ -274,7 +276,8 @@ export async function runAgentTask(task: AgentTask, ctx: RunContext, upstream: R
 export interface CheckResult { name: string; pass: boolean; detail?: string; /** It could not be run here (no command runner, or the user said no). Shown as not checked: it neither passes nor fails the task. */ skipped?: boolean }
 
 /**
- * Machine-checkable acceptance criteria. A criterion is verified only if it has one of these
+ * Machine-checkable acceptance criteria: `file_exists:`, `file_contains:`, `run:`, `project_ok` (the whole project fits together) and
+ * `build_ok` (the same, leaving out what was already wrong before the plan started in files it did not write). A criterion is verified only if it has one of these
  * prefixes; free-text criteria are reported as "not machine-verified", never as passed.
  */
 export async function runChecks(criteria: string[], ctx: ToolContext): Promise<CheckResult[]> {
@@ -287,9 +290,9 @@ export async function runChecks(criteria: string[], ctx: ToolContext): Promise<C
       if (!ctx.runner) out.push({ name: c, pass: false, skipped: true, detail: "not run: commands need the Mac app" });
       else if (!ctx.approve || !(await ctx.approve(m[1]!.trim()))) out.push({ name: c, pass: false, skipped: true, detail: "not run: the command was not approved" });
       else { const r = await ctx.runner.run(m[1]!.trim(), { timeoutMs: 180_000 }); out.push({ name: c, pass: r.code === 0, detail: `exit ${r.code}: ${redactSecrets(r.output).text.slice(-400)}` }); }
-    } else if (c === "project_ok") {
-      const { checkProject, issueLine, projectCheckSummary } = await projectCheck(); const r = await checkProject(Object.fromEntries(ctx.fs.list().map((p) => [p, ctx.fs.read(p) ?? ""])), { syntax: ctx.syntax }); const bad = r.issues.filter((i) => i.severity === "error");
-      out.push({ name: c, pass: !bad.length, detail: bad.length ? `${projectCheckSummary(r)}. ${bad.slice(0, 20).map(issueLine).join("; ")}${bad.length > 20 ? `; and ${bad.length - 20} more` : ""}` : projectCheckSummary(r) });
+    } else if (c === "project_ok" || c === "build_ok") {
+      const { checkProject, issueLine, projectCheckSummary } = await projectCheck(); const r = await checkProject(Object.fromEntries(ctx.fs.list().map((p) => [p, ctx.fs.read(p) ?? ""])), { syntax: ctx.syntax }); const bad = r.issues.filter((i) => i.severity === "error" && !(c === "build_ok" && ctx.known?.(i.path, i.message)));
+      out.push({ name: c, pass: !bad.length, detail: bad.length ? `${bad.length} problem${bad.length === 1 ? "" : "s"}: ${bad.slice(0, 20).map(issueLine).join("; ")}${bad.length > 20 ? `; and ${bad.length - 20} more` : ""}` : `${r.files} files and ${r.imports} imports checked` });
     } else out.push({ name: c, pass: false, detail: "not machine-verified (free-text criterion)" });
   }
   return out;
@@ -337,13 +340,13 @@ export interface GraphOptions {
 /** Runs a finished task's checks, records them on it, and returns the ones that failed. */
 async function judgeTask(res: AgentTask, ctx: RunContext, role: AgentRole): Promise<CheckResult[]> {
   if (res.status !== "done") return [];
-  const checks = await runChecks(res.acceptance.filter((a) => /^(?:(?:file_exists|file_contains|run):|project_ok$)/.test(a)), ctx.tools);
+  const checks = await runChecks(res.acceptance.filter((a) => /^(?:(?:file_exists|file_contains|run):|(?:project|build)_ok$)/.test(a)), ctx.tools);
   // `writes_files`: the task must actually have written or changed a file (models often "finish" in prose without doing the work)
   if (res.acceptance.includes("writes_files")) checks.push({ name: "writes_files", pass: (res.files ?? []).length > 0, detail: (res.files ?? []).length ? undefined : "the agent finished without writing or changing any file" });
   // "No placeholder or TODO stubs" is checked for real on every file the task wrote
   if (res.acceptance.some((a) => /placeholder|TODO/i.test(a))) for (const f of res.files ?? []) { const stub = findStub(ctx.tools.fs.read(f) ?? ""); if (stub) checks.push({ name: `no stubs in ${f}`, pass: false, detail: `“${stub.slice(0, 80)}”` }); }
   // whatever a task wrote must at least be readable. Missing files and names wait for `project_ok`: another task may still be writing them
-  if (res.files?.length && !res.acceptance.includes("project_ok") && role !== "architecture") {
+  if (res.files?.length && !res.acceptance.some((a) => /^(?:project|build)_ok$/.test(a)) && role !== "architecture") {
     const { checkProject, issueLine } = await projectCheck(); const c = await checkProject(Object.fromEntries(ctx.tools.fs.list().map((p) => [p, ctx.tools.fs.read(p) ?? ""])), { only: res.files, syntax: ctx.tools.syntax });
     for (const i of c.issues.filter((x) => x.kind === "syntax").slice(0, 10)) checks.push({ name: `${i.path} can be read`, pass: false, detail: issueLine(i) });
   }
@@ -359,6 +362,12 @@ export async function executeGraph(initial: AgentTask[], ctx: RunContext, opts: 
   const running = new Set<string>();
   const concurrency = Math.max(1, opts.concurrency ?? 3);
   const snapshot = () => opts.onUpdate?.([...tasks.values()]);
+  // a build into a project that already holds other things must not be blamed for them, or sent to "repair" them
+  if (initial.some((t) => t.status === "pending" && t.acceptance.includes("build_ok")) && ctx.tools.fs.list().length) {
+    const { checkProject } = await projectCheck(); const old = await checkProject(Object.fromEntries(ctx.tools.fs.list().map((p) => [p, ctx.tools.fs.read(p) ?? ""])), { syntax: ctx.tools.syntax });
+    const before = new Set(old.issues.map((i) => `${i.path}\0${i.message}`)); const written = (p: string) => ctx.tools.writes.includes(p) || [...tasks.values()].some((t) => t.files?.includes(p));
+    ctx.tools.known = (path, message) => before.has(`${path}\0${message}`) && !written(path);
+  }
   const runner = opts.runner ?? ((t, up) => runAgentTask(t, ctx, up));
 
   await new Promise<void>((resolve, reject) => {

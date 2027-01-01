@@ -85,7 +85,7 @@ export function chatHost(attached: PickedFile[]): ReaHost {
       const files = [...new Set(res.flatMap((t) => t.files ?? []))];
       const failed = res.filter((t) => t.status !== "done");
       const notRun = [...new Set(res.flatMap((t) => t.tests ?? []).filter((c) => c.skipped).map((c) => c.name.replace(/^run:/, "")))];
-      const check = await checkFiles(useApp.getState().project?.workspace.files ?? {}).catch(() => null);
+      const check = await checkFiles(useApp.getState().project?.workspace.files ?? {}, files).catch(() => null);
       return `Rebuild finished: ${res.length - failed.length}/${res.length} tasks done${failed.length ? ` (not done: ${failed.map((t) => `${t.objective.slice(0, 60)} — ${t.status}`).join("; ")})` : ""}. ${files.length} file(s) written to the Code Workspace: ${files.slice(0, 40).join(", ")}${files.length > 40 ? ", …" : ""}.${check ? ` Project check: ${projectCheckSummary(check)}.${check.errors ? ` ${check.issues.filter((i) => i.severity === "error").slice(0, 12).map(issueLine).join("; ")}.` : ""}` : ""}${notRun.length ? ` Not run, because commands need the Mac app: ${notRun.join(", ")}.` : ""}`;
     },
   };
