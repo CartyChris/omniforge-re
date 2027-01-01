@@ -1,0 +1,27 @@
+name: Lab
+on: { push: { branches: ["lab/**"] } }
+permissions: { contents: read }
+concurrency: { group: "lab-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @omniforge/web exec playwright install --with-deps chromium
+      - name: the version on main, for a fair speed comparison on one machine
+        run: |
+          grep -q speed.spec apps/web/e2e/lab.args || exit 0
+          git fetch -q --depth 1 origin main && git worktree add -q /tmp/before FETCH_HEAD && cd /tmp/before && pnpm install --frozen-lockfile > /dev/null && pnpm --filter @omniforge/web build:ui > /dev/null
+          cd apps/web && (nohup pnpm exec vite preview --host 127.0.0.1 --port 5190 --strictPort > /tmp/before.log 2>&1 &)
+      - run: pnpm --filter @omniforge/web exec playwright test ${{ '' }} $(cat apps/web/e2e/lab.args) 2>&1 | tail -n 150
+        env: { CI: "true" }
+        continue-on-error: true
+      - name: pictures
+        run: |
+          cd apps/web/lab-out && cat notes.txt 2>/dev/null | sed 's/^/@@SAY /'
+          for f in *.jpg; do [ -f "$f" ] || continue; echo "@@PIC $f"; base64 -w 3000 "$f" | sed 's/^/@@D /'; echo "@@END"; done
