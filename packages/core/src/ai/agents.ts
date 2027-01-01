@@ -10,7 +10,8 @@ import { chooseModel, type RoutingPrefs, type TaskKind } from "./router.js";
 import { SECURITY_PREAMBLE, scanInjection, untrusted } from "./untrusted.js";
 import { skillTools, skillsSystemSection, type SkillPack } from "./skills.js";
 import { applySteering, isEmptySteering, normalizeSteering, type Steering } from "./steering.js";
-import { checkProject, issueLine, projectCheckSummary, type ProjectCheckOptions } from "../verify/project.js";
+import type { ProjectCheckOptions } from "../verify/project.js";
+import { findStub } from "../verify/stub.js";
 import { promptChars, shortenMessages } from "./resilience.js";
 import { readTextTools } from "./toolrepair.js";
 import { collect, type ChatRequest, type ImageAttachment, type Message, type ModelInfo, type Provider, type ToolDef } from "./types.js";
@@ -27,6 +28,10 @@ export const ROLES: Record<AgentRole, RoleSpec> = {
   review: { label: "Review Agent", kind: "review", tools: ["list_files", "read_file", "search_files", "check_project", "finish"], system: "You review code for correctness, security and consistency with the specification. Report only issues you can point to in specific files and lines. If everything checks out, say so plainly." },
   deployment: { label: "Deployment Agent", kind: "code", tools: ["list_files", "read_file", "write_file", "run_command", "finish"], system: "You prepare projects for deployment: build config, environment variable names, scripts. You never deploy; deployment requires explicit user approval in the UI." },
 };
+
+/** Loaded when something is checked: it brings parsers that the app's first screen has no use for. */
+let loading: Promise<typeof import("../verify/project.js")> | undefined;
+const projectCheck = () => (loading ??= import("../verify/project.js").catch((e) => { loading = undefined; throw e; }));
 
 /* ---------------- workspace + tools ---------------- */
 
@@ -146,6 +151,7 @@ export async function executeTool(name: string, args: any, ctx: ToolContext): Pr
         return out.join("\n") || "No matches";
       }
       case "check_project": {
+        const { checkProject, issueLine, projectCheckSummary } = await projectCheck();
         const c = await checkProject(Object.fromEntries(ctx.fs.list().map((p) => [p, ctx.fs.read(p) ?? ""])), { syntax: ctx.syntax });
         return [`${projectCheckSummary(c)}.`, ...c.issues.slice(0, 60).map((i) => `- ${i.severity}: ${issueLine(i)}`), ...(c.issues.length > 60 ? [`… and ${c.issues.length - 60} more`] : [])].join("\n");
       }
@@ -282,17 +288,14 @@ export async function runChecks(criteria: string[], ctx: ToolContext): Promise<C
       else if (!ctx.approve || !(await ctx.approve(m[1]!.trim()))) out.push({ name: c, pass: false, skipped: true, detail: "not run: the command was not approved" });
       else { const r = await ctx.runner.run(m[1]!.trim(), { timeoutMs: 180_000 }); out.push({ name: c, pass: r.code === 0, detail: `exit ${r.code}: ${redactSecrets(r.output).text.slice(-400)}` }); }
     } else if (c === "project_ok") {
-      const r = await checkProject(Object.fromEntries(ctx.fs.list().map((p) => [p, ctx.fs.read(p) ?? ""])), { syntax: ctx.syntax }); const bad = r.issues.filter((i) => i.severity === "error");
+      const { checkProject, issueLine, projectCheckSummary } = await projectCheck(); const r = await checkProject(Object.fromEntries(ctx.fs.list().map((p) => [p, ctx.fs.read(p) ?? ""])), { syntax: ctx.syntax }); const bad = r.issues.filter((i) => i.severity === "error");
       out.push({ name: c, pass: !bad.length, detail: bad.length ? `${projectCheckSummary(r)}. ${bad.slice(0, 20).map(issueLine).join("; ")}${bad.length > 20 ? `; and ${bad.length - 20} more` : ""}` : projectCheckSummary(r) });
     } else out.push({ name: c, pass: false, detail: "not machine-verified (free-text criterion)" });
   }
   return out;
 }
 
-/** A line that marks unfinished or elided code (TODO stubs, "rest unchanged", lorem ipsum, not-implemented throws). */
-export const PROJECT_OK = "project_ok";
-const STUB = /(?:\/\/|#|\/\*|<!--)\s*(?:TODO|FIXME)\b(?![^\n]*\(\w+\))|(?:\/\/|\/\*|#|<!--)\s*(?:\.{3}|…)\s*(?:rest|remaining|existing|unchanged|other)\b|\blorem ipsum\b|throw new Error\(\s*["'`]not implemented|raise NotImplementedError|\bunimplemented!\(|placeholder (?:text|content|implementation)/i;
-export const findStub = (text: string): string | undefined => text.split(/\r?\n/).find((l) => STUB.test(l))?.trim();
+export { findStub };
 
 /* ---------------- task graph ---------------- */
 
@@ -341,7 +344,7 @@ async function judgeTask(res: AgentTask, ctx: RunContext, role: AgentRole): Prom
   if (res.acceptance.some((a) => /placeholder|TODO/i.test(a))) for (const f of res.files ?? []) { const stub = findStub(ctx.tools.fs.read(f) ?? ""); if (stub) checks.push({ name: `no stubs in ${f}`, pass: false, detail: `“${stub.slice(0, 80)}”` }); }
   // whatever a task wrote must at least be readable. Missing files and names wait for `project_ok`: another task may still be writing them
   if (res.files?.length && !res.acceptance.includes("project_ok") && role !== "architecture") {
-    const c = await checkProject(Object.fromEntries(ctx.tools.fs.list().map((p) => [p, ctx.tools.fs.read(p) ?? ""])), { only: res.files, syntax: ctx.tools.syntax });
+    const { checkProject, issueLine } = await projectCheck(); const c = await checkProject(Object.fromEntries(ctx.tools.fs.list().map((p) => [p, ctx.tools.fs.read(p) ?? ""])), { only: res.files, syntax: ctx.tools.syntax });
     for (const i of c.issues.filter((x) => x.kind === "syntax").slice(0, 10)) checks.push({ name: `${i.path} can be read`, pass: false, detail: issueLine(i) });
   }
   res.tests = checks.map((c) => ({ name: c.name, pass: c.pass, detail: c.detail, ...(c.skipped ? { skipped: true } : {}) }));

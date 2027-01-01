@@ -198,7 +198,7 @@ export function resilient(primary: Provider, o: ResilienceOptions): Provider {
       if (resting && backups().length) { now = backups().shift()!; why = resting; yield* announce(); }
       let text = ""; let acted = false; let tries = 0; let resumed = 0; let messages = req.messages; let squeezed = false;
       for (;;) {
-        const r: ChatRequest = { ...req, model: now.model.id, messages: text ? [...messages, { role: "assistant", content: text }, { role: "user", content: CONTINUE_PROMPT }] : messages };
+        const r: ChatRequest = { ...req, model: now.model.id, ...(req.maxTokens && now.model !== self && now.model.maxOutput ? { maxTokens: Math.min(req.maxTokens, now.model.maxOutput) } : {}), messages: text ? [...messages, { role: "assistant", content: text }, { role: "user", content: CONTINUE_PROMPT }] : messages };
         // the start of a continuation is held back until it is long enough to tell whether it repeats what is already there
         let head = ""; let joined = !text; const before = text; let grew = false; let held: ChatEvent | undefined;
         const join = (): ChatEvent | undefined => { joined = true; const add = continuationTail(before, head); text += add; return add ? { type: "text", text: add } : undefined; };

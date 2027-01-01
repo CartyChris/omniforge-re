@@ -80,8 +80,8 @@ const engines = new WorkerHost(() => new Worker(new URL("./engines.worker.ts", i
  * TypeScript → JavaScript with esbuild in the engines worker (types stripped, not checked). Throws an Error carrying the 1-based
  * line/column of the first syntax error, as the single-file finalizer expects.
  */
-export async function transformTs(code: string, o: { name: string; signal?: AbortSignal }): Promise<string> {
-  const r = await engines.run({ op: "transform", files: {}, entry: o.name, code }, { signal: o.signal }, 60_000);
+export async function transformTs(code: string, o: { name: string; signal?: AbortSignal; loader?: "ts" | "tsx" | "jsx" }): Promise<string> {
+  const r = await engines.run({ op: "transform", files: {}, entry: o.name, code, loader: o.loader }, { signal: o.signal }, 60_000);
   const d = r.data as { ok: true; code: string } | { ok: false; errors: { text: string; line?: number; column?: number }[] } | undefined;
   if (r.stopped) throw new Error(r.stopped === "abort" ? "Stopped." : "Transpiling TypeScript timed out.");
   if (!d) throw new Error("The TypeScript transpiler returned nothing.");

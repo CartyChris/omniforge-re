@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Archive, CircleAlert, GitBranch, Play, RefreshCw, RotateCcw, SquareTerminal, StopCircle, TestTube2, TriangleAlert, Info, ExternalLink } from "lucide-react";
-import { createSnapshot, diffSnapshots, restoreSnapshot } from "@omniforge/core";
+import { Archive, CircleAlert, GitBranch, Play, RefreshCw, RotateCcw, Sparkles, SquareTerminal, StopCircle, TestTube2, TriangleAlert, Info, ExternalLink } from "lucide-react";
+import { createSnapshot, diffSnapshots, issueLine, projectCheckSummary, restoreSnapshot, task, untrusted, type ProjectCheck } from "@omniforge/core";
+import { useNavigate } from "react-router";
+import { useKept } from "@/lib/kept";
+import { checkFiles } from "@/lib/projectCheck";
+import { runTrackedPlan, usePlanRun } from "@/lib/planRun";
 import { useApp } from "@/lib/store";
 import { readSSE } from "@/lib/bridge";
 import { commitReport, type CommitReport, type CommitResult } from "@/lib/gitReport";
@@ -124,9 +128,48 @@ export function GitPanel({ rootId }: { rootId?: string }) {
 }
 
 /* ------------------------------ Problems ------------------------------ */
-export function ProblemsPanel({ markers, onJump }: { markers: Marker[]; onJump: (m: Marker) => void }) {
-  if (!markers.length) return <EmptyState icon={<CircleAlert className="size-5" />} title="No problems" body="Syntax and type diagnostics for the open file appear here. Missing node_modules types aren't reported (they can't be resolved in the browser)." />;
-  return <ul className="divide-y divide-line text-[13px]">{markers.map((m, i) => <li key={i}><button className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-elevated" onClick={() => onJump(m)}>{m.severity === "error" ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-bad" /> : m.severity === "warning" ? <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" /> : <Info className="mt-0.5 size-4 shrink-0 text-info" />}<span className="min-w-0"><span className="block break-words">{m.message}</span><span className="font-mono text-xs text-faint">{m.path}:{m.line}:{m.col}</span></span></button></li>)}</ul>;
+const ISSUE_ICON = { error: <CircleAlert className="mt-0.5 size-4 shrink-0 text-bad" />, warning: <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" />, info: <Info className="mt-0.5 size-4 shrink-0 text-info" /> };
+function IssueRow({ severity, message, where, onClick }: { severity: keyof typeof ISSUE_ICON; message: string; where: string; onClick: () => void }) {
+  return <li><button className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-elevated" onClick={onClick}>{ISSUE_ICON[severity]}<span className="min-w-0"><span className="block [overflow-wrap:anywhere]">{message}</span><span className="font-mono text-xs text-muted [overflow-wrap:anywhere]">{where}</span></span></button></li>;
+}
+
+/**
+ * Two lists: what the editor says about the open files, and the whole-project check (core: verify/project.ts), which finds imports, files
+ * and packages that are missing. In the browser project an agent can be asked to repair what the check found; the run is in History.
+ */
+export function ProblemsPanel({ markers, onJump, ws }: { markers: Marker[]; onJump: (m: Pick<Marker, "path" | "line">) => void; ws: WorkspaceApi }) {
+  const [check, setCheck] = useKept<{ key: string; result: ProjectCheck } | null>("workspace:check", null); const [busy, setBusy] = useState(false);
+  const hasModel = useApp((s) => s.models.some((m) => m.capabilities.includes("tools"))); const fixing = usePlanRun("fix-project"); const nav = useNavigate();
+  const files = () => Object.fromEntries(ws.paths.flatMap((p) => { const c = ws.get(p); return c === undefined ? [] : [[p, c] as const]; }));
+  const key = ws.rootId ?? "browser"; const shown = check?.key === key ? check.result : null;
+  const run = async () => { setBusy(true); try { await ws.flush(); const result = await checkFiles(files()); setCheck({ key, result }); return result; } catch (e) { toast.error((e as Error).message); return null; } finally { setBusy(false); } };
+  const fix = async () => {
+    if (!shown) return; const bad = shown.issues.slice(0, 60);
+    try {
+      await ws.flush();
+      const t = task({ role: "development", objective: "Repair the problems the project check found. Change only what is needed, and keep everything that works.", inputs: [untrusted("project-check", bad.map(issueLine).join("\n"), 12_000)], acceptance: ["project_ok"] });
+      const [done] = await runTrackedPlan({ scope: "fix-project", title: "Repair project problems", route: "/workspace", tasksKey: "workspace:fix", tasks: [t], options: { brief: "An existing project in the Code Workspace." } });
+      const after = await checkFiles(useApp.getState().project?.workspace.files ?? {}); setCheck({ key, result: after });
+      if (done?.status === "done") toast.success(`Repaired: ${projectCheckSummary(after)}`, { action: { label: "See changes", onClick: () => nav("/history") } }); else toast.warning(`Not everything could be repaired: ${projectCheckSummary(after)}`);
+    } catch (e) { if ((e as Error).name !== "AbortError") toast.error((e as Error).message); }
+  };
+  return (
+    <div className="text-[13px]">
+      <section aria-label="Whole project">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5">
+          <p className="min-w-0 flex-1 basis-40 text-muted" role="status">{busy ? "Checking every file…" : fixing.running ? "An agent is repairing the project…" : shown ? projectCheckSummary(shown) : "Checks that every import, file and package is there and every file can be read. Nothing is run."}</p>
+          {fixing.running ? <Button size="sm" variant="danger" icon={<StopCircle className="size-3.5" />} onClick={fixing.stop}>Stop</Button> : <>
+            {!!shown?.issues.length && ws.kind === "browser" && <Button size="sm" variant="primary" icon={<Sparkles className="size-3.5" />} disabled={!hasModel || busy} title={hasModel ? undefined : "Connect a model that can use tools first"} onClick={() => void fix()}>Fix with AI</Button>}
+            <Button size="sm" variant={shown?.issues.length ? "secondary" : "primary"} loading={busy} disabled={!ws.paths.length} onClick={() => void run()}>{shown ? "Check again" : "Check project"}</Button></>}
+        </div>
+        {!!shown?.issues.length && <ul className="divide-y divide-line border-b border-line">{shown.issues.slice(0, 200).map((i, n) => <IssueRow key={n} severity={i.severity} message={i.message} where={`${i.path}${i.line ? `:${i.line}` : ""}`} onClick={() => onJump({ path: i.path, line: i.line ?? 1 })} />)}</ul>}
+      </section>
+      <section aria-label="Open files">
+        <h3 className="px-3 pb-1 pt-3 text-xs font-medium text-faint">In the open files</h3>
+        {markers.length ? <ul className="divide-y divide-line">{markers.map((m, i) => <IssueRow key={i} severity={m.severity} message={m.message} where={`${m.path}:${m.line}:${m.col}`} onClick={() => onJump(m)} />)}</ul> : <p className="px-3 pb-3 text-muted">No problems. The editor reports syntax and types here for the files you open.</p>}
+      </section>
+    </div>
+  );
 }
 
 /* ------------------------------ History (checkpoints) ------------------------------ */

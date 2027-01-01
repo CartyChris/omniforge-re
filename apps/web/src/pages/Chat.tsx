@@ -216,7 +216,7 @@ export default function ChatPage() {
     if (!o.auto) { atEnd.current = true; setAway(false); }
     if (!base && !o.auto && !cont) setText("");
     const run = startRun({ scope: id, kind: "chat", title: chatTitle, route: `/chat?c=${encodeURIComponent(id)}`, projectId: useApp.getState().project?.id, model: `${model.provider}/${model.id}`, detail: cont ? "" : q.slice(0, 4_000), data: { mode }, persist: { mode, ...(cont ? { continues: cont.id } : {}) } });
-    const ctrl = run.abort; let steps: Step[] = []; let acc = "";
+    const ctrl = run.abort; let steps: Step[] = []; let acc = ""; let standIn: string | undefined;
     const show = (t: string) => { acc = t; runText(run.id, t); };
     const upd = (f: (s: Step[]) => Step[]) => { steps = f(steps); runSteps(run.id, () => steps); };
     const usage = { input: 0, output: 0 };
@@ -238,11 +238,14 @@ export default function ChatPage() {
       if (prep.compactError) toast.warning(prep.compactError);
       const history = prep.history;
       let answer: string; let bestOf: BestOfInfo | undefined;
+      // a backup model finished this answer: it stands in the steps and is named as the author
+      const took = (e: { from: string; label: string; reason: string }) => { standIn = e.label; upd((s) => [...s, { kind: "tool", id: uid("sw"), label: `${e.label} took over`, status: "ok", detail: `${e.from}: ${e.reason}` }]); };
       if (mode === "orchestrator") {
         const onEvent = (e: OrchestratorEvent) => {
           if (e.type === "text") show(e.text);
           else if (e.type === "tool") upd((s) => [...s, { kind: "tool", id: e.id, agent: e.agent, label: `${e.agent ? `${e.agent} · ` : ""}${e.name}`, status: "running", detail: JSON.stringify(e.args).slice(0, 120), args: JSON.stringify(e.args) }]);
           else if (e.type === "tool_result") upd((s) => s.map((x) => (x.id === e.id && x.agent === e.agent && x.kind === "tool" ? { ...x, status: e.ok ? "ok" : "failed", detail: e.summary || x.detail, output: e.output ?? e.summary } : x)));
+          else if (e.type === "switched") took(e);
           else if (e.type === "team_agent") { const tid = `team:${e.id}`; const st = e.status === "running" ? "running" as const : e.status === "done" ? "ok" as const : "failed" as const; upd((s) => s.some((x) => x.id === tid) ? s.map((x) => (x.id === tid ? { ...x, status: st, detail: e.detail ?? x.detail } : x)) : [...s, { kind: "subagent", id: tid, label: `${e.name}${e.model ? ` · ${e.model}` : ""}`, status: st, detail: e.detail ?? e.objective.slice(0, 140) }]); }
           else if (e.type === "subagent") upd((s) => s.some((x) => x.kind === "subagent" && x.id === e.id) ? s.map((x) => (x.kind === "subagent" && x.id === e.id ? { ...x, status: e.status === "running" ? "running" : e.status === "done" ? "ok" : "failed", output: e.output } : x)) : [...s, { kind: "subagent", id: e.id, label: `${e.id} · ${e.role}`, status: "running", detail: e.objective.slice(0, 140), args: e.objective }]);
         };
@@ -260,7 +263,7 @@ export default function ChatPage() {
           answer = r.winner.text; show(answer);
           bestOf = { drafts: r.drafts, winner: r.winner.id, why: r.result?.why, scores: r.result?.scores, reasons: r.result?.reasons, note: r.note, judge: r.result?.judge };
         } else {
-          for await (const e of chatWithContinuation(provider, req(0), { onContinue })) { if (e.type === "text") show(acc + e.text); else if (e.type === "usage") { usage.input += e.input; usage.output += e.output; } }
+          for await (const e of chatWithContinuation(provider, req(0), { onContinue })) { if (e.type === "text") show(acc + e.text); else if (e.type === "switched") took(e); else if (e.type === "usage") { usage.input += e.input; usage.output += e.output; } }
           answer = acc;
         }
       } else {
@@ -275,7 +278,7 @@ export default function ChatPage() {
           acc = r.text; usage.input = r.input; usage.output = r.output;
         } else {
           // long one-shot answers: the model's whole output budget, and when it still stops at the limit it is asked for the rest
-          for await (const e of chatWithContinuation(provider, { ...req, signal: ctrl.signal, maxTokens: Math.min(model.maxOutput ?? 8192, 64_000) }, { onContinue })) { if (e.type === "text") show(acc + e.text); else if (e.type === "usage") { usage.input += e.input; usage.output += e.output; } }
+          for await (const e of chatWithContinuation(provider, { ...req, signal: ctrl.signal, maxTokens: Math.min(model.maxOutput ?? 8192, 64_000) }, { onContinue })) { if (e.type === "text") show(acc + e.text); else if (e.type === "switched") took(e); else if (e.type === "usage") { usage.input += e.input; usage.output += e.output; } }
         }
         answer = acc + (unread ? `\n\n_(${unread} attached file(s) were not text or too large to include; switch to Orchestrator to analyse them)_` : "");
       }
@@ -288,7 +291,7 @@ export default function ChatPage() {
         finally { if (o.auto) patchScope(id, (x) => ({ ...x, verify: sc2.verify })); }
       }
       runText(run.id, answer);
-      const meta = { model: `${model.provider}/${model.id}`, at: new Date().toISOString(), trace: steps, mode, ...(checks && (checks.citations || checks.verify || checks.cited) ? { checks } : {}), ...(bestOf ? { bestOf } : {}) };
+      const meta = { model: standIn ?? `${model.provider}/${model.id}`, at: new Date().toISOString(), trace: steps, mode, ...(checks && (checks.citations || checks.verify || checks.cited) ? { checks } : {}), ...(bestOf ? { bestOf } : {}) };
       let full = answer;
       if (cont) save(id, (c) => ({ ...c, messages: c.messages.map((m) => { if (m.id !== cont.id) return m; full = stitchContinuation(stripStatusNote(m.content), answer); return { ...m, ...meta, content: full, trace: [...(m.trace ?? []), ...steps], interrupted: false, contRuns: [...(m.contRuns ?? []), run.id] }; }) }));
       else save(id, (c) => ({ ...c, messages: [...c.messages, { id: uid("m"), role: "assistant", content: answer || "(no answer)", runId: run.id, ...meta }] }));

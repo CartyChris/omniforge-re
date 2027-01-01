@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Command } from "cmdk";
 import { toast } from "sonner";
 import { Activity, Bot, Check, ChevronDown, Cpu, FolderPlus, Keyboard, ListChecks, Loader2, MoreHorizontal, Moon, PanelLeft, Plug, Plus, Search, ShieldCheck, Square, Sun, X, Zap } from "lucide-react";
-import { NAV } from "@/nav";
+import { NAV, NAV_GROUPS } from "@/nav";
 import { ShortcutsDialog, SHORTCUTS_EVENT } from "@/components/layout/ShortcutsDialog";
 import { Celebrate } from "@/components/fx/Celebrate";
 import { AppBackground } from "@/components/fx/AppBackground";
@@ -178,6 +178,7 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: 
     </Command.Dialog>
   );
 }
+const WIDE = "(min-width: 1500px)";
 /** `value` must be unique (two items sharing one are highlighted together and Enter opens the first); `match` is what the search looks at, see rankPalette. */
 function Item({ children, icon, hint, onSelect, value, match, forceMount }: { children: React.ReactNode; icon?: React.ReactNode; hint?: React.ReactNode; onSelect: () => void; value: string; match?: string[]; forceMount?: boolean }) {
   return <Command.Item value={value} keywords={match} forceMount={forceMount} onSelect={onSelect} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm outline-none data-[selected=true]:bg-overlay">{icon}<span className="min-w-0 flex-1 truncate">{children}</span>{hint}</Command.Item>;
@@ -213,6 +214,8 @@ export function Shell() {
   const [palette, setPalette] = useState(false);
   const [more, setMore] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const [wide, setWide] = useState(() => matchMedia(WIDE).matches);
+  useEffect(() => { const q = matchMedia(WIDE); const on = () => setWide(q.matches); q.addEventListener("change", on); return () => q.removeEventListener("change", on); }, []);
   const nav = useNavigate();
   const loc = useLocation();
   useEffect(() => { const open = () => setShortcuts(true); window.addEventListener(SHORTCUTS_EVENT, open); return () => window.removeEventListener(SHORTCUTS_EVENT, open); }, []);
@@ -249,7 +252,7 @@ export function Shell() {
   }, [nav]);
 
   if (!ready) return <div className="grid h-full place-items-center"><Logo className="size-10 animate-pulse" /></div>;
-  const expanded = settings.sidebarExpanded;
+  const expanded = settings.sidebarExpanded ?? wide; // until you choose: names beside the icons where there is room for them
   const mobileItems = NAV.filter((n) => n.mobile);
   return (
     <TooltipProvider>
@@ -262,13 +265,15 @@ export function Shell() {
         <aside className={cn("glass glass-bar hidden shrink-0 flex-col border-r border-line bg-surface/60 transition-[width] duration-200 lg:flex", expanded ? "w-56" : "w-[60px]")} aria-label="Primary">
           <div className="flex h-14 items-center gap-2.5 px-[14px]"><Logo className="size-8 shrink-0" />{expanded && <span className="text-[15px] font-semibold tracking-tight">OmniForge <span className="text-gradient">RE</span></span>}</div>
           <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-2">
-            {NAV.filter((n) => n.id !== "settings").map((n) => (
+            {NAV_GROUPS.map((g, i) => <div key={g.id} role="group" aria-label={g.label} className="space-y-0.5">
+              {i > 0 && (expanded ? <p aria-hidden className="px-[11px] pb-1 pt-3 text-[11px] font-medium uppercase tracking-wider text-faint">{g.label}</p> : <div aria-hidden className="mx-2 my-1.5 border-t border-line" />)}
+              {g.items.filter((n) => n.id !== "settings").map((n) => (
               <Tip key={n.id} label={<span>{n.label}<span className="ml-2 text-faint">g {n.chord}</span></span>} side="right">
                 <RailLink to={n.to} end={n.to === "/"} aria-label={n.label}>
                   <n.icon className="size-[18px] shrink-0" />{expanded && <span className="truncate">{n.label}</span>}
                 </RailLink>
               </Tip>
-            ))}
+            ))}</div>)}
           </nav>
           <div className="space-y-0.5 border-t border-line p-2">
             {NAV.filter((n) => n.id === "settings").map((n) => (
@@ -305,9 +310,9 @@ export function Shell() {
 
       <Dialog open={more} onOpenChange={setMore}>
         <DialogContent title="All sections" side="bottom">
-          <div className="grid grid-cols-3 gap-2">
-            {NAV.map((n) => <button key={n.id} onClick={() => { setMore(false); nav(n.to); }} className="flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-bg p-2 text-center text-xs font-medium text-muted transition active:scale-95 hover:text-fg"><n.icon className="size-5" />{n.short ?? n.label}</button>)}
-          </div>
+          <div className="space-y-3">{NAV_GROUPS.map((g) => <section key={g.id} aria-label={g.label}><h3 className="mb-1.5 text-xs font-medium text-faint">{g.label}</h3><div className="grid grid-cols-3 gap-2">
+            {g.items.map((n) => <button key={n.id} onClick={() => { setMore(false); nav(n.to); }} className="flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-bg p-2 text-center text-xs font-medium text-muted transition active:scale-95 hover:text-fg"><n.icon className="size-5" />{n.short ?? n.label}</button>)}
+          </div></section>)}</div>
         </DialogContent>
       </Dialog>
 

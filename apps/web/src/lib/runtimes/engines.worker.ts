@@ -149,7 +149,7 @@ self.onmessage = async (e: MessageEvent<WorkerJob>) => {
     } else if (job.op === "transform") {
       // single-file finalizer: one TypeScript block → JavaScript (types stripped, not checked); errors keep their line/column
       await esbuildReady();
-      const data = await esbuild.transform(String(job.code ?? ""), { loader: "ts", target: "es2022", sourcefile: job.entry, logLevel: "silent" })
+      const data = await esbuild.transform(String(job.code ?? ""), { loader: (job.loader as esbuild.Loader | undefined) ?? "ts", target: "es2022", sourcefile: job.entry, logLevel: "silent" })
         .then((r) => ({ ok: true as const, code: r.code }))
         .catch((e: { errors?: esbuild.Message[] }) => ({ ok: false as const, errors: (e.errors ?? [{ text: String(e) } as esbuild.Message]).map((m) => ({ text: m.text, line: m.location?.line, column: m.location ? m.location.column + 1 : undefined })) }));
       post({ id: job.id, type: "result", result: { code: data.ok ? 0 : 1, engine: `esbuild ${VERSIONS.esbuild}` }, data });

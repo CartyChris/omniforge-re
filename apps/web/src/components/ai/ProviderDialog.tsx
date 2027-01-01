@@ -90,7 +90,7 @@ export function ProviderDialog({ open, onOpenChange, editing, initialPreset }: {
               <div className="relative"><KeyRound className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" /><Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={keyStored ? "••••••••••••" : "sk-…"} className="pl-9" /></div>
             </Field>
             <Field label="Cost limit (USD)" hint="Stops calls once exceeded. Needs known model prices (OpenRouter reports them)."><Input type="number" min={0} step={0.5} value={cfg.maxCostUsd ?? ""} onChange={(e) => setCfg({ ...cfg, maxCostUsd: e.target.value ? Number(e.target.value) : undefined })} placeholder="No limit" /></Field>
-            <Field label="Fallback provider" hint="Used when this one fails before answering.">
+            <Field label="Fallback provider" hint="Tried first when this one fails. It may be a paid or cloud provider, since you choose it yourself.">
               <Select value={cfg.fallbackProviderId ?? "none"} onValueChange={(v) => setCfg({ ...cfg, fallbackProviderId: v === "none" ? undefined : v })} options={[{ value: "none", label: "None" }, ...providers.filter((x) => x.id !== cfg.id).map((x) => ({ value: x.id, label: x.label }))]} />
             </Field>
             <Field label="Context limit (tokens)" hint="Ollama: sets num_ctx."><Input type="number" min={512} value={cfg.contextLimit ?? ""} onChange={(e) => setCfg({ ...cfg, contextLimit: e.target.value ? Number(e.target.value) : undefined })} placeholder="Model default" /></Field>

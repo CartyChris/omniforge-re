@@ -5,7 +5,7 @@
  * that does not exist, and unfinished stubs. It only reports what it can show: anything that could be generated, aliased or provided by
  * a framework is left alone. Passing says the parts fit together, not that the app is correct.
  */
-import { findStub } from "../ai/agents.js";
+import { findStub } from "./stub.js";
 import { detectLanguage, extractImports, normalizePath, routeFromFile } from "../analyze/source.js";
 import { parseProgram } from "../analyze/parse-program.js";
 

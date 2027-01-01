@@ -1,5 +1,5 @@
 /** The AI Chat orchestrator's side effects, done with the app's own pipelines: the same jobs, workers and approvals as the UI. */
-import { analysisGroups, buildRebuildPlan, parseRepoRef, REBUILD_MODES, stackById, type Investigation, type ReaHost } from "@omniforge/core";
+import { analysisGroups, buildRebuildPlan, issueLine, parseRepoRef, projectCheckSummary, REBUILD_MODES, stackById, type Investigation, type ReaHost } from "@omniforge/core";
 import { useApp } from "./store";
 import { analyzeFiles, analyzeWebsites, type PickedFile } from "./analyze";
 import { fetchRepoSnapshot } from "./repoSnapshot";
@@ -8,6 +8,8 @@ import { runPlan } from "./ai";
 import { teamsHost } from "./teams";
 import { projectFS } from "./ai";
 import { usePacks } from "./packs";
+import { checkFiles } from "./projectCheck";
+import { syntaxOf } from "./syntax";
 import { specialistFetch } from "./specialists";
 import { hasRemoteConsent } from "./runtimes/godbolt";
 
@@ -49,6 +51,7 @@ export function chatHost(attached: PickedFile[]): ReaHost {
       async add(repo, o) { if (localOnly()) throw new Error("Local-only mode is on: reference packs are downloaded from GitHub."); return usePacks.getState().add(repo, { signal: o.signal }); },
     },
     workspace: () => projectFS(),
+    syntax: syntaxOf,
     // new files only (api_spec picks a free path), so it is not asked about, like the files an answer delivers
     async saveFile(path, content) { const fs = projectFS(); fs.write(path, content); await fs.flush(); },
     osvFetch: () => (localOnly() ? undefined : specialistFetch()),
@@ -81,7 +84,9 @@ export function chatHost(attached: PickedFile[]): ReaHost {
       const res = await runPlan(tasks, { onUpdate: () => {}, signal: o.signal });
       const files = [...new Set(res.flatMap((t) => t.files ?? []))];
       const failed = res.filter((t) => t.status !== "done");
-      return `Rebuild finished: ${res.length - failed.length}/${res.length} tasks done${failed.length ? ` (not done: ${failed.map((t) => `${t.objective.slice(0, 60)} — ${t.status}`).join("; ")})` : ""}. ${files.length} file(s) written to the Code Workspace: ${files.slice(0, 40).join(", ")}${files.length > 40 ? ", …" : ""}.`;
+      const notRun = [...new Set(res.flatMap((t) => t.tests ?? []).filter((c) => c.skipped).map((c) => c.name.replace(/^run:/, "")))];
+      const check = await checkFiles(useApp.getState().project?.workspace.files ?? {}).catch(() => null);
+      return `Rebuild finished: ${res.length - failed.length}/${res.length} tasks done${failed.length ? ` (not done: ${failed.map((t) => `${t.objective.slice(0, 60)} — ${t.status}`).join("; ")})` : ""}. ${files.length} file(s) written to the Code Workspace: ${files.slice(0, 40).join(", ")}${files.length > 40 ? ", …" : ""}.${check ? ` Project check: ${projectCheckSummary(check)}.${check.errors ? ` ${check.issues.filter((i) => i.severity === "error").slice(0, 12).map(issueLine).join("; ")}.` : ""}` : ""}${notRun.length ? ` Not run, because commands need the Mac app: ${notRun.join(", ")}.` : ""}`;
     },
   };
 }
