@@ -40,9 +40,16 @@ const withAi = (use: (m: typeof import("@/lib/ai")) => unknown) => void import("
 
 function DesktopBridge() { const nav = useNavigate(); useEffect(() => { let un: (() => void) | undefined; void initDesktop(nav).then((u) => (un = u)); return () => un?.(); }, [nav]); return null; }
 
-/** After the first screen is drawn: on a slow connection the AI layer would otherwise share the line with it. Later calls (a provider was added) go at once. */
+/**
+ * Runs when the first page shows its heading (4 s at the latest). Going by idle time is no good: the browser is idle while the page's own
+ * code is still on its way, and on a slow connection the AI layer would share the line with it. Later calls (a provider was added) go at once.
+ */
 let drawn = false;
-const whenDrawn = (run: () => void) => { if (drawn) { run(); return () => {}; } const go = () => { drawn = true; run(); }; const idle = typeof requestIdleCallback === "function"; const id = idle ? requestIdleCallback(go, { timeout: 1_200 }) : window.setTimeout(go, 250); return () => (idle ? cancelIdleCallback(id) : clearTimeout(id)); };
+const whenDrawn = (run: () => void) => {
+  if (drawn) { run(); return () => {}; }
+  const from = performance.now(); const t = window.setInterval(() => { if (!document.querySelector("main :is(h1, h2)") && performance.now() - from < 4_000) return; clearInterval(t); drawn = true; run(); }, 60);
+  return () => clearInterval(t);
+};
 
 export default function App() {
   const init = useApp((s) => s.init);
