@@ -310,8 +310,8 @@ export function Shell() {
 
       <Dialog open={more} onOpenChange={setMore}>
         <DialogContent title="All sections" side="bottom">
-          <div className="space-y-3">{NAV_GROUPS.map((g) => <section key={g.id} aria-label={g.label}><h3 className="mb-1.5 text-xs font-medium text-faint">{g.label}</h3><div className="grid grid-cols-3 gap-2">
-            {g.items.map((n) => <button key={n.id} onClick={() => { setMore(false); nav(n.to); }} className="flex min-h-[4.5rem] flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-bg p-2 text-center text-xs font-medium text-muted transition active:scale-95 hover:text-fg"><n.icon className="size-5" />{n.short ?? n.label}</button>)}
+          <div className="space-y-3">{NAV_GROUPS.map((g) => <section key={g.id} aria-label={g.label}><h3 className="mb-1.5 text-xs font-medium text-faint">{g.label}</h3><div className="grid grid-cols-4 gap-1.5">
+            {g.items.map((n) => <button key={n.id} onClick={() => { setMore(false); nav(n.to); }} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-bg px-1 py-2 text-center text-[11px] font-medium text-muted transition active:scale-95 hover:text-fg"><n.icon className="size-5" />{n.short ?? n.label}</button>)}
           </div></section>)}</div>
         </DialogContent>
       </Dialog>
