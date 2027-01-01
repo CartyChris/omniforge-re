@@ -3,5 +3,8 @@
   "framework": null,
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "node apps/web/scripts/build-api.mjs",
-  "outputDirectory": ".vercel/output/static"
+  "outputDirectory": ".vercel/output/static",
+  "git": {
+    "deploymentEnabled": false
+  }
 }
