@@ -21,7 +21,7 @@ export interface LiveJob {
 export interface Settings {
   /** dark/light mode (derived from themeId; the editor, previews and graph follow it) */
   theme: "dark" | "light"; /** palette id from lib/themes (or "system") */ themeId?: string; /** accent id from lib/themes; null = the theme's own */ accent?: string | null;
-  localOnly: boolean; optimise: "quality" | "cost" | "latency"; /** who may answer when a model fails: nobody else, another model of its provider, or any connected one (default) */ backups?: "off" | "provider" | "any"; assignments: Partial<Record<TaskKind, string>>;
+  localOnly: boolean; optimise: "quality" | "cost" | "latency"; /** who may answer when a model fails: nobody else, another model of its provider, or any connected one (default) */ backups?: "off" | "provider" | "any"; /** whether a backup may cost money; off unless turned on */ paidBackups?: boolean; assignments: Partial<Record<TaskKind, string>>;
   defaultStack: string; crawl: Partial<CrawlConfig>; onboarded: boolean; bridgeUrl: string; preferBridge: boolean; autoOpenResults: boolean; /** absent = by the width of the window */ sidebarExpanded?: boolean; /** confetti burst when an analysis finishes */ celebrations: boolean;
   github: { login?: string }; vercel: { teamId?: string }; maxCostUsd?: number;
   /** Hardware Lab → Connected devices: the sensing methods the user allowed (revocable) and whether to watch for plug/unplug */

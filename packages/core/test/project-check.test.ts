@@ -21,6 +21,11 @@ describe("checkProject", () => {
       "src/gen.ts": 'export const code = `import x from "./nowhere"`; const s = "import y from \'./nope\' now";\n// import z from "./gone"',
     })).toEqual([]);
   });
+  it("finds imports under a tsconfig baseUrl, and still names a package that is missing", async () => {
+    const f = { "package.json": pkg(["react"]), "tsconfig.json": '{ "compilerOptions": { "baseUrl": "src" } }', "src/components/Button.ts": "export const Button = 1;", "src/a.ts": 'import { Button } from "components/Button";' };
+    expect(await lines(f)).toEqual([]);
+    expect(await lines({ ...f, "src/a.ts": 'import { Buton } from "components/Button";\nimport { z } from "zod";' })).toEqual(["e src/a.ts:1 imports “Buton” from src/components/Button.ts, which does not export it (it exports Button)", "e src/a.ts:2 uses the package “zod”, which package.json does not list"]);
+  });
   it("finds missing files, names, packages and commands, with the line", async () => {
     const r = await lines({
       "package.json": pkg(["react"], { scripts: { dev: "vite" } }),
@@ -92,8 +97,21 @@ describe("a task whose checks fail", () => {
 describe("rebuild plans", () => {
   const page = (path: string, depth = 1, text = `Copy of ${path} that visitors read on this page.`) => ({ id: path, url: `https://x.test${path}`, status: 200, title: path, depth, headings: [{ level: 1, text: `Head ${path}` }], forms: [], links: [], text });
   const inv = { id: "i", name: "x", targets: [{ value: "https://x.test" }], pages: [page("/", 0), page("/about"), page("/docs/a"), page("/docs/b"), ...Array.from({ length: 9 }, (_, i) => page(`/products/${"abcdefghi"[i]}`, 2)), { ...page("/gone"), status: 404 }], assets: [], technologies: [], features: Array.from({ length: 19 }, (_, i) => ({ id: `f${i}`, name: `Feat ${i}`, category: "c", description: "", provenance: "observed", confidence: 1, evidence: [], files: [], spec: {} })), endpoints: [], evidence: [], files: [], dependencies: [], limitations: [], apis: [] } as unknown as Investigation;
+  it("drops no page, however many there are", () => {
+    for (const n of [7, 30, 75]) for (const tasks of [1, 4]) { const many = { ...inv, pages: Array.from({ length: n }, (_, i) => page(`/p${"abcdefghij"[i % 10]}${"abcdefghij"[Math.floor(i / 10)]}`)) } as unknown as Investigation; const g = pageGroups(many, tasks); expect(g.flat()).toHaveLength(n); expect(g.length).toBeLessThanOrEqual(tasks * 2); for (const x of g) for (const p of x) expect(pagesBrief(x)).toContain(p.path); }
+    const seven = { ...inv, features: [], pages: "abcdefg".split("").map((c) => page(`/${c}`)) } as unknown as Investigation; const plan = buildRebuildPlan({ inv: seven, mode: "functional", stackId: "single-html" }); const own = plan.filter((t) => /^Put the real content/.test(t.objective));
+    for (const c of "abcdefg") expect(own.map((t) => t.objective).join()).toContain(`/${c}`); expect(own[1]!.dependsOn).toContain(own[0]!.id);
+  });
+  it("keeps sibling pages apart unless they show one template", () => {
+    const at = (names: string[], f: (n: string) => object = () => ({})) => pageGroups({ ...inv, pages: names.map((n) => ({ ...page(n), ...f(n) })) } as unknown as Investigation).flat();
+    const settings = ["/settings/profile", "/settings/security", "/settings/billing", "/settings/notifications"];
+    expect(at(settings)).toHaveLength(4); expect(at(settings, (n) => ({ headings: [{ level: 2, text: "Danger zone" }], forms: [{ fields: [{ name: n, type: "text" }] }] }))).toHaveLength(4);
+    expect(at(settings, () => ({ headings: [{ level: 2, text: "Reviews" }] }))).toHaveLength(1); const ids = at(["/o/101", "/o/102", "/o/103", "/o/104"]); expect(ids).toHaveLength(1);
+    expect(pagesBrief(ids)).toContain("- /o/103: /o/103 · Head /o/103");
+  });
   it("gives every kind of page to a task with its real copy, and leaves no feature out", () => {
-    const g = pageGroups(inv); expect(g.flat().map((p) => p.path)).toEqual(["/", "/about", "/docs/a", "/docs/b", "/products/a"]); expect(g.flat().at(-1)!.also).toHaveLength(8);
+    const withParts = { ...inv, pages: inv.pages.map((p) => (/products/.test(p.url) ? { ...p, headings: [...p.headings, { level: 2, text: "Specifications" }] } : p)) } as Investigation;
+    const g = pageGroups(withParts); expect(g.flat().map((p) => p.path)).toEqual(["/", "/about", "/docs/a", "/docs/b", "/products/a"]); expect(g.flat().at(-1)!.also).toHaveLength(8);
     expect(pagesBrief(g[0]!)).toContain("Copy of /about that visitors read");
     const plan = buildRebuildPlan({ inv, mode: "functional", stackId: "nextjs" }); const text = JSON.stringify(plan);
     for (let i = 0; i < 19; i++) expect(text, `Feat ${i}`).toContain(`“Feat ${i}”`);

@@ -7,8 +7,10 @@
  *  - a model that keeps failing, went missing, or whose account is out of quota is replaced by the best backup that can do the
  *    same job (tools, pictures), and is left alone for a while so the next request does not fail on it again;
  *  - a stream that goes silent is given up on instead of hanging for ever.
- * What it never does: move a request from a local model to a cloud one, or from a free model to a paid one, unless the user
- * named that fallback themselves; get round a cost limit; or hide the switch (a `switched` event says who answered and why).
+ * What it never does: bring in a model that costs money (or whose price is not known) unless the user turned paid backups on or
+ * named that fallback themselves; move a request from a local model to a cloud one, or from a free model to a paid one; get round a
+ * cost limit; or hide the switch (a `switched` event says who answered and why). When only a paid model could help, the error
+ * carries it as `offer`, so the app can ask.
  */
 import { CONTINUE_PROMPT, continuationTail } from "./continuation.js";
 import { contextWindowOf } from "./models.js";
@@ -72,6 +74,8 @@ export interface ResilienceOptions {
   prefs: () => RoutingPrefs;
   /** off: never switch · provider: only to models of the same provider · any: to any connected model. Default "any". */
   backups?: () => BackupScope;
+  /** Whether a model that costs money, or whose price is not known, may step in by itself. Default: no. */
+  paid?: () => boolean;
   /** A provider the user chose as the fallback of this one: it is tried first, and the local/free rules do not hold it back. */
   fallbackProviderId?: string;
   health?: ModelHealth;
@@ -104,6 +108,7 @@ export function backupModels(from: ModelInfo | undefined, req: Pick<ChatRequest,
     if (!m.capabilities.includes("chat") || (req.tools?.length && !m.capabilities.includes("tools")) || (hasImages(req.messages) && !m.capabilities.includes("vision"))) return false;
     if (o.health?.resting(m)) return false;
     if (named) return true;
+    if (!m.local && priced(m) !== 0 && !o.paid?.()) return false; // spending is the user's decision
     if (local && !m.local) return false; // what runs on this device stays on it
     if (cost === 0 && !m.local && priced(m) !== 0) return false; // free stays free
     return true;
@@ -231,7 +236,11 @@ export function resilient(primary: Provider, o: ResilienceOptions): Provider {
           if (again && tries < retries && !(kind === "busy" && (e as ProviderError).message.includes("try again in"))) { await wait(700 * 3 ** tries + Math.floor(Math.random() * 300), req.signal); tries++; continue; }
           health?.note(now.model, kind);
           const next = kind === "request" ? undefined : backups().shift();
-          if (!next) throw now.model === self ? e : firstError;
+          if (!next) {
+            const err = now.model === self ? e : firstError;
+            if (kind !== "request" && !o.paid?.() && (o.backups?.() ?? "any") !== "off" && err instanceof ProviderError) err.offer = backupModels(from ?? self, req, primary.id, { ...o, fallbackProviderId: undefined, paid: () => true })[0];
+            throw err;
+          }
           now = next; why = kind; tries = 0; squeezed = false; yield* announce();
         }
       }
