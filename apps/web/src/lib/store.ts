@@ -21,8 +21,8 @@ export interface LiveJob {
 export interface Settings {
   /** dark/light mode (derived from themeId; the editor, previews and graph follow it) */
   theme: "dark" | "light"; /** palette id from lib/themes (or "system") */ themeId?: string; /** accent id from lib/themes; null = the theme's own */ accent?: string | null;
-  localOnly: boolean; optimise: "quality" | "cost" | "latency"; assignments: Partial<Record<TaskKind, string>>;
-  defaultStack: string; crawl: Partial<CrawlConfig>; onboarded: boolean; bridgeUrl: string; preferBridge: boolean; autoOpenResults: boolean; sidebarExpanded: boolean; /** confetti burst when an analysis finishes */ celebrations: boolean;
+  localOnly: boolean; optimise: "quality" | "cost" | "latency"; /** who may answer when a model fails: nobody else, another model of its provider, or any connected one (default) */ backups?: "off" | "provider" | "any"; /** whether a backup may cost money; off unless turned on */ paidBackups?: boolean; assignments: Partial<Record<TaskKind, string>>;
+  defaultStack: string; crawl: Partial<CrawlConfig>; onboarded: boolean; bridgeUrl: string; preferBridge: boolean; autoOpenResults: boolean; /** absent = by the width of the window */ sidebarExpanded?: boolean; /** confetti burst when an analysis finishes */ celebrations: boolean;
   github: { login?: string }; vercel: { teamId?: string }; maxCostUsd?: number;
   /** Hardware Lab → Connected devices: the sensing methods the user allowed (revocable) and whether to watch for plug/unplug */
   sensing?: Partial<Record<string, boolean>>; sensingLive?: boolean;
@@ -35,7 +35,7 @@ const userColours = (s: Partial<Settings>) => ({ customAccent: s.customAccent, t
 const glassFor = (s: Settings) => applyGlass(themeVars(s.themeId, s.accent, userColours(s)), s.glass, s.glassStrength);
 export const DEFAULT_SETTINGS: Settings = {
   theme: "dark", localOnly: false, optimise: "quality", assignments: {}, defaultStack: "react-vite", crawl: { mode: "domain", maxDepth: 3, maxPages: 40, concurrency: 4, delayMs: 150, fetchAssets: true, respectRobots: true, followSitemaps: true, includeSubdomains: false, inspectExternal: false, render: false },
-  onboarded: false, bridgeUrl: "http://127.0.0.1:4455", preferBridge: true, autoOpenResults: true, sidebarExpanded: false, celebrations: true, github: {}, vercel: {},
+  onboarded: false, bridgeUrl: "http://127.0.0.1:4455", preferBridge: true, autoOpenResults: true, celebrations: true, github: {}, vercel: {},
 };
 
 export interface BridgeInfo { version: string; system: { platform: string; arch: string; nativeArch: string; appleSilicon: boolean; rosetta: boolean; cpus: number; memTotalGB: number; memFreeGB: number; hostname: string }; tools: { id: string; name: string; category: string; status: string; path?: string; version?: string; detail?: string; install?: string }[]; clis: any[]; runtimes: { services: any[]; mlx: { available: boolean; detail: string } }; rea: any; chrome: string | null; roots: { id: string; label: string; writable: boolean; path?: string }[] }

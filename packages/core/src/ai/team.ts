@@ -19,6 +19,8 @@ import { executeTool, findStub, runChecks, TOOL_DEFS, type CommandRunner, type T
 import { chooseModel, modelKey, type RoutingPrefs, type TaskKind } from "./router.js";
 import { applySteering } from "./steering.js";
 import { SECURITY_PREAMBLE, scanInjection } from "./untrusted.js";
+import { promptChars, shortenMessages } from "./resilience.js";
+import { readTextTools } from "./toolrepair.js";
 import { collect, type ChatRequest, type Message, type ModelInfo, type Provider, type ToolDef } from "./types.js";
 
 /* ------------------------------------------------------------------ specs */
@@ -55,6 +57,7 @@ export const TEAM_TOOLS: TeamToolInfo[] = [
   { name: "list_files", label: "List files", group: "workspace" },
   { name: "read_file", label: "Read files", group: "workspace" },
   { name: "search_files", label: "Search files", group: "workspace" },
+  { name: "check_project", label: "Check that files fit together", group: "workspace" },
   { name: "write_file", label: "Write files", group: "workspace", writes: true },
   { name: "edit_file", label: "Edit files", group: "workspace", writes: true },
   { name: "delete_file", label: "Delete files", group: "workspace", writes: true },
@@ -73,7 +76,7 @@ export const TEAM_TOOLS: TeamToolInfo[] = [
 ];
 
 const READ = ["list_files", "read_file", "search_files"];
-const WRITE = [...READ, "write_file", "edit_file"];
+const WRITE = [...READ, "write_file", "edit_file", "check_project"];
 const QA = [...READ, "preview_open", "preview_query", "preview_click", "preview_type", "preview_wait", "preview_console"];
 const SEC = [...READ, "scan_secrets", "scan_dependencies", "export_sbom", "export_sarif"];
 
@@ -474,8 +477,9 @@ export function startTeamRun(o: TeamRunOptions): TeamController {
       const over = overBudget(); if (over) { state.stoppedReason = over; teamCtl.abort(); break; }
       const queued = inbox.get(r.taskId); if (queued?.length) { for (const m of queued.splice(0)) { messages.push({ role: "user", content: `Message from the user (trusted): ${m}` }); note("user", `Message: ${m}`); } }
       r.step++; r.current = "thinking"; update();
-      const req = applySteering({ model: model.id, system, messages, tools: defs, temperature: a.temperature ?? 0.2, reasoning: a.effort, signal, maxTokens }, { temperature: a.temperature, reasoning: a.effort }, model, provider.kind);
-      const res = await collect(provider.chat(req));
+      const req = applySteering({ model: model.id, system, messages: shortenMessages(messages, promptChars(model, system.length + 4_000, maxTokens)), tools: defs, temperature: a.temperature ?? 0.2, reasoning: a.effort, signal, maxTokens }, { temperature: a.temperature, reasoning: a.effort }, model, provider.kind);
+      const res = readTextTools(await collect(provider.chat(req)), defs, messages);
+      if (res.switched) note("note", `${res.switched.label} answered instead of ${res.switched.from}: ${res.switched.reason}`);
       r.tokens.input += res.usage.input; r.tokens.output += res.usage.output; state.tokens.input += res.usage.input; state.tokens.output += res.usage.output;
       r.costUsd = cost(model, r.tokens);
       if (res.text.trim()) note("assistant", clip(res.text.trim(), 1_500));

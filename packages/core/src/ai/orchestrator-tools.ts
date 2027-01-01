@@ -12,6 +12,7 @@
  * it on the Code Runners page. Tools that run programs or save data on the device are for the orchestrator only (`withWrite`),
  * never for its subagents.
  */
+import { checkProject, issueLine, projectCheckSummary, type ProjectCheckOptions } from "../verify/project";
 import type { Investigation } from "../schema.js";
 import type { ToolDef } from "./types.js";
 import type { WorkspaceFS } from "./agents.js";
@@ -42,6 +43,8 @@ export interface AutomationHost {
   packs?: { list(): Promise<FrameworkPack[]> | FrameworkPack[]; add(repo: string, o: { signal?: AbortSignal }): Promise<FrameworkPack> };
   /** The project's Code Workspace. The scans only read it. */
   workspace?(): WorkspaceFS;
+  /** A parser for TypeScript and JSX, for check_workspace. */
+  syntax?: ProjectCheckOptions["syntax"];
   /** Save one new file in the Code Workspace. api_spec picks a path that is free, so nothing is overwritten. */
   saveFile?(path: string, content: string): Promise<void>;
   /** fetch for api.osv.dev (the dependency check). Never called in local-only mode. */
@@ -298,6 +301,14 @@ export function automationTools(host: AutomationHost, o: { withWrite: boolean; t
       if (/^Error:/.test(res)) return res;
       const lead = which === "scan_secrets" ? `Scanned ${n} workspace file(s) for committed secrets with gitleaks' rules; values are redacted.` : `Checked the exact dependency versions declared in ${n} workspace file(s) against OSV.dev.`;
       return `${lead}\n\n${untrusted(which === "scan_secrets" ? "workspace-secrets" : "workspace-dependencies", res, MAX_SCAN)}`;
+    };
+    t.check_workspace = {
+      def: { name: "check_workspace", description: "Check that the files of this project's Code Workspace fit together, without running anything: imports of files, names or packages that do not exist, broken syntax or JSON, scripts a page loads that nobody wrote, dead links and unfinished stubs. Use it after a build and before you call one finished. Reads only.", parameters: obj({}) },
+      run: async () => {
+        const fs = workspace(); const files = Object.fromEntries(fs.list().map((p) => [p, fs.read(p) ?? ""])); if (!Object.keys(files).length) return "The Code Workspace of this project is empty, so there is nothing to check.";
+        const c = await checkProject(files, { syntax: host.syntax });
+        return `${projectCheckSummary(c)}. This says the parts fit together, not that the app behaves correctly.${c.issues.length ? `\n\n${untrusted("workspace-check", c.issues.slice(0, 80).map((i) => `${i.severity}: ${issueLine(i)}`).join("\n"), MAX_SCAN)}` : ""}`;
+      },
     };
     t.scan_workspace_secrets = { def: { name: "scan_workspace_secrets", description: "Scan every file in this project's Code Workspace for committed secrets (API keys, tokens, private keys) with gitleaks' rules. Returns file:line findings with the values redacted. Reads only; nothing leaves this device.", parameters: obj({}) }, run: (_a, c) => scan("scan_secrets", c.signal) };
     if (host.osvFetch) t.scan_workspace_dependencies = { def: { name: "scan_workspace_dependencies", description: "Check the exact dependency versions declared in this project's Code Workspace (manifests and lockfiles) against OSV.dev for known vulnerabilities, with the declaring file and line. Sends package names and versions to api.osv.dev; unavailable in local-only mode.", parameters: obj({}) }, run: (_a, c) => scan("scan_dependencies", c.signal) };

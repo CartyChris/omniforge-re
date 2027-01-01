@@ -4,6 +4,7 @@ import { sseLines } from "../stream.js";
 import { ProviderError, type ChatEvent, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus } from "../types.js";
 import { cutOff, http } from "./shared.js";
 import { mergeManual } from "./openai.js";
+import { parseToolArgs } from "../toolrepair.js";
 
 const VERSION = "2023-06-01";
 
@@ -91,9 +92,7 @@ export class AnthropicProvider implements Provider {
         case "content_block_stop": {
           const b = blocks.get(j.index);
           if (b?.type === "tool_use") {
-            let args: Record<string, unknown> = {};
-            try { args = b.json ? JSON.parse(b.json) : {}; } catch { args = { _raw: b.json }; }
-            yield { type: "tool_call", call: { id: b.id!, name: b.name!, args } };
+            yield { type: "tool_call", call: { id: b.id!, name: b.name!, args: parseToolArgs(b.json) } };
           }
           break;
         }

@@ -1,5 +1,5 @@
 /** Builds live providers from saved configs + vaulted keys; discovers models; bridges CLIs. */
-import { allModels, applySteering, buildEditPrompt, chooseModel, cliChatPrompt, collect, configFromPreset, createProvider, executeGraph, governed, memoryFS, parseEditReply, setGGUFEngineFactory, setWebLLMEngineFactory, UsageMeter, userContent, type AgentTask, type ChatEvent, type ChatRequest, type CommandRunner, type EditProposal, type EditRejection, type EditRequest, type ImageAttachment, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus, type RunContext, type Steering, type TaskKind, type WorkspaceFS } from "@omniforge/core";
+import { allModels, applySteering, buildEditPrompt, chooseModel, cliChatPrompt, collect, configFromPreset, createProvider, executeGraph, governed, memoryFS, ModelHealth, parseEditReply, ProviderError, resilient, setGGUFEngineFactory, setWebLLMEngineFactory, UsageMeter, userContent, type AgentTask, type ChatEvent, type ChatRequest, type CommandRunner, type EditProposal, type EditRejection, type EditRequest, type ImageAttachment, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus, type RunContext, type Steering, type TaskKind, type WorkspaceFS } from "@omniforge/core";
 import { enabledSkills } from "./skills";
 import { mcpAgentTools } from "./mcp";
 import { useApp } from "./store";
@@ -11,6 +11,8 @@ import { requestApproval } from "./approvals";
 import type { LocalWorkspace } from "./localfs";
 import { ggufClient } from "./gguf";
 import { webllmClient } from "./webllm";
+import { syntaxOf } from "./syntax";
+import { toast } from "sonner";
 
 // In-browser GPU models: the WebLLM provider talks to a worker that is only spawned when one of its models is actually used.
 setWebLLMEngineFactory(() => webllmClient);
@@ -18,6 +20,31 @@ setGGUFEngineFactory(() => ggufClient);
 
 export const meters = new Map<string, UsageMeter>();
 export const keyName = (id: string) => `provider:${id}`;
+/** Which models just failed (this session only): the next request starts with one that works. */
+export const modelHealth = new ModelHealth();
+const routing = () => { const { settings } = useApp.getState(); return { privacy: settings.localOnly ? "local-only" as const : "any" as const, optimise: settings.optimise, assignments: settings.assignments }; };
+/** The prices a provider reports with its models. Without them nothing could be counted, and no limit would ever be reached. */
+const pricesOf = (provider: string) => Object.fromEntries(useApp.getState().models.flatMap((m) => (m.provider === provider && m.pricePerMTok ? [[m.id, m.pricePerMTok] as const] : [])));
+export const sessionCost = () => [...meters.values()].reduce((a, m) => a + m.costUsd, 0);
+/** Settings → Spending cap per session: no further call to a model that costs money once it is reached. */
+export const sessionCap = (p: Provider): Provider => ({
+  id: p.id, kind: p.kind, label: p.label, local: p.local, listModels: (s) => p.listModels(s), health: (s) => p.health(s), embed: p.embed?.bind(p),
+  async *chat(req) {
+    const cap = useApp.getState().settings.maxCostUsd; const price = useApp.getState().models.find((m) => m.provider === p.id && m.id === req.model)?.pricePerMTok;
+    const free = p.local || (price && price.input + price.output === 0);
+    if (cap !== undefined && !free && sessionCost() >= cap) throw new ProviderError(`Cost limit of $${cap.toFixed(2)} for this session is reached ($${sessionCost().toFixed(4)} spent). Raise it in Settings → General → AI routing, or use a local or free model.`, undefined, p.id);
+    yield* p.chat(req);
+  },
+});
+/** Says once, wherever the request came from, that another model answered. */
+const tellSwitch = (p: Provider): Provider => ({ id: p.id, kind: p.kind, label: p.label, local: p.local, listModels: p.listModels, health: p.health, embed: p.embed, async *chat(req) { try { for await (const e of p.chat(req)) { if (e.type === "switched") toast.info(`${e.label} is answering instead of ${e.from}`, { id: `switched:${e.from}`, description: `${e.from}: ${e.reason}. Settings → General → Backup models.` }); yield e; } } catch (e) { offerPaid(e); throw e; } } });
+/** Nothing free could take over, but a paid model could: say so and let the user decide. Nothing is spent until they do. */
+const offerPaid = (e: unknown) => {
+  const m = e instanceof ProviderError ? e.offer : undefined; if (!m) return; const err = e as ProviderError; err.offer = undefined; // once
+  const name = m.name ?? m.id; const price = m.pricePerMTok ? `$${m.pricePerMTok.input} in and $${m.pricePerMTok.output} out per million tokens` : "its price is not known here";
+  err.message += `. ${name} could take over, but it may cost money: allow it in Settings → General → Paid backups`;
+  toast.warning(`${name} can take over, but it may cost money`, { id: "paid-backup", duration: 30_000, description: `${price[0]!.toUpperCase()}${price.slice(1)}. Paid backups are off.`, action: { label: "Allow paid backups", onClick: () => { useApp.getState().patchSettings({ paidBackups: true }); toast.success("Paid backups are on. Send it again and a backup answers."); } } });
+};
 const fetcher = () => smartFetch(() => useApp.getState().bridge);
 
 /** CLIs installed on the user's Mac, exposed as ordinary providers (runs through the bridge). */
@@ -52,16 +79,16 @@ export async function loadProviders(): Promise<{ providers: Provider[]; skipped:
     byId.set(c.id, base);
     out.push({ cfg, base, meter } as unknown as Provider);
   }
-  const final: Provider[] = out.map((o: any) => {
-    const fb = o.cfg.fallbackProviderId ? byId.get(o.cfg.fallbackProviderId) : undefined;
-    return governed(o.base, { cfg: o.cfg, meter: o.meter, fallback: fb });
-  });
+  // every provider counts its cost and keeps its limit; on top of that, a failing one is retried, continued or stood in for (core: resilience.ts)
+  for (const o of out as any[]) byId.set(o.cfg.id, sessionCap(governed(o.base, { cfg: o.cfg, meter: o.meter, prices: pricesOf(o.cfg.id) })));
+  const final: Provider[] = out.map((o: any) => tellSwitch(resilient(byId.get(o.cfg.id)!, { models: () => useApp.getState().models, providerFor: (m) => byId.get(m.provider), prefs: routing, backups: () => useApp.getState().settings.backups ?? "any", paid: () => useApp.getState().settings.paidBackups === true, fallbackProviderId: o.cfg.fallbackProviderId, health: modelHealth })));
   if (bridgeInfo && useApp.getState().bridge) for (const c of bridgeInfo.clis.filter((x: any) => x.status === "ready" && !x.agentOnly)) final.push(new BridgeCliProvider(c.id, c.name));
   return { providers: final, skipped };
 }
 
 export async function refreshModels() {
   useApp.setState({ modelsLoading: true });
+  modelHealth.clear(); // a key or an address may just have been put right
   const { providers, skipped } = await loadProviders();
   const r = await allModels(providers);
   useApp.getState().setModels(r.models, [...skipped.map((s) => ({ provider: s.provider, error: s.reason })), ...r.errors]);
@@ -137,7 +164,7 @@ export async function runPlan(tasks: AgentTask[], o: { onUpdate: (t: AgentTask[]
   const { providers } = await loadProviders();
   const fs = o.local?.fs ?? projectFS(o.runId);
   const ctx: RunContext = {
-    tools: { fs, writes: [], deletes: [], extra: await mcpAgentTools(), runner: o.local?.runner ?? (o.rootId ? bridgeRunner(o.rootId) : undefined), approve: (cmd) => requestApproval({ kind: "command", title: "Run this command?", detail: "An AI agent wants to run a command in your project folder.", command: cmd, danger: /rm\s|sudo|curl[^|]*\|\s*(ba)?sh|chmod|mkfs|dd\s/.test(cmd) }, o.signal) },
+    tools: { fs, writes: [], deletes: [], syntax: syntaxOf, extra: await mcpAgentTools(), runner: o.local?.runner ?? (o.rootId ? bridgeRunner(o.rootId) : undefined), approve: (cmd) => requestApproval({ kind: "command", title: "Run this command?", detail: "An AI agent wants to run a command in your project folder.", command: cmd, danger: /rm\s|sudo|curl[^|]*\|\s*(ba)?sh|chmod|mkfs|dd\s/.test(cmd) }, o.signal) },
     providerFor: (m) => providers.find((p) => p.id === m.provider),
     models: useApp.getState().models, prefs: { privacy: useApp.getState().settings.localOnly ? "local-only" : "any", optimise: useApp.getState().settings.optimise, assignments: useApp.getState().settings.assignments },
     projectBrief: o.brief, grounding: o.grounding, signal: o.signal, skills: await enabledSkills(), steering: o.steering, images: o.images, references: o.references,

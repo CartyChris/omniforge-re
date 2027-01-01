@@ -4,6 +4,7 @@ import { ndjson } from "../stream.js";
 import { ProviderError, type Capability, type ChatEvent, type ChatRequest, type ModelInfo, type Provider, type ProviderConfig, type ProviderStatus } from "../types.js";
 import { cutOff, http } from "./shared.js";
 import { mergeManual } from "./openai.js";
+import { parseToolArgs } from "../toolrepair.js";
 
 export function toOllamaMessages(req: ChatRequest) {
   const out: any[] = [];
@@ -96,7 +97,7 @@ export class OllamaProvider implements Provider {
       if (msg?.content) yield { type: "text", text: msg.content };
       for (const tc of msg?.tool_calls ?? []) {
         sawTool = true;
-        const args = typeof tc.function?.arguments === "string" ? safeJson(tc.function.arguments) : (tc.function?.arguments ?? {});
+        const args = typeof tc.function?.arguments === "string" ? parseToolArgs(tc.function.arguments) : (tc.function?.arguments ?? {});
         yield { type: "tool_call", call: { id: tc.id ?? `call_${n++}`, name: tc.function?.name, args } };
       }
       if (j.done) {
@@ -127,4 +128,3 @@ export class OllamaProvider implements Provider {
   }
 }
 
-function safeJson(s: string) { try { return JSON.parse(s); } catch { return { _raw: s }; } }

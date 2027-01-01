@@ -14,6 +14,8 @@ import { SECURITY_PREAMBLE, untrusted } from "./untrusted";
 import type { AgentRole } from "../schema";
 import { modelKey } from "./router";
 import { globToRegExp, newAgentSpec, TEAM_TOOLS, type AgentSpec, type TeamRunState, type TeamTask } from "./team";
+import { promptChars, shortenMessages } from "./resilience";
+import { readTextTools } from "./toolrepair";
 import { automationTools, type AutomationHost } from "./orchestrator-tools";
 
 /** The orchestrator's side effects. The optional `AutomationHost` capabilities (Code Runners, reference packs, workspace scans) add tools. */
@@ -47,6 +49,8 @@ export type OrchestratorEvent =
   | { type: "tool"; id: string; name: string; args: Record<string, unknown>; agent?: string }
   | { type: "tool_result"; id: string; name: string; ok: boolean; summary: string; agent?: string; /** the tool's full output (for run traces; capped) */ output?: string }
   | { type: "subagent"; id: string; role: AgentRole; objective: string; status: "running" | "done" | "failed"; output?: string }
+  /** A backup model took over for this step, and why. */
+  | { type: "switched"; from: string; label: string; reason: string; agent?: string }
   | { type: "team_agent"; id: string; name: string; model?: string; objective: string; status: "running" | "done" | "failed"; detail?: string };
 
 export interface OrchestratorOptions {
@@ -188,12 +192,12 @@ function delegateTool(o: OrchestratorOptions, tools: Record<string, ToolImpl>, e
 /** One tool-using conversation loop. Returns the final text; tool output goes back to the model as tool messages. */
 async function loop(p: { provider: Provider; model: ModelInfo; system: string; messages: Message[]; tools: Record<string, ToolImpl>; signal?: AbortSignal; maxSteps: number; agent?: string; emit: (e: OrchestratorEvent) => void; trace?: { name: string; ok: boolean }[]; usage?: { input: number; output: number } }): Promise<{ text: string; steps: number }> {
   const defs = Object.values(p.tools).map((t) => t.def);
-  let text = ""; let step = 0; let maxTokens = Math.min(Math.max(p.model.maxOutput ?? 8192, 4096), 16_384);
+  const fixed = p.system.length + JSON.stringify(defs).length; let text = ""; let step = 0; let maxTokens = Math.min(Math.max(p.model.maxOutput ?? 8192, 4096), 16_384);
   for (; step < p.maxSteps; step++) {
     if (p.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const req: ChatRequest = { model: p.model.id, system: p.system, messages: p.messages, tools: defs.length ? defs : undefined, temperature: 0.3, signal: p.signal, maxTokens };
+    const req: ChatRequest = { model: p.model.id, system: p.system, messages: shortenMessages(p.messages, promptChars(p.model, fixed, maxTokens)), tools: defs.length ? defs : undefined, temperature: 0.3, signal: p.signal, maxTokens };
     let acc = "";
-    const r = await collect((async function* () { for await (const e of p.provider.chat(req)) { if (e.type === "text" && !p.agent) { acc += e.text; p.emit({ type: "text", text: acc }); } yield e; } })());
+    const r = readTextTools(await collect((async function* () { for await (const e of p.provider.chat(req)) { if (e.type === "switched") p.emit({ type: "switched", from: e.from, label: e.label, reason: e.reason, agent: p.agent }); if (e.type === "text" && !p.agent) { acc += e.text; p.emit({ type: "text", text: acc }); } yield e; } })()), defs, p.messages);
     if (p.usage) { p.usage.input += r.usage.input; p.usage.output += r.usage.output; }
     p.messages.push({ role: "assistant", content: r.text, toolCalls: r.toolCalls.length ? r.toolCalls : undefined });
     if (!r.toolCalls.length) {
@@ -229,6 +233,7 @@ export const ORCHESTRATOR_SYSTEM = `You are OmniForge's orchestrator, an expert 
 - To read a minified JavaScript file, use readable_names on it first. Its names are guesses: say so.
 - Before planning or building in a stack, look it up instead of guessing: list_stacks (filter by tag) and stack_guide (layout, versions, scaffold files, commands, suggested reference repositories). fetch_reference_repo saves a framework's real README, API surface and examples as a reference pack; read_reference reads it.
 - To check code, an algorithm, a regex or a SQL query, run it with run_code and report the real output; never invent program output. Compiled languages need the user to allow Compiler Explorer on the Code Runners page.
+- After a rebuild or a team run, call check_workspace: it finds imports, files and packages that are missing and code that cannot be read. Report what it found.
 - For this project's own Code Workspace, scan_workspace_secrets finds committed secrets and scan_workspace_dependencies finds known-vulnerable dependency versions (OSV.dev).
 - Only rebuild (rebuild_app) when the user asks for it; the user approves before anything is built.
 - When the user wants work done by a team of agents (coding specific files, QA in the live preview, security scans, design), define agents with define_agent on models from list_agents, give each only the tools and write scope it needs, then run them with assign_tasks. The user approves before they write files or spend.

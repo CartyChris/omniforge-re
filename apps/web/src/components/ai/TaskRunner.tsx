@@ -12,6 +12,8 @@ const ICON: Record<AgentTask["status"], React.ReactNode> = {
   failed: <CircleX className="size-4 text-bad" />, blocked: <Lock className="size-4 text-warn" />, skipped: <SkipForward className="size-4 text-faint" />,
 };
 
+const checkLabel = (name: string) => (name === "project_ok" || name === "build_ok" ? "files fit together" : name === "writes_files" ? "wrote files" : name);
+
 /**
  * Visual task graph: every task shows its objective, role, model and verifiable acceptance checks.
  * The user can edit an objective, skip a task, and run/stop. Failed acceptance checks are shown, never hidden.
@@ -43,7 +45,7 @@ export function TaskRunner({ tasks, setTasks, running, onRun, onStop, skip, setS
                 <div className="min-w-0 flex-1 space-y-1.5">
                   {edit === t.id ? <div className="space-y-2"><Textarea value={t.objective} onChange={(e) => patch(t.id, { objective: e.target.value })} rows={3} autoFocus /><Button size="xs" variant="soft" onClick={() => setEdit(null)}>Done</Button></div>
                     : <button className={cn("block w-full text-left text-[13px] leading-snug", skipped && "text-faint line-through")} onClick={() => setOpen(isOpen ? null : t.id)}>{t.objective}</button>}
-                  <div className="flex flex-wrap items-center gap-1.5"><Badge tone="accent">{ROLES[t.role]?.label ?? t.role}</Badge>{t.model && <Badge title={t.provider}>{t.model}</Badge>}{t.dependsOn.length > 0 && <span className="text-[11px] text-faint">after {t.dependsOn.map((d) => tasks.findIndex((x) => x.id === d) + 1).filter((n) => n > 0).join(", ")}</span>}{t.tests?.map((x) => <Badge key={x.name} tone={x.pass ? "ok" : "bad"} title={x.detail}>{x.name}</Badge>)}</div>
+                  <div className="flex flex-wrap items-center gap-1.5"><Badge tone="accent">{ROLES[t.role]?.label ?? t.role}</Badge>{t.model && <Badge title={t.provider}>{t.model}</Badge>}{t.dependsOn.length > 0 && <span className="text-[11px] text-faint">after {t.dependsOn.map((d) => tasks.findIndex((x) => x.id === d) + 1).filter((n) => n > 0).join(", ")}</span>}{t.tests?.map((x) => <Badge key={x.name} tone={x.pass ? "ok" : x.skipped ? "neutral" : "bad"} title={x.detail}>{checkLabel(x.name)}{x.skipped ? " (not run)" : ""}</Badge>)}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
                   {!running && t.status === "pending" && <><Button size="icon-sm" variant="ghost" aria-label="Edit objective" title="Edit objective" onClick={() => setEdit(edit === t.id ? null : t.id)}><Pencil className="size-3.5" /></Button><Button size="icon-sm" variant="ghost" aria-label={skipped ? "Include" : "Skip"} title={skipped ? "Include this task" : "Skip this task"} onClick={() => { const n = new Set(skip); skipped ? n.delete(t.id) : n.add(t.id); setSkip(n); }}>{skipped ? <Undo2 className="size-3.5" /> : <Ban className="size-3.5" />}</Button></>}
@@ -53,7 +55,7 @@ export function TaskRunner({ tasks, setTasks, running, onRun, onStop, skip, setS
               </div>
               {isOpen && (
                 <CardBody className="space-y-3 border-t border-line bg-bg/50 pt-3 text-[13px]">
-                  {t.acceptance.length > 0 && <div><div className="mb-1 text-xs font-medium uppercase tracking-wider text-faint">Acceptance checks</div><ul className="space-y-1 font-mono text-xs text-muted">{t.acceptance.map((a) => { const r = t.tests?.find((x) => x.name === a); return <li key={a} className="flex items-center gap-2">{r ? (r.pass ? <CheckCircle2 className="size-3.5 text-ok" /> : <CircleX className="size-3.5 text-bad" />) : <CircleDashed className="size-3.5 text-faint" />}{a}{r && !r.pass && r.detail && <span className="text-bad">— {r.detail.slice(0, 160)}</span>}</li>; })}</ul></div>}
+                  {t.acceptance.length > 0 && <div><div className="mb-1 text-xs font-medium uppercase tracking-wider text-faint">Acceptance checks</div><ul className="space-y-1 font-mono text-xs text-muted">{t.acceptance.map((a) => { const r = t.tests?.find((x) => x.name === a); return <li key={a} className="flex items-center gap-2">{r ? (r.pass ? <CheckCircle2 className="size-3.5 shrink-0 text-ok" /> : r.skipped ? <CircleDashed className="size-3.5 shrink-0 text-faint" /> : <CircleX className="size-3.5 shrink-0 text-bad" />) : <CircleDashed className="size-3.5 text-faint" />}{checkLabel(a)}{r && !r.pass && r.detail && <span className={r.skipped ? "text-muted" : "text-bad"}>— {r.detail.slice(0, 400)}</span>}</li>; })}</ul></div>}
                   {t.files && t.files.length > 0 && <div><div className="mb-1 text-xs font-medium uppercase tracking-wider text-faint">Files written</div><div className="flex flex-wrap gap-1.5">{t.files.slice(0, 30).map((f) => <Badge key={f}>{f}</Badge>)}</div></div>}
                   {t.output && <div><div className="mb-1 text-xs font-medium uppercase tracking-wider text-faint">Summary</div><p className="whitespace-pre-wrap leading-relaxed text-muted">{t.output.slice(0, 3000)}</p></div>}
                   {t.logs.length > 0 && <div><div className="mb-1 text-xs font-medium uppercase tracking-wider text-faint">Log</div><pre className="max-h-48 overflow-auto rounded-lg border border-line bg-bg p-2 font-mono text-[11px] leading-relaxed text-muted">{t.logs.slice(-60).join("\n")}</pre></div>}

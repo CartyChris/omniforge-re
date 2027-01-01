@@ -4,8 +4,9 @@ import { toast } from "sonner";
 import { Download, HardDrive, X } from "lucide-react";
 import { Button } from "@/components/ui/primitives";
 import { bytes, startQuotaMonitor, useQuota, worse } from "@/lib/quota";
-import { exportEverything } from "@/lib/backup";
 import { cn } from "@/lib/utils";
+
+const exportEverything = async () => (await import("@/lib/backup")).exportEverything();
 
 /**
  * Warns before storage runs out: a toast when this site's storage passes 80%, and a banner (with Export everything) at

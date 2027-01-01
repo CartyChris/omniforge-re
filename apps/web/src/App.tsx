@@ -2,9 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { HashRouter, Route, Routes, useNavigate } from "react-router";
 import { initDesktop } from "@/lib/desktop";
 import { Toaster, toast } from "sonner";
-import { completeOpenRouterSignIn } from "@/lib/openrouter";
 import { useApp } from "@/lib/store";
-import { refreshModels } from "@/lib/ai";
 import { Shell } from "@/components/layout/Shell";
 import { PageBoundary } from "@/components/layout/PageBoundary";
 import { Spinner } from "@/components/ui/primitives";
@@ -37,7 +35,21 @@ const BinaryLab = lazy(() => import("@/pages/BinaryLab"));
 const History = lazy(() => import("@/pages/History"));
 const Frankenstein = lazy(() => import("@/pages/Frankenstein"));
 
+/** The AI layer (providers, agents, plugins) is most of the code the first screen does not draw, so it is fetched beside it instead of before it. */
+const withAi = (use: (m: typeof import("@/lib/ai")) => unknown) => void import("@/lib/ai").then(use).catch((e) => { useApp.setState({ modelsLoading: false }); toast.error(`AI models could not be loaded: ${(e as Error).message}. Reload the page to try again.`, { id: "ai-layer" }); });
+
 function DesktopBridge() { const nav = useNavigate(); useEffect(() => { let un: (() => void) | undefined; void initDesktop(nav).then((u) => (un = u)); return () => un?.(); }, [nav]); return null; }
+
+/**
+ * Runs when the first page shows its heading (4 s at the latest). Going by idle time is no good: the browser is idle while the page's own
+ * code is still on its way, and on a slow connection the AI layer would share the line with it. Later calls (a provider was added) go at once.
+ */
+let drawn = false;
+const whenDrawn = (run: () => void) => {
+  if (drawn) { run(); return () => {}; }
+  const from = performance.now(); const t = window.setInterval(() => { if (!document.querySelector("main :is(h1, h2)") && performance.now() - from < 4_000) return; clearInterval(t); drawn = true; run(); }, 60);
+  return () => clearInterval(t);
+};
 
 export default function App() {
   const init = useApp((s) => s.init);
@@ -46,8 +58,8 @@ export default function App() {
   const providers = useApp((s) => s.providers);
   const ready = useApp((s) => s.ready);
   useEffect(() => { void init(); }, [init]);
-  useEffect(() => { if (ready) void refreshModels(); }, [ready, providers, bridgeState]);
-  useEffect(() => { if (ready) void completeOpenRouterSignIn().then((ok) => { if (ok) toast.success("Signed in to OpenRouter — its models are being discovered."); }).catch((e) => toast.error(`OpenRouter sign-in failed: ${(e as Error).message}`)); }, [ready]);
+  useEffect(() => { if (!ready) return; if (providers.length) useApp.setState({ modelsLoading: true }); return whenDrawn(() => withAi((m) => m.refreshModels())); }, [ready, providers, bridgeState]);
+  useEffect(() => { if (ready && new URLSearchParams(location.search).has("code")) void import("@/lib/openrouter").then((m) => m.completeOpenRouterSignIn()).then((ok) => { if (ok) toast.success("Signed in to OpenRouter — its models are being discovered."); }).catch((e) => toast.error(`OpenRouter sign-in failed: ${(e as Error).message}`)); }, [ready]);
   return (
     <HashRouter>
       <DesktopBridge />

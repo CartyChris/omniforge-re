@@ -28,3 +28,12 @@ export const NAV: NavItem[] = [
   { id: "history", to: "/history", label: "History", icon: History, chord: "j", desc: "Every AI run, tool call and file change: replay any point, diff, restore, rewind, branch" },
   { id: "settings", to: "/settings", label: "Settings", icon: Settings, chord: "e", desc: "Theme, privacy, security, data" },
 ];
+
+/** The same sections by what you want to do; every section is in exactly one group (nav.test.ts). */
+export const NAV_GROUPS: { id: string; label: string; items: NavItem[] }[] = ([
+  ["start", "Start", ["dashboard", "analyze", "chat"]],
+  ["understand", "Understand", ["investigations", "features", "repo-rip", "binary"]],
+  ["build", "Build", ["applications", "studio", "agents", "remake", "frankenstein", "workspace", "deployments", "history"]],
+  ["run", "Run", ["launch", "runtimes", "tools", "linux", "computer"]],
+  ["setup", "Setup", ["connect", "models", "integrations", "hardware", "settings"]],
+] as [string, string, string[]][]).map(([id, label, ids]) => ({ id, label, items: ids.map((x) => NAV.find((n) => n.id === x)!) }));

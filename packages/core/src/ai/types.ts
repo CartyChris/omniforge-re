@@ -61,6 +61,8 @@ export type ChatEvent =
   | { type: "thinking"; text: string }
   | { type: "tool_call"; call: ToolCall }
   | { type: "usage"; input: number; output: number }
+  /** Another model took over (see resilience.ts): who answers now, and why. */
+  | { type: "switched"; from: string; model: string; provider: string; label: string; reason: string }
   | { type: "done"; finish: "stop" | "length" | "tool_calls" | "error" | "other" };
 
 export interface ChatResult {
@@ -70,6 +72,8 @@ export interface ChatResult {
   usage: { input: number; output: number };
   finish: string;
   ms: number;
+  /** Set when a backup model answered instead of the one asked. */
+  switched?: { from: string; label: string; reason: string };
 }
 
 export interface ProviderStatus {
@@ -121,6 +125,8 @@ export interface ProviderConfig {
 }
 
 export class ProviderError extends Error {
+  /** A paid model that could finish the job, when the user has not allowed paid backups. */
+  offer?: ModelInfo;
   constructor(
     message: string,
     public readonly status?: number,
@@ -142,7 +148,8 @@ export async function collect(stream: AsyncIterable<ChatEvent>): Promise<ChatRes
     else if (e.type === "usage") {
       r.usage.input += e.input;
       r.usage.output += e.output;
-    } else if (e.type === "done") r.finish = e.finish;
+    } else if (e.type === "switched") r.switched = { from: e.from, label: e.label, reason: e.reason };
+    else if (e.type === "done") r.finish = e.finish;
   }
   r.ms = Date.now() - started;
   return r;

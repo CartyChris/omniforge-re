@@ -375,7 +375,10 @@ export interface AgentTask {
   logs: string[];
   output?: string;
   files?: string[];
-  tests?: { name: string; pass: boolean; detail?: string }[];
+  /** `skipped`: the check could not be run here (say so; it is not a pass). */
+  tests?: { name: string; pass: boolean; detail?: string; skipped?: boolean }[];
+  /** When this task fails, the tasks that wait for it still start (they are told), so one missing part does not stop the whole build. */
+  soft?: boolean;
   startedAt?: string;
   finishedAt?: string;
 }

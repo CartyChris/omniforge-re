@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ArrowRight, Cloud, Cpu, HardDrive, ShieldCheck } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { Button } from "@/components/ui/primitives";
 import { Dialog, DialogContent } from "@/components/ui/overlay";
-import { ProviderDialog } from "@/components/ai/ProviderDialog";
 import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router";
 import { Logo } from "./Logo";
+
+const ProviderDialog = lazy(() => import("@/components/ai/ProviderDialog").then((m) => ({ default: m.ProviderDialog })));
 
 /** First-run: privacy mode → connect AI → done. Every step is skippable; nothing is required to start analysing. */
 export function Onboarding() {
@@ -51,7 +52,7 @@ export function Onboarding() {
           </div>
         </DialogContent>
       </Dialog>
-      <ProviderDialog open={addProvider} onOpenChange={(o) => { setAddProvider(o); }} />
+      {addProvider && <Suspense fallback={null}><ProviderDialog open onOpenChange={setAddProvider} /></Suspense>}
     </>
   );
 }

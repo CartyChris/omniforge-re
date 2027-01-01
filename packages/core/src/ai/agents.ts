@@ -10,6 +10,10 @@ import { chooseModel, type RoutingPrefs, type TaskKind } from "./router.js";
 import { SECURITY_PREAMBLE, scanInjection, untrusted } from "./untrusted.js";
 import { skillTools, skillsSystemSection, type SkillPack } from "./skills.js";
 import { applySteering, isEmptySteering, normalizeSteering, type Steering } from "./steering.js";
+import type { ProjectCheckOptions } from "../verify/project.js";
+import { findStub } from "../verify/stub.js";
+import { promptChars, shortenMessages } from "./resilience.js";
+import { readTextTools } from "./toolrepair.js";
 import { collect, type ChatRequest, type ImageAttachment, type Message, type ModelInfo, type Provider, type ToolDef } from "./types.js";
 
 export interface RoleSpec { label: string; kind: TaskKind; system: string; tools: string[] }
@@ -18,12 +22,16 @@ export const ROLES: Record<AgentRole, RoleSpec> = {
   discovery: { label: "Discovery Agent", kind: "summarize", tools: ["list_files", "read_file", "search_files", "finish"], system: "You investigate input sources and catalogue the evidence available. Report what exists, what is missing and what is uncertain. Do not invent facts." },
   reverse: { label: "Reverse Engineering Agent", kind: "architecture", tools: ["list_files", "read_file", "search_files", "write_file", "finish"], system: "You analyse code, bundles and observed behaviour to explain how features work. Distinguish RECOVERED (exact), RECONSTRUCTED (readable form) and INFERRED (concluded) findings. Never present reconstructed or inferred material as original source." },
   architecture: { label: "Architecture Agent", kind: "architecture", tools: ["list_files", "read_file", "search_files", "write_file", "finish"], system: "You produce implementation specifications and system designs: pages, components, state, data model, API contracts and file layout. Prefer simple, conventional structures. Write the spec to the file requested." },
-  development: { label: "Development Agent", kind: "code", tools: ["list_files", "read_file", "search_files", "write_file", "edit_file", "delete_file", "run_command", "finish"], system: "You write and modify application code in the workspace using the tools. Write complete files (no placeholders, no TODO stubs). Keep changes minimal and consistent with the existing code style. Implement independently from behaviour specifications; do not copy code you were not given." },
-  uiux: { label: "UI/UX Agent", kind: "code", tools: ["list_files", "read_file", "search_files", "write_file", "edit_file", "finish"], system: "You build polished, accessible, responsive interfaces: clear hierarchy, keyboard support, visible focus, sensible empty/loading/error states, no horizontal overflow on mobile." },
-  testing: { label: "Testing Agent", kind: "test", tools: ["list_files", "read_file", "search_files", "write_file", "edit_file", "run_command", "finish"], system: "You write and run tests that can fail: assert concrete behaviour, cover error paths, and report real results. Never claim a test passed unless a tool result shows it did." },
-  review: { label: "Review Agent", kind: "review", tools: ["list_files", "read_file", "search_files", "finish"], system: "You review code for correctness, security and consistency with the specification. Report only issues you can point to in specific files and lines. If everything checks out, say so plainly." },
+  development: { label: "Development Agent", kind: "code", tools: ["list_files", "read_file", "search_files", "write_file", "edit_file", "delete_file", "check_project", "run_command", "finish"], system: "You write and modify application code in the workspace using the tools. Write complete files (no placeholders, no TODO stubs). Keep changes minimal and consistent with the existing code style. Add every package you import to package.json. Call check_project before you finish and fix what it reports about your files. Implement independently from behaviour specifications; do not copy code you were not given." },
+  uiux: { label: "UI/UX Agent", kind: "code", tools: ["list_files", "read_file", "search_files", "write_file", "edit_file", "check_project", "finish"], system: "You build polished, accessible, responsive interfaces: clear hierarchy, keyboard support, visible focus, sensible empty/loading/error states, no horizontal overflow on mobile." },
+  testing: { label: "Testing Agent", kind: "test", tools: ["list_files", "read_file", "search_files", "write_file", "edit_file", "check_project", "run_command", "finish"], system: "You write and run tests that can fail: assert concrete behaviour, cover error paths, and report real results. Never claim a test passed unless a tool result shows it did." },
+  review: { label: "Review Agent", kind: "review", tools: ["list_files", "read_file", "search_files", "check_project", "finish"], system: "You review code for correctness, security and consistency with the specification. Report only issues you can point to in specific files and lines. If everything checks out, say so plainly." },
   deployment: { label: "Deployment Agent", kind: "code", tools: ["list_files", "read_file", "write_file", "run_command", "finish"], system: "You prepare projects for deployment: build config, environment variable names, scripts. You never deploy; deployment requires explicit user approval in the UI." },
 };
+
+/** Loaded when something is checked: it brings parsers that the app's first screen has no use for. */
+let loading: Promise<typeof import("../verify/project.js")> | undefined;
+const projectCheck = () => (loading ??= import("../verify/project.js").catch((e) => { loading = undefined; throw e; }));
 
 /* ---------------- workspace + tools ---------------- */
 
@@ -65,6 +73,10 @@ export interface ToolContext {
   versions?: Map<string, number>;
   /** Per task: the version of each file this task last saw. */
   seen?: Map<string, number>;
+  /** For `build_ok`: whether a problem was there before this plan started, in a file the plan did not write. Set by executeGraph. */
+  known?: (path: string, message: string) => boolean;
+  /** A parser for TypeScript and JSX, when the host has one: lets check_project find syntax errors in them (see verify/project.ts). */
+  syntax?: ProjectCheckOptions["syntax"];
 }
 
 export const TOOL_DEFS: Record<string, ToolDef> = {
@@ -74,6 +86,7 @@ export const TOOL_DEFS: Record<string, ToolDef> = {
   edit_file: { name: "edit_file", description: "Replace one exact, unique snippet in an existing workspace file. Prefer this to rewriting a whole file: it keeps other tasks' changes.", parameters: { type: "object", properties: { path: { type: "string" }, old_string: { type: "string", description: "Exact text to replace; must occur exactly once" }, new_string: { type: "string" } }, required: ["path", "old_string", "new_string"] } },
   delete_file: { name: "delete_file", description: "Delete a workspace file.", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } },
   search_files: { name: "search_files", description: "Case-insensitive substring search across workspace files; returns path:line matches.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
+  check_project: { name: "check_project", description: "Check that the project's files fit together, without running anything: imports of files, names or packages that do not exist, broken syntax or JSON, scripts a page loads that nobody wrote, dead links and unfinished stubs. Returns the problems with file and line.", parameters: { type: "object", properties: {}, additionalProperties: false } },
   run_command: { name: "run_command", description: "Run a shell command (build/test) in the isolated project sandbox. Requires user approval; may be denied.", parameters: { type: "object", properties: { command: { type: "string" } }, required: ["command"] } },
   finish: { name: "finish", description: "Call when the task is complete, with a short factual summary of what was done and any limitations.", parameters: { type: "object", properties: { summary: { type: "string" } }, required: ["summary"] } },
 };
@@ -138,6 +151,11 @@ export async function executeTool(name: string, args: any, ctx: ToolContext): Pr
           lines.forEach((l, i) => { if (l.toLowerCase().includes(q) && out.length < 60) out.push(`${f}:${i + 1}: ${l.trim().slice(0, 160)}`); });
         }
         return out.join("\n") || "No matches";
+      }
+      case "check_project": {
+        const { checkProject, issueLine, projectCheckSummary } = await projectCheck();
+        const c = await checkProject(Object.fromEntries(ctx.fs.list().map((p) => [p, ctx.fs.read(p) ?? ""])), { syntax: ctx.syntax });
+        return [`${projectCheckSummary(c)}.`, ...c.issues.slice(0, 60).map((i) => `- ${i.severity}: ${issueLine(i)}`), ...(c.issues.length > 60 ? [`… and ${c.issues.length - 60} more`] : [])].join("\n");
       }
       case "run_command": {
         const cmd = String(args.command ?? "");
@@ -216,12 +234,13 @@ export async function runAgentTask(task: AgentTask, ctx: RunContext, upstream: R
   const userText = `${user}${refs ? `\n\nREFERENCE FILES ATTACHED BY THE USER\n${refs}` : ""}${imgs.length ? (seesImages ? `\n\n${imgs.length} reference image(s) from the user are attached.` : `\n\n[${imgs.length} reference image(s) were attached, but ${choice.model.id} cannot read images.]`) : ""}`;
   const messages: Message[] = [{ role: "user", content: seesImages && imgs.length ? [{ type: "text", text: userText }, ...imgs.map((im) => { const m = /^data:([^;,]+);base64,(.*)$/s.exec(im.data); return { type: "image" as const, mediaType: m?.[1] ?? im.mediaType, data: m?.[2] ?? im.data }; })] : userText }];
   let finished = false;
-  const maxSteps = ctx.maxSteps ?? 24;
+  const maxSteps = ctx.maxSteps ?? 24; const fixed = system.length + JSON.stringify(defs).length;
   try {
     for (let step = 0; step < maxSteps && !finished; step++) {
       if (ctx.signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      const req: ChatRequest = applySteering({ model: choice.model.id, system, messages, tools: defs, temperature: 0.2, signal: ctx.signal, maxTokens }, perRequest, choice.model, provider.kind);
-      const r = await collect(provider.chat(req));
+      const req: ChatRequest = applySteering({ model: choice.model.id, system, messages: shortenMessages(messages, promptChars(choice.model, fixed, maxTokens)), tools: defs, temperature: 0.2, signal: ctx.signal, maxTokens }, perRequest, choice.model, provider.kind);
+      const r = readTextTools(await collect(provider.chat(req)), defs, messages);
+      if (r.switched) { log(`${r.switched.label} answered instead of ${r.switched.from}: ${r.switched.reason}`); t.model = r.switched.label; }
       if (r.text.trim()) log(`assistant: ${r.text.trim().slice(0, 400)}`);
       messages.push({ role: "assistant", content: r.text, toolCalls: r.toolCalls });
       const cut = r.finish === "length";
@@ -254,10 +273,11 @@ export async function runAgentTask(task: AgentTask, ctx: RunContext, upstream: R
 
 /* ---------------- acceptance checks ---------------- */
 
-export interface CheckResult { name: string; pass: boolean; detail?: string }
+export interface CheckResult { name: string; pass: boolean; detail?: string; /** It could not be run here (no command runner, or the user said no). Shown as not checked: it neither passes nor fails the task. */ skipped?: boolean }
 
 /**
- * Machine-checkable acceptance criteria. A criterion is verified only if it has one of these
+ * Machine-checkable acceptance criteria: `file_exists:`, `file_contains:`, `run:`, `project_ok` (the whole project fits together) and
+ * `build_ok` (the same, leaving out what was already wrong before the plan started in files it did not write). A criterion is verified only if it has one of these
  * prefixes; free-text criteria are reported as "not machine-verified", never as passed.
  */
 export async function runChecks(criteria: string[], ctx: ToolContext): Promise<CheckResult[]> {
@@ -267,17 +287,18 @@ export async function runChecks(criteria: string[], ctx: ToolContext): Promise<C
     if ((m = c.match(/^file_exists:(.+)$/))) { const p = m[1]!.trim(); const body = ctx.fs.read(p); out.push({ name: c, pass: body !== undefined && body.trim().length > 0, detail: body === undefined ? `${p} missing` : !body.trim() ? `${p} is empty` : undefined }); }
     else if ((m = c.match(/^file_contains:([^:]+):(.+)$/))) { const body = ctx.fs.read(m[1]!.trim()); out.push({ name: c, pass: !!body && body.includes(m[2]!.trim()), detail: body === undefined ? "file missing" : undefined }); }
     else if ((m = c.match(/^run:(.+)$/))) {
-      if (!ctx.runner) out.push({ name: c, pass: false, detail: "no command runner available; not verified" });
-      else if (!ctx.approve || !(await ctx.approve(m[1]!.trim()))) out.push({ name: c, pass: false, detail: "command not approved; not verified" });
+      if (!ctx.runner) out.push({ name: c, pass: false, skipped: true, detail: "not run: commands need the Mac app" });
+      else if (!ctx.approve || !(await ctx.approve(m[1]!.trim()))) out.push({ name: c, pass: false, skipped: true, detail: "not run: the command was not approved" });
       else { const r = await ctx.runner.run(m[1]!.trim(), { timeoutMs: 180_000 }); out.push({ name: c, pass: r.code === 0, detail: `exit ${r.code}: ${redactSecrets(r.output).text.slice(-400)}` }); }
+    } else if (c === "project_ok" || c === "build_ok") {
+      const { checkProject, issueLine, projectCheckSummary } = await projectCheck(); const r = await checkProject(Object.fromEntries(ctx.fs.list().map((p) => [p, ctx.fs.read(p) ?? ""])), { syntax: ctx.syntax }); const bad = r.issues.filter((i) => i.severity === "error" && !(c === "build_ok" && ctx.known?.(i.path, i.message)));
+      out.push({ name: c, pass: !bad.length, detail: bad.length ? `${bad.length} problem${bad.length === 1 ? "" : "s"}: ${bad.slice(0, 20).map(issueLine).join("; ")}${bad.length > 20 ? `; and ${bad.length - 20} more` : ""}` : `${r.files} files and ${r.imports} imports checked` });
     } else out.push({ name: c, pass: false, detail: "not machine-verified (free-text criterion)" });
   }
   return out;
 }
 
-/** A line that marks unfinished or elided code (TODO stubs, "rest unchanged", lorem ipsum, not-implemented throws). */
-const STUB = /(?:\/\/|#|\/\*|<!--)\s*(?:TODO|FIXME)\b(?![^\n]*\(\w+\))|(?:\/\/|\/\*|#|<!--)\s*(?:\.{3}|…)\s*(?:rest|remaining|existing|unchanged|other)\b|\blorem ipsum\b|throw new Error\(\s*["'`]not implemented|raise NotImplementedError|\bunimplemented!\(|placeholder (?:text|content|implementation)/i;
-export const findStub = (text: string): string | undefined => text.split(/\r?\n/).find((l) => STUB.test(l))?.trim();
+export { findStub };
 
 /* ---------------- task graph ---------------- */
 
@@ -312,6 +333,25 @@ export interface GraphOptions {
   runner?: (t: AgentTask, upstream: Record<string, AgentTask>) => Promise<AgentTask>;
   /** Tasks the user has overridden/skipped. */
   skip?: Set<string>;
+  /** How often a task whose checks fail is sent back with the failed checks to repair its own work (default 2; 0 turns it off). */
+  repairs?: number;
+}
+
+/** Runs a finished task's checks, records them on it, and returns the ones that failed. */
+async function judgeTask(res: AgentTask, ctx: RunContext, role: AgentRole): Promise<CheckResult[]> {
+  if (res.status !== "done") return [];
+  const checks = await runChecks(res.acceptance.filter((a) => /^(?:(?:file_exists|file_contains|run):|(?:project|build)_ok$)/.test(a)), ctx.tools);
+  // `writes_files`: the task must actually have written or changed a file (models often "finish" in prose without doing the work)
+  if (res.acceptance.includes("writes_files")) checks.push({ name: "writes_files", pass: (res.files ?? []).length > 0, detail: (res.files ?? []).length ? undefined : "the agent finished without writing or changing any file" });
+  // "No placeholder or TODO stubs" is checked for real on every file the task wrote
+  if (res.acceptance.some((a) => /placeholder|TODO/i.test(a))) for (const f of res.files ?? []) { const stub = findStub(ctx.tools.fs.read(f) ?? ""); if (stub) checks.push({ name: `no stubs in ${f}`, pass: false, detail: `“${stub.slice(0, 80)}”` }); }
+  // whatever a task wrote must at least be readable. Missing files and names wait for `project_ok`: another task may still be writing them
+  if (res.files?.length && !res.acceptance.some((a) => /^(?:project|build)_ok$/.test(a)) && role !== "architecture") {
+    const { checkProject, issueLine } = await projectCheck(); const c = await checkProject(Object.fromEntries(ctx.tools.fs.list().map((p) => [p, ctx.tools.fs.read(p) ?? ""])), { only: res.files, syntax: ctx.tools.syntax });
+    for (const i of c.issues.filter((x) => x.kind === "syntax").slice(0, 10)) checks.push({ name: `${i.path} can be read`, pass: false, detail: issueLine(i) });
+  }
+  res.tests = checks.map((c) => ({ name: c.name, pass: c.pass, detail: c.detail, ...(c.skipped ? { skipped: true } : {}) }));
+  return checks.filter((c) => !c.pass && !c.skipped);
 }
 
 /** Runs independent tasks in parallel, honours dependencies, blocks dependents of failures, verifies acceptance. */
@@ -322,6 +362,12 @@ export async function executeGraph(initial: AgentTask[], ctx: RunContext, opts: 
   const running = new Set<string>();
   const concurrency = Math.max(1, opts.concurrency ?? 3);
   const snapshot = () => opts.onUpdate?.([...tasks.values()]);
+  // a build into a project that already holds other things must not be blamed for them, or sent to "repair" them
+  if (initial.some((t) => t.status === "pending" && t.acceptance.includes("build_ok")) && ctx.tools.fs.list().length) {
+    const { checkProject } = await projectCheck(); const old = await checkProject(Object.fromEntries(ctx.tools.fs.list().map((p) => [p, ctx.tools.fs.read(p) ?? ""])), { syntax: ctx.tools.syntax });
+    const before = new Set(old.issues.map((i) => `${i.path}\0${i.message}`)); const written = (p: string) => ctx.tools.writes.includes(p) || [...tasks.values()].some((t) => t.files?.includes(p));
+    ctx.tools.known = (path, message) => before.has(`${path}\0${message}`) && !written(path);
+  }
   const runner = opts.runner ?? ((t, up) => runAgentTask(t, ctx, up));
 
   await new Promise<void>((resolve, reject) => {
@@ -335,7 +381,8 @@ export async function executeGraph(initial: AgentTask[], ctx: RunContext, opts: 
         if (t.status !== "pending") continue;
         if (opts.skip?.has(t.id)) { t.status = "skipped"; t.output = "Skipped by user"; continue; }
         const deps = t.dependsOn.map((d) => tasks.get(d)!);
-        if (deps.some((d) => d.status === "failed" || d.status === "blocked")) { t.status = "blocked"; t.output = `Blocked: dependency “${deps.find((d) => d.status === "failed" || d.status === "blocked")!.objective.slice(0, 60)}” did not succeed`; continue; }
+        const stop = (d: AgentTask) => (d.status === "failed" || d.status === "blocked") && !(d.soft && !opts.signal?.aborted);
+        if (deps.some(stop)) { t.status = "blocked"; t.output = `Blocked: dependency “${deps.find(stop)!.objective.slice(0, 60)}” did not succeed`; continue; }
         if (deps.some((d) => d.status === "pending" || d.status === "running")) continue;
         if (running.size >= concurrency) break;
         running.add(t.id);
@@ -343,14 +390,17 @@ export async function executeGraph(initial: AgentTask[], ctx: RunContext, opts: 
         const upstream = Object.fromEntries(deps.map((d) => [d.id, d]));
         runner(t, upstream)
           .then(async (res) => {
-            if (res.status === "done" && res.acceptance.length) {
-              const checks = await runChecks(res.acceptance.filter((a) => /^(file_exists|file_contains|run):/.test(a)), ctx.tools);
-              // `writes_files`: the task must actually have written or changed a file (models often "finish" in prose without doing the work)
-              if (res.acceptance.includes("writes_files")) checks.push({ name: "writes_files", pass: (res.files ?? []).length > 0, detail: (res.files ?? []).length ? undefined : "the agent finished without writing or changing any file" });
-              // "No placeholder or TODO stubs" is checked for real on every file the task wrote
-              if (res.acceptance.some((a) => /placeholder|TODO/i.test(a))) for (const f of res.files ?? []) { const stub = findStub(ctx.tools.fs.read(f) ?? ""); if (stub) checks.push({ name: `no stubs in ${f}`, pass: false, detail: `“${stub.slice(0, 80)}”` }); }
-              res.tests = checks.map((c) => ({ name: c.name, pass: c.pass, detail: c.detail }));
-              if (checks.some((c) => !c.pass)) { res.status = "failed"; res.output = `${res.output ?? ""}\n\nAcceptance checks failed: ${checks.filter((c) => !c.pass).map((c) => `${c.name} (${c.detail ?? "failed"})`).join("; ")}`; }
+            // A task is done when its checks pass. When they don't, it gets its own work back with what failed, a few times, before it counts as failed.
+            for (let round = 0; ; round++) {
+              const bad = await judgeTask(res, ctx, t.role);
+              if (!bad.length) break;
+              const log = `checks failed: ${bad.map((c) => `${c.name} (${c.detail ?? "failed"})`).join("; ")}`;
+              if (round >= (opts.repairs ?? 2) || opts.signal?.aborted || ctx.signal?.aborted) { res.status = "failed"; res.output = `${res.output ?? ""}\n\nAcceptance checks failed: ${log.slice(15)}`; break; }
+              tasks.set(t.id, { ...res, status: "running", logs: [...res.logs, log, `repairing (${round + 1} of ${opts.repairs ?? 2})`] }); snapshot();
+              const before = res;
+              const again = await runner({ ...t, logs: tasks.get(t.id)!.logs, inputs: [...t.inputs, `YOUR EARLIER ATTEMPT\n${(before.output ?? "").slice(0, 2_000)}\nFiles you wrote: ${(before.files ?? []).join(", ") || "none"}\n\nIt is not accepted yet, because these checks failed:\n${bad.map((c) => `- ${c.name}: ${c.detail ?? "failed"}`).join("\n").slice(0, 8_000)}\n\nRepair exactly these problems in the workspace (read the files first), keep everything that already works, then finish.`] }, upstream);
+              res = { ...again, startedAt: before.startedAt, files: [...new Set([...(before.files ?? []), ...(again.files ?? [])])] };
+              if (res.status !== "done") break;
             }
             tasks.set(t.id, res);
           })

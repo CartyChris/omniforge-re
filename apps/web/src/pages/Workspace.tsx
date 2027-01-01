@@ -131,7 +131,7 @@ export default function Workspace() {
             {panel === "terminal" && <div className="flex h-full flex-col">{ws.rootId && <TestsBar ws={ws} runner={runner} />}<div className="min-h-0 flex-1"><TerminalPanel runner={runner} rootId={ws.rootId} disabled={ws.rootId ? undefined : "Switch the workspace to a folder on your Mac to run installs, builds and tests. Commands only run in folders you approved."} /></div></div>}
             {panel === "verify" && <VerifyPanel rootId={ws.rootId} devUrl={devUrl} />}
             {panel === "git" && <GitPanel rootId={ws.rootId} />}
-            {panel === "problems" && <ProblemsPanel markers={markers.filter((m) => open.includes(m.path))} onJump={(m) => openFile(m.path, m.line)} />}
+            {panel === "problems" && <ProblemsPanel ws={ws} markers={markers.filter((m) => open.includes(m.path))} onJump={(m) => openFile(m.path, m.line)} />}
             {panel === "history" && <HistoryPanel ws={ws} compare={compare} onCompare={(id) => { setCompare(id); if (id && !active) toast.info("Open a file to see its diff"); }} />}
           </div>
         </aside>
